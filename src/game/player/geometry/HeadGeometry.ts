@@ -1,0 +1,563 @@
+import { BufferGeometry, Color, Float32BufferAttribute } from 'three'
+
+// Контуры в миллиметрах относительно сустава головы. У каждой точки можно
+// переопределить цвет, например, на границе губ или у корней волос.
+type Point = [x: number, y: number, z: number, tint?: Color]
+
+export class HeadSurface {
+  private readonly positions: number[] = []
+  private readonly colors: number[] = []
+  private readonly uv: number[] = []
+  private readonly indices: number[] = []
+
+  constructor(readonly color: Color) {}
+
+  row(points: Point[], color = this.color) {
+    return points.map(([x, y, z, tint = color]) => {
+      const index = this.positions.length / 3
+      this.uv.push((100 + x) / 200, (50 + y) / 250)
+      this.colors.push(tint.r, tint.g, tint.b)
+      this.positions.push(x / 1000, y / 1000, z / 1000)
+      return index
+    })
+  }
+
+  // Граница двух оттенков с общей геометрией и разными атрибутами цвета.
+  tint(row: number[], color: Color) {
+    return row.map((i) => {
+      const index = this.positions.length / 3
+      const start = 3 * i
+      this.colors.push(color.r, color.g, color.b)
+      this.uv.push(this.uv[2 * i], this.uv[2 * i + 1])
+      this.positions.push(
+        this.positions[start],
+        this.positions[start + 1],
+        this.positions[start + 2],
+      )
+      return index
+    })
+  }
+
+  // От нижнего контура к верхнему. Уголки глаз и рта сводятся в одну точку.
+  join(low: number[], high: number[]) {
+    for (let i = 1; i < low.length; i++) {
+      const a = low[i - 1],
+        b = low[i],
+        c = high[i - 1],
+        d = high[i]
+      if (a !== b && b !== c && a !== c) this.indices.push(a, b, c)
+      if (c !== d && b !== d && b !== c) this.indices.push(c, b, d)
+    }
+  }
+
+  finish(mirror = false) {
+    const geometry = new BufferGeometry()
+    if (mirror) {
+      const count = this.positions.length / 3
+      const size = this.indices.length
+      for (let i = 0; i < count; i++) {
+        this.positions.push(
+          -this.positions[3 * i],
+          this.positions[3 * i + 1],
+          this.positions[3 * i + 2],
+        )
+        this.colors.push(this.colors[3 * i], this.colors[3 * i + 1], this.colors[3 * i + 2])
+        this.uv.push(1 - this.uv[2 * i], this.uv[2 * i + 1])
+      }
+      for (let i = 0; i < size; i += 3) {
+        this.indices.push(
+          count + this.indices[i],
+          count + this.indices[i + 2],
+          count + this.indices[i + 1],
+        )
+      }
+    }
+    geometry.setAttribute('position', new Float32BufferAttribute(this.positions, 3))
+    geometry.setAttribute('color', new Float32BufferAttribute(this.colors, 3))
+    geometry.setAttribute('uv', new Float32BufferAttribute(this.uv, 2))
+    geometry.setIndex(this.indices)
+    geometry.computeVertexNormals()
+    return geometry
+  }
+}
+
+function mouth(face: HeadSurface, chin: number[], cheek: number[]) {
+  const warm = face.color.clone().multiply(new Color('#e5beb8'))
+  const upper = warm.clone().multiplyScalar(0.72)
+  const shadow = warm.clone().multiplyScalar(0.1)
+  const [corner] = face.row([[25, -1, 79]], upper)
+  const bottom = face.row(
+    [
+      [0, -8, 86],
+      [8, -7, 85],
+      [16, -5, 82],
+    ],
+    warm,
+  )
+  const lowerLip = face.row(
+    [
+      [0, -2.5, 89],
+      [8, -2, 88],
+      [16, -2, 85],
+    ],
+    warm,
+  )
+  const opening = face.row(
+    [
+      [0, -1, 89],
+      [8, -0.5, 88],
+      [16, -1, 85],
+    ],
+    shadow,
+  )
+  const upperLip = face.row(
+    [
+      [0, 0.5, 89],
+      [8, 1, 88],
+      [16, 0, 85],
+    ],
+    upper,
+  )
+  const top = face.row(
+    [
+      [0, 4, 88],
+      [8, 5.5, 87],
+      [16, 3, 84],
+    ],
+    upper,
+  )
+  const rows = [bottom, lowerLip, opening, upperLip, top]
+  for (const row of rows) row.push(corner)
+  face.join(chin.slice(0, 4), face.tint(bottom, face.color))
+  for (let i = 1; i < rows.length; i++) face.join(rows[i - 1], rows[i])
+  face.join(face.tint(top, face.color), cheek.slice(0, 4))
+  face.join([chin[3], chin[4], cheek[4]], [corner, corner, cheek[3]])
+}
+
+function nose(face: HeadSurface, lip: number[], bridge: number[]) {
+  const base = face.color.clone().multiplyScalar(0.73)
+  const dark = base.clone().multiplyScalar(0.14)
+  const tip = face.color.clone().multiply(new Color('#fff6ef'))
+  const underside = face.row(
+    [
+      [0, 17, 94],
+      [5, 18.8, 94],
+      [12, 19.5, 92],
+      [17, 21, 89],
+    ],
+    base,
+  )
+  const nostril = face.row(
+    [
+      [0, 21, 102],
+      [7, 21.5, 100],
+      [13, 20.5, 96],
+      [18, 24, 91],
+    ],
+    base,
+  )
+  const point = face.row([
+    [0, 28, 110, tip],
+    [7, 27, 107, tip],
+    [14, 28, 96],
+    [18, 29, 91],
+  ])
+  const ridge = face.row([
+    [0, 36, 106],
+    [6, 36, 103],
+    [11, 35, 93],
+    [17, 34, 88],
+  ])
+  face.join(lip.slice(0, 4), underside)
+  face.join(underside.slice(0, 2), nostril.slice(0, 2))
+  face.join(face.tint(underside.slice(1, 3), dark), face.tint(nostril.slice(1, 3), dark))
+  face.join(underside.slice(2), nostril.slice(2))
+  face.join(nostril, point)
+  face.join(point, ridge)
+  face.join(ridge, bridge.slice(0, 4))
+  // Складка у крыла носа постепенно переходит в плоскость щеки.
+  const [crease, cheek] = face.row([
+    [22, 22, 85.5],
+    [27, 31, 84],
+  ])
+  face.join([lip[3], lip[4]], [underside[3], crease])
+  face.join([underside[3], crease, lip[4]], [nostril[3], cheek, bridge[4]])
+  face.join([nostril[3], cheek], [point[3], cheek])
+  face.join([point[3], cheek], [ridge[3], cheek])
+  face.join([ridge[3], cheek], [bridge[3], bridge[4]])
+}
+
+function eye(face: HeadSurface, low: number[], high: number[], hair: Color) {
+  const shadow = face.color.clone().multiply(new Color('#e3c7bc'))
+  const crease = shadow.clone().multiplyScalar(0.69)
+  const brow = hair.clone().multiplyScalar(1.35)
+  const white = new Color('#d3cfc9')
+  const iris = new Color('#69442b')
+  const pupil = new Color('#120c09')
+  const [inner, outer] = face.row(
+    [
+      [16, 65, 86],
+      [48, 66, 79.8],
+    ],
+    crease,
+  )
+  const socket = face.row(
+    [
+      [13, 62, 86],
+      [24, 57, 87],
+      [40, 58, 84],
+      [52, 64, 78],
+    ],
+    shadow,
+  )
+  const base = face.row(
+    [
+      [22, 61, 87],
+      [33, 59, 86.5],
+      [44, 62, 82.5],
+    ],
+    shadow,
+  )
+  const lid = face.row(
+    [
+      [21, 69.5, 88],
+      [33, 71, 88],
+      [44, 69, 83],
+    ],
+    crease,
+  )
+  const fold = face.row(
+    [
+      [14, 70, 86],
+      [24, 74, 87],
+      [41, 75, 84],
+      [52, 71, 77],
+    ],
+    shadow,
+  )
+  const lower = [inner, ...base, outer]
+  const upper = [inner, ...lid, outer]
+  face.join(low.slice(2, 6), socket)
+  face.join([socket[0], socket[0], socket[1], socket[2], socket[3]], lower)
+  face.join(upper, [fold[0], fold[1], fold[2], fold[3], fold[3]])
+  face.join([socket[0], inner], [fold[0], fold[0]])
+  face.join([outer, socket[3]], [fold[3], fold[3]])
+
+  // Белок, радужка и веки используют общую границу, так что глаза остаются
+  // в глазнице и при взгляде сбоку. Зрачок слегка перекрыт верхним веком.
+  const bottom = face.row(
+    [
+      [22, 63, 87.5],
+      [27.5, 62.2, 88],
+      [32, 61.9, 88.3, iris],
+      [36.5, 62.2, 87],
+      [44, 64.3, 83],
+    ],
+    white,
+  )
+  const top = face.row(
+    [
+      [22, 68, 88],
+      [27, 69, 88.4],
+      [32, 69, 88.8, pupil],
+      [37, 68.7, 87],
+      [44, 67.5, 83],
+    ],
+    white,
+  )
+  const middle = face.row(
+    [
+      [22, 65, 88],
+      [26.2, 65, 88.7],
+      [32, 65, 89, pupil],
+      [37.8, 65, 87.4],
+      [44, 66, 83.5],
+    ],
+    white,
+  )
+  for (const row of [top, middle, bottom]) {
+    row.unshift(inner)
+    row.push(outer)
+  }
+  face.join(
+    [inner, base[0], base[1], base[1], base[1], base[2], outer],
+    [inner, ...face.tint(bottom.slice(1, -1), shadow), outer],
+  )
+  face.join(
+    [inner, ...face.tint(top.slice(1, -1), brow), outer],
+    [inner, lid[0], lid[1], lid[1], lid[1], lid[2], outer],
+  )
+  function irisRow(row: number[], edge: Color) {
+    const [left, right] = face.tint([row[2], row[4]], edge)
+    return [left, row[3], right]
+  }
+  const irisBottom = irisRow(bottom, iris)
+  const irisTop = irisRow(top, pupil)
+  const irisMiddle = irisRow(middle, iris)
+  const glint = face.row(
+    [
+      [26.4, 67, 88.7, iris],
+      [29, 67, 88.9],
+      [30, 67, 89, new Color('#dfdfda')],
+      [31, 67, 89],
+      [32, 67, 89],
+      [37.6, 67, 87.2],
+    ],
+    pupil,
+  )
+  const lit = [inner, middle[1], ...face.tint([glint[0], glint[5]], white), middle[5], outer]
+  face.join(bottom.slice(0, 3), middle.slice(0, 3))
+  face.join(middle.slice(0, 3), lit.slice(0, 3))
+  face.join(lit.slice(0, 3), top.slice(0, 3))
+  face.join(bottom.slice(-3), middle.slice(-3))
+  face.join(middle.slice(-3), lit.slice(-3))
+  face.join(lit.slice(-3), top.slice(-3))
+  const [left, right] = face.row(
+    [
+      [29, 65, 89],
+      [35, 65, 88.5],
+    ],
+    pupil,
+  )
+  face.join(
+    [irisBottom[0], irisBottom[0], irisBottom[1], irisBottom[2], irisBottom[2]],
+    [irisMiddle[0], left, irisMiddle[1], right, irisMiddle[2]],
+  )
+  face.join([irisMiddle[0], left, irisMiddle[1], irisMiddle[1], irisMiddle[1], right], glint)
+  face.join([right, irisMiddle[2]], [glint[5], glint[5]])
+  face.join(glint, [irisTop[0], irisTop[0], irisTop[1], irisTop[1], irisTop[1], irisTop[2]])
+
+  const browBase = face.row([
+    [12, 76, 92],
+    [26, 77.5, 93],
+    [42, 80, 87],
+    [55, 78, 76],
+  ])
+  const browTop = face.row([
+    [13, 81, 92],
+    [26, 84, 93],
+    [42, 85, 87],
+    [56, 79, 75],
+  ])
+  face.join(fold, browBase)
+  face.join(face.tint(browBase, brow), face.tint(browTop, brow))
+  face.join(browTop, high.slice(2, 6))
+  face.join(
+    [low[1], low[2], socket[0], fold[0], browBase[0], browTop[0]],
+    [low[1], low[1], low[1], high[1], high[1], high[2]],
+  )
+  face.join(
+    [low[5], low[6], low[6], high[6], high[6], high[6]],
+    [socket[3], fold[3], browBase[3], browTop[3], high[5], high[5]],
+  )
+}
+
+function ear(face: HeadSurface) {
+  const shade = face.color.clone().multiply(new Color('#e4c2b9'))
+  const hollow = shade.clone().multiplyScalar(0.52)
+  const root = face.row([
+    [68, 68, 9],
+    [68, 47, 10],
+    [69, 27, 5],
+    [70, 23, -6],
+    [72, 28, -15],
+    [75, 52, -20],
+    [75, 72, -19],
+    [73, 84, -10],
+    [72, 84, 1],
+  ])
+  const rim = face.row([
+    [80, 66, 13],
+    [80, 46, 12],
+    [80, 28, 6],
+    [82, 24, -3],
+    [85, 30, -12],
+    [90, 53, -19],
+    [91, 73, -15],
+    [88, 83, -7],
+    [83, 82, 4],
+  ])
+  const ridge = face.row([
+    [83, 65, 9],
+    [84, 48, 8],
+    [82, 36, 4],
+    [84, 33, -3],
+    [86, 38, -8],
+    [89, 53, -13],
+    [90, 69, -10],
+    [87, 78, -6],
+    [85, 75, 3],
+  ])
+  const fold = face.row(
+    [
+      [82, 63, 5],
+      [84, 51, 5],
+      [83, 44, 2],
+      [83, 40, -3],
+      [84, 43, -5],
+      [85, 53, -8],
+      [84, 64, -6],
+      [84, 71, -4],
+      [83, 71, 0],
+    ],
+    shade,
+  )
+  const [hole] = face.row([[78, 54, 3]], hollow)
+  const [back] = face.row([[73, 57, -12]], shade)
+  const rows = [Array(10).fill(back), root, rim, ridge, fold, Array(10).fill(hole)]
+  for (const row of [root, rim, ridge, fold]) row.push(row[0])
+  for (let i = 1; i < rows.length; i++) face.join(rows[i - 1], rows[i])
+}
+
+export function createHeadGeometry(skinColor: string, hairColor: string): BufferGeometry {
+  const face = new HeadSurface(new Color(skinColor))
+  const stubble = face.color.clone().multiply(new Color('#e3e3e9'))
+  const shade = face.color.clone().multiplyScalar(0.9)
+  const [bottom] = face.row([[0, -9, 4]], shade)
+  // От подбородка по челюсти до затылка. Уши и шея перекрывают основание черепа.
+  const jaw = face.row(
+    [
+      [0, -45, 68],
+      [10, -44, 67],
+      [19, -42, 64],
+      [29, -38, 57],
+      [43, -31, 43],
+      [55, -22, 23],
+      [61, -13, 4],
+      [62, -7, -13],
+      [60, -3, -28],
+      [52, 0, -48],
+      [39, 3, -63],
+      [21, 5, -72],
+      [0, 6, -75],
+    ],
+    stubble,
+  )
+  const chin = face.row(
+    [
+      [0, -30, 87],
+      [10, -30, 86],
+      [19, -29, 81],
+      [29, -27, 73],
+      [45, -21, 56],
+      [57, -15, 33],
+      [64, -6, 9],
+      [67, 3, -10],
+      [65, 9, -31],
+      [57, 12, -56],
+      [43, 15, -74],
+      [24, 17, -85],
+      [0, 18, -89],
+    ],
+    stubble,
+  )
+  const lower = face.row(
+    [
+      [0, -14, 83],
+      [8, -14, 82],
+      [17, -13, 81],
+      [26, -10, 78],
+      [40, -6, 64],
+      [55, 0, 47],
+      [66, 8, 24],
+      [71, 16, 2],
+      [69, 20, -30],
+      [61, 24, -61],
+      [46, 27, -81],
+      [25, 28, -94],
+      [0, 29, -98],
+    ],
+    stubble,
+  )
+  const upper = face.row([
+    [0, 12, 86],
+    [7, 12, 87],
+    [14, 11, 85],
+    [23, 11, 81],
+    [36, 15, 73],
+    [51, 19, 57],
+    [65, 23, 36],
+    [73, 28, 7],
+    [73, 32, -30],
+    [66, 36, -63],
+    [50, 39, -85],
+    [27, 41, -99],
+    [0, 42, -104],
+  ])
+  const cheeks = face.row([
+    [0, 50, 100],
+    [7, 51, 94],
+    [14, 51, 86],
+    [23, 50, 87],
+    [38, 49, 85],
+    [54, 48, 77],
+    [69, 48, 56],
+    [76, 50, 21],
+    [78, 52, -25],
+    [72, 54, -58],
+    [55, 56, -85],
+    [30, 57, -102],
+    [0, 58, -108],
+  ])
+  const forehead = face.row([
+    [0, 88, 93],
+    [7, 88, 93],
+    [14, 89, 94],
+    [26, 90, 93],
+    [42, 91, 87],
+    [57, 88, 75],
+    [69, 87, 55],
+    [78, 84, 22],
+    [80, 84, -24],
+    [72, 85, -59],
+    [55, 85, -86],
+    [30, 85, -102],
+    [0, 85, -108],
+  ])
+  const temples = face.row([
+    [0, 131, 85],
+    [9, 131, 85],
+    [17, 131, 84],
+    [29, 131, 82],
+    [43, 130, 77],
+    [55, 127, 68],
+    [67, 125, 51],
+    [76, 123, 20],
+    [76, 122, -24],
+    [68, 122, -58],
+    [51, 122, -82],
+    [28, 122, -97],
+    [0, 122, -102],
+  ])
+  const crown = face.row([
+    [0, 165, 55],
+    [8, 165, 54],
+    [16, 164, 52],
+    [25, 164, 49],
+    [35, 163, 43],
+    [45, 161, 34],
+    [54, 159, 21],
+    [59, 157, 6],
+    [58, 156, -22],
+    [49, 156, -47],
+    [38, 156, -65],
+    [21, 156, -75],
+    [0, 156, -78],
+  ])
+  const [top] = face.row([[0, 179, -10]])
+  face.join(Array(jaw.length).fill(bottom), jaw)
+  face.join(jaw, chin)
+  face.join(chin, lower)
+  mouth(face, lower, upper)
+  face.join(lower.slice(4), upper.slice(4))
+  nose(face, upper, cheeks)
+  face.join(upper.slice(4), cheeks.slice(4))
+  eye(face, cheeks, forehead, new Color(hairColor))
+  face.join(cheeks.slice(0, 2), forehead.slice(0, 2))
+  face.join(cheeks.slice(6), forehead.slice(6))
+  face.join(forehead, temples)
+  face.join(temples, crown)
+  face.join(crown, Array(crown.length).fill(top))
+  ear(face)
+  return face.finish(true)
+}

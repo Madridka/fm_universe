@@ -8,9 +8,9 @@ export function createRenderer() {
   renderer.toneMappingExposure = lighting.exposure
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = PCFShadowMap
-  // Геометрия на поле статична. При появлении движения здесь потребуется обновление.
+  // Карта обновляется при смене позы. Дыхание меньше текселя карты теней.
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.needsUpdate = true
-  renderer.domElement.setAttribute('aria-label', 'fm_universe — футбольный стадион, камеры 1–5')
+  renderer.domElement.setAttribute('aria-label', 'fm_universe — футбольный стадион, камеры 1–6')
   return renderer
 }

@@ -1,16 +1,21 @@
 import { CameraManager } from '../camera/CameraManager'
 import { lighting } from '../config/lighting.config'
+import { FootballPlayer } from '../player/FootballPlayer'
+import { PlayerModel } from '../player/PlayerModel'
+import { playerConfig, playerStart } from '../player/player.config'
 import { createRenderer } from './Renderer'
 import { createScene, disposeResources } from './Scene'
 
 export class Game {
   private readonly renderer = createRenderer()
-  private readonly cameras = new CameraManager(this.renderer.domElement)
+  private readonly player = new FootballPlayer(new PlayerModel(playerConfig))
+  private readonly cameras = new CameraManager(this.renderer.domElement, this.player)
   private readonly scene = createScene()
   private readonly observer = new ResizeObserver(() => this.resize())
   private debug = false
   private frames = 0
   private lastSample = 0
+  private lastFrame = 0
 
   constructor(
     private readonly container: HTMLElement,
@@ -18,6 +23,9 @@ export class Game {
   ) {}
 
   start() {
+    this.player.position.set(playerStart.x, 0, playerStart.z)
+    this.player.group.rotation.y = playerStart.yaw
+    this.scene.add(this.player.group)
     this.container.appendChild(this.renderer.domElement)
     this.resize()
     this.observer.observe(this.container)
@@ -30,6 +38,7 @@ export class Game {
   // Освобождаем привязки старого контекста до его восстановления. Данные сцены
   // остаются в памяти, Three.js заново загрузит их на GPU при отрисовке.
   private release = () => {
+    this.player.release()
     disposeResources(this.scene)
   }
 
@@ -48,6 +57,20 @@ export class Game {
   private handleKey = (event: KeyboardEvent) => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
     switch (event.code) {
+      case 'KeyB':
+        this.player.toggleSkeleton()
+        break
+      case 'KeyV':
+        this.player.toggleWireframe()
+        break
+      case 'KeyT':
+      case 'KeyJ':
+        this.player.togglePose(event.code === 'KeyT' ? 'bind' : 'test')
+        this.renderer.shadowMap.needsUpdate = true
+        break
+      case 'KeyP':
+        this.player.paused = !this.player.paused
+        break
       case 'KeyR':
         this.cameras.reset()
         break
@@ -62,13 +85,15 @@ export class Game {
         else if (document.fullscreenEnabled) void this.container.requestFullscreen()
         break
       default:
-        if (/^(Digit|Numpad)[1-5]$/.test(event.code)) {
+        if (/^(Digit|Numpad)[1-6]$/.test(event.code)) {
           this.cameras.select(Number(event.code.at(-1)) - 1)
         }
     }
   }
 
   private render = (now: number) => {
+    this.player.update(Math.min((now - this.lastFrame) / 1000, 0.1))
+    this.lastFrame = now
     this.cameras.update()
     this.renderer.render(this.scene, this.cameras.camera)
     if (!this.debug) return
@@ -83,6 +108,7 @@ export class Game {
         `${this.cameras.name}  ·  ${Math.round((this.frames * 1000) / dt)} FPS`,
         `Draw calls  ${calls}   △ ${triangles.toLocaleString('ru-RU')}`,
         `X ${x.toFixed(2)}   Y ${y.toFixed(2)}   Z ${z.toFixed(2)}`,
+        this.player.diagnostics,
       ].join('\n'),
     )
     this.frames = 0

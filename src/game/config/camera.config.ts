@@ -17,6 +17,8 @@ export const cameras: CameraPreset[] = [
   { name: 'Behind Goal', position: [-end - 3.9, 3.35, 2.65], target: [-25, 0.6, -2.5], fov: 60 },
   { name: 'Corner', position: [end + 1.8, 1.38, side + 3.45], target: [29, 3.4, 0], fov: 50 },
   { name: 'Free', position: [-0.78, 0.255, 0.44], target: [0, 0.24, 0.265], fov: 62 },
+  // В локальных осях игрока, расстояния заданы в долях его роста.
+  { name: 'Player Preview', position: [0, 0.73, 1.82], target: [0, 0.5, 0], fov: 35 },
 ]
 
 export const optics = {
@@ -25,6 +27,7 @@ export const optics = {
   maxDistance: 210,
   minDistance: 0.32,
   zoomSpeed: 3.6,
+  preview: { minDistance: 0.44, maxDistance: 8, zoomSpeed: 2, minAspect: 0.4 },
   damping: 0.16,
   tacticalMargin: 1.205,
   portraitFovLimit: 83,
