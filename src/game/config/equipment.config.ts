@@ -1,0 +1,38 @@
+export const equipment = {
+  ball: {
+    radius: 0.11,
+    leather: 0xfffefa,
+    patches: 0x11131b,
+    seam: 0x686b78,
+  },
+  goal: {
+    baseDepth: 2.2,
+    roofDepth: 1.65,
+    frameRadius: 0.025,
+    frameColor: 0xffffff,
+    netColor: 0xf3f5ff,
+    cellSize: 0.15,
+    cordWidth: 0.008,
+    sag: 0.1,
+  },
+  flag: {
+    height: 1.62,
+    poleRadius: 0.019,
+    width: 0.48,
+    drop: 0.33,
+    colors: [0x492eaf, 0xf6f5ff],
+  },
+  bench: {
+    centerX: 11.5,
+    distanceFromLine: 4.65,
+    seats: 16,
+    spacing: 0.68,
+    height: 2.28,
+    depth: 2.3,
+    zoneMargin: 1,
+    frame: 0x8c9fb5,
+    shell: 0x0d2156,
+    upholstery: 0x1c418b,
+    trim: 0x14e3dc,
+  },
+}
