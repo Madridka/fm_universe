@@ -118,8 +118,10 @@ export function createCrowd(seats: Seat[]) {
     parts[index].push(seat)
   }
 
-  const group = new Group()
-  group.name = 'Crowd'
+  const audience = new Group()
+  audience.name = 'Crowd'
+  const seating = new Group()
+  seating.name = 'Seating'
   const chairGeometry = createChair()
   const chairMaterial = new MeshBasicMaterial({
     color: config.chair.color,
@@ -158,7 +160,8 @@ export function createCrowd(seats: Seat[]) {
       occupied++
     }
     fans.count = occupied
-    group.add(chairs, fans)
+    seating.add(chairs)
+    audience.add(fans)
   }
-  return group
+  return { seating, audience }
 }

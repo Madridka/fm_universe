@@ -1,0 +1,720 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, watch } from 'vue'
+import {
+  generatePlayerAppearance,
+  maxSeed,
+  parsePlayerJSON,
+  randomSeed,
+  resolveAppearance,
+  serializePlayer,
+  type AppearanceOverrides,
+  type PlayerData,
+} from '../game/player/appearance'
+import {
+  bootsColors,
+  eyeColors,
+  hairColors,
+  skinTones,
+  type BeardStyle,
+  type BodyType,
+  type HairStyle,
+  type PlayerAppearance,
+  type WristbandType,
+} from '../game/player/player.config'
+import ColorPalette from './ColorPalette.vue'
+
+const props = defineProps<{ players: PlayerData[]; selected: number; team: boolean }>()
+const emit = defineEmits<{
+  change: [player: PlayerData]
+  select: [index: number]
+  mode: [team: boolean]
+  focusFace: []
+  generateAll: []
+  close: []
+}>()
+const player = computed(() => props.players[props.selected])
+const a = computed(() => player.value.appearance)
+
+const buildLabels: Record<BodyType, string> = {
+  slim: 'Худощавое',
+  normal: 'Обычное',
+  athletic: 'Атлетическое',
+  strong: 'Мощное',
+  stocky: 'Коренастое',
+}
+type Face = Omit<PlayerAppearance['face'], 'eyeColor'>
+const faceFields: { [K in keyof Face]: { title: string; options: Record<Face[K], string> } } = {
+  shape: {
+    title: 'Форма лица',
+    options: {
+      oval: 'Овальная', round: 'Круглая', square: 'Квадратная',
+      long: 'Вытянутая', wide: 'Широкая', narrow: 'Узкая',
+    },
+  },
+  jaw: {
+    title: 'Челюсть',
+    options: { standard: 'Обычная', wide: 'Широкая', narrow: 'Узкая', square: 'Квадратная' },
+  },
+  nose: {
+    title: 'Нос',
+    options: { standard: 'Обычный', narrow: 'Узкий', wide: 'Широкий', long: 'Удлинённый' },
+  },
+  eyebrows: {
+    title: 'Брови',
+    options: {
+      standard: 'Обычные', thin: 'Тонкие', thick: 'Густые',
+      straight: 'Прямые', arched: 'Изогнутые',
+    },
+  },
+}
+const hairLabels: Record<HairStyle, string> = {
+  bald: 'Без волос',
+  buzzCut: 'Под машинку',
+  short: 'Короткая',
+  shortFade: 'Фейд',
+  sidePart: 'Боковой пробор',
+  slickBack: 'Зачёс назад',
+  spiky: 'Короткий ёжик',
+  medium: 'Средняя длина',
+  messy: 'Растрёпанная',
+  curlyShort: 'Короткие кудри',
+  curlyMedium: 'Пышные кудри',
+  afro: 'Афро',
+  mohawk: 'Ирокез',
+  long: 'До плеч',
+  ponytail: 'Хвост',
+  manBun: 'Пучок',
+  receding: 'С залысинами',
+}
+const beardLabels: Record<BeardStyle, string> = {
+  clean: 'Гладко выбрит',
+  stubble: 'Лёгкая щетина',
+  heavyStubble: 'Густая щетина',
+  shortBeard: 'Короткая борода',
+  fullBeard: 'Густая борода',
+  goatee: 'Эспаньолка',
+  mustache: 'Усы',
+  mustacheGoatee: 'Усы и бородка',
+}
+const bandLabels: Record<WristbandType, string> = {
+  none: 'Нет', white: 'Белый', black: 'Чёрный', colored: 'Цветной',
+}
+const hands = { wristbandLeft: 'Левый', wristbandRight: 'Правый' } as const
+const hairNames = [
+  'Чёрный', 'Тёмно-коричневый', 'Коричневый', 'Светло-коричневый', 'Тёмно-русый',
+  'Русый', 'Блонд', 'Платиновый блонд', 'Рыжий', 'Седой',
+]
+const eyeNames = ['Тёмно-карие', 'Карие', 'Светло-карие', 'Голубые', 'Зелёные', 'Серые']
+const bootNames = [
+  'Чёрные', 'Белые', 'Красные', 'Синие', 'Жёлтые',
+  'Оранжевые', 'Зелёные', 'Розовые', 'Золотистые', 'Серебристые',
+]
+
+const draft = ref('')
+const importing = ref(false)
+const message = ref('')
+const jsonBox = ref<HTMLTextAreaElement>()
+function dismissImport() {
+  importing.value = false
+  message.value = ''
+  draft.value = ''
+}
+watch(() => props.selected, dismissImport)
+
+function text(event: Event) {
+  return (event.target as HTMLInputElement | HTMLSelectElement).value
+}
+
+// После выбора мышью фокус иначе остаётся на select и перехватывает
+// буквенные команды. Текст и числа остаются в режиме ввода до Enter или blur.
+function releasePicker(event: Event) {
+  const field = event.target
+  if (
+    field instanceof HTMLSelectElement ||
+    (field instanceof HTMLInputElement && ['range', 'color'].includes(field.type))
+  ) field.blur()
+}
+
+function finishEntry(event: KeyboardEvent) {
+  if (!event.isComposing && event.target instanceof HTMLInputElement) event.target.blur()
+}
+
+function update(changes: Partial<PlayerData>) {
+  message.value = ''
+  emit('change', { ...player.value, ...changes })
+}
+
+function patch(changes: AppearanceOverrides) {
+  update({ appearance: resolveAppearance(changes, a.value) })
+}
+
+function changeNumber(key: 'seed' | 'number' | 'height' | 'weight', event: Event) {
+  const field = event.target as HTMLInputElement
+  const value = field.valueAsNumber
+  const physical = key === 'height' || key === 'weight'
+  if (!field.validity.valid || !Number.isFinite(value)) {
+    field.value = String(physical ? a.value[key] : player.value[key])
+    return
+  }
+  if (physical) patch({ [key]: value })
+  else update({ [key]: value })
+}
+
+function generate(seed: number) {
+  update({ seed, appearance: generatePlayerAppearance(seed) })
+}
+
+async function showJSON(value = '') {
+  message.value = ''
+  draft.value = value
+  importing.value = true
+  await nextTick()
+  jsonBox.value?.focus()
+  jsonBox.value?.select()
+}
+
+async function copyJSON() {
+  const payload = serializePlayer(player.value)
+  try {
+    await navigator.clipboard.writeText(payload)
+    message.value = 'Конфигурация игрока скопирована.'
+  } catch {
+    await showJSON(payload)
+    message.value = 'Выделенный JSON можно скопировать вручную.'
+  }
+}
+
+function importJSON() {
+  try {
+    update(parsePlayerJSON(draft.value, player.value))
+    importing.value = false
+    draft.value = ''
+    message.value = 'Конфигурация игрока восстановлена.'
+  } catch (reason) {
+    message.value = reason instanceof Error ? reason.message : 'Некорректный JSON.'
+  }
+}
+</script>
+
+<template>
+  <aside
+    class="appearance-editor"
+    aria-label="Редактор внешности"
+    @change="releasePicker"
+    @keydown.enter="finishEntry"
+    @keydown.esc="emit('close')"
+  >
+    <header>
+      <div class="row heading">
+        <h2>Внешность</h2>
+        <button class="icon close" title="Закрыть (E)" aria-label="Закрыть" @click="emit('close')">
+          ×
+        </button>
+      </div>
+      <div class="row modes">
+        <button
+          aria-label="Показать одного игрока"
+          :aria-pressed="!team"
+          @click="emit('mode', false)"
+        >
+          Игрок <kbd>6</kbd>
+        </button>
+        <button aria-label="Приблизить лицо" @click="emit('focusFace')">
+          Лицо <kbd>C</kbd>
+        </button>
+        <button aria-label="Показать команду" :aria-pressed="team" @click="emit('mode', true)">
+          Команда <kbd>7</kbd>
+        </button>
+      </div>
+      <div class="row selection">
+        <button
+          class="icon"
+          aria-label="Предыдущий футболист"
+          @click="emit('select', (selected + players.length - 1) % players.length)"
+        >‹</button>
+        <select
+          aria-label="Выбор футболиста"
+          :value="selected"
+          @change="emit('select', Number(text($event)))"
+        >
+          <option v-for="(item, index) in players" :key="index" :value="index">
+            №{{ item.number }} · {{ item.firstName }} {{ item.surname }}
+          </option>
+        </select>
+        <button
+          class="icon"
+          aria-label="Следующий футболист"
+          @click="emit('select', (selected + 1) % players.length)"
+        >›</button>
+      </div>
+    </header>
+
+    <div class="scroll">
+      <details open>
+        <summary>Общие параметры</summary>
+        <div class="fields">
+          <div class="row identity">
+            <label>
+              Имя
+              <input
+                :value="player.firstName"
+                maxlength="32"
+                @input="update({ firstName: text($event) })"
+              />
+            </label>
+            <label>
+              Фамилия
+              <input
+                :value="player.surname"
+                maxlength="32"
+                @input="update({ surname: text($event) })"
+              />
+            </label>
+            <label>
+              Номер
+              <input
+                type="number" min="1" max="99" :value="player.number"
+                @change="changeNumber('number', $event)"
+              />
+            </label>
+          </div>
+          <div class="row seed">
+            <label>
+              Seed
+              <input
+                type="number"
+                min="0"
+                :max="maxSeed"
+                :value="player.seed"
+                @change="changeNumber('seed', $event)"
+              />
+            </label>
+            <button @click="generate(player.seed)">Сгенерировать по seed</button>
+          </div>
+          <label class="line">
+            Телосложение
+            <select :value="a.bodyType" @change="patch({ bodyType: text($event) as BodyType })">
+              <option v-for="(label, id) in buildLabels" :key="id" :value="id">{{ label }}</option>
+            </select>
+          </label>
+          <div class="row">
+            <label class="height">
+              Рост, м
+              <input
+                type="range" min="1.6" max="2.05" step="0.01" :value="a.height"
+                @input="changeNumber('height', $event)"
+              />
+            </label>
+            <input
+              type="number" class="measure" aria-label="Рост в метрах" min="1.6" max="2.05"
+              step="0.01" :value="a.height.toFixed(2)" @change="changeNumber('height', $event)"
+            />
+          </div>
+          <label class="line">
+            Вес, кг
+            <input
+              type="number" min="45" max="140" :value="a.weight"
+              @change="changeNumber('weight', $event)"
+            />
+          </label>
+          <ColorPalette
+            label="Цвет кожи"
+            :colors="skinTones"
+            :value="a.skinTone"
+            @change="patch({ skinTone: $event })"
+          />
+        </div>
+      </details>
+
+      <details>
+        <summary>Лицо <small>{{ faceFields.shape.options[a.face.shape] }}</small></summary>
+        <div class="fields">
+          <label v-for="(field, key) in faceFields" :key="key" class="line">
+            {{ field.title }}
+            <select :value="a.face[key]" @change="patch({ face: { [key]: text($event) } })">
+              <option v-for="(label, id) in field.options" :key="id" :value="id">{{ label }}</option>
+            </select>
+          </label>
+          <ColorPalette
+            label="Цвет глаз" :colors="eyeColors" :names="eyeNames" :value="a.face.eyeColor"
+            @change="patch({ face: { eyeColor: $event } })"
+          />
+        </div>
+      </details>
+
+      <details>
+        <summary>Волосы <small>{{ hairLabels[a.hair.style] }}</small></summary>
+        <div class="fields">
+          <label class="line">
+            Причёска
+            <select :value="a.hair.style" @change="patch({ hair: { style: text($event) as HairStyle } })">
+              <option v-for="(label, id) in hairLabels" :key="id" :value="id">{{ label }}</option>
+            </select>
+          </label>
+          <ColorPalette
+            label="Цвет волос" :colors="hairColors" :names="hairNames" :value="a.hair.color"
+            @change="patch({ hair: { color: $event } })"
+          />
+        </div>
+      </details>
+
+      <details>
+        <summary>Борода <small>{{ beardLabels[a.beard.style] }}</small></summary>
+        <div class="fields">
+          <label class="line">
+            Тип бороды
+            <select :value="a.beard.style" @change="patch({ beard: { style: text($event) as BeardStyle } })">
+              <option v-for="(label, id) in beardLabels" :key="id" :value="id">{{ label }}</option>
+            </select>
+          </label>
+          <ColorPalette
+            label="Цвет бороды" :colors="hairColors" :names="hairNames" :value="a.beard.color"
+            @change="patch({ beard: { color: $event } })"
+          />
+          <button v-if="a.beard.color !== a.hair.color" @click="patch({ beard: { color: a.hair.color } })">
+            Под цвет волос
+          </button>
+        </div>
+      </details>
+
+      <details>
+        <summary>Экипировка</summary>
+        <div class="fields">
+          <div class="line">
+            Рукава
+            <div class="row modes">
+              <button
+                :aria-pressed="a.accessories.sleeveType === 'short'"
+                @click="patch({ accessories: { sleeveType: 'short' } })"
+              >Короткие</button>
+              <button
+                :aria-pressed="a.accessories.sleeveType === 'long'"
+                @click="patch({ accessories: { sleeveType: 'long' } })"
+              >Длинные</button>
+            </div>
+          </div>
+          <ColorPalette
+            label="Цвет бутс" :colors="bootsColors" :names="bootNames" :value="a.accessories.bootsColor"
+            @change="patch({ accessories: { bootsColor: $event } })"
+          />
+          <span>Напульсники</span>
+          <div class="row">
+            <label v-for="(hand, key) in hands" :key="key">
+              {{ hand }}
+              <select
+                :value="a.accessories[key]"
+                @change="patch({ accessories: { [key]: text($event) } })"
+              >
+                <option v-for="(label, id) in bandLabels" :key="id" :value="id">{{ label }}</option>
+              </select>
+            </label>
+          </div>
+          <ColorPalette
+            v-if="a.accessories.wristbandLeft === 'colored' || a.accessories.wristbandRight === 'colored'"
+            label="Цвет напульсников" :colors="bootsColors" :value="a.accessories.wristbandColor"
+            @change="patch({ accessories: { wristbandColor: $event } })"
+          />
+        </div>
+      </details>
+
+      <section class="fields actions" aria-label="Генерация">
+        <button class="primary" @click="generate(randomSeed())">Случайная внешность <kbd>G</kbd></button>
+        <button @click="emit('generateAll')">Сгенерировать всех <kbd>Shift + G</kbd></button>
+        <button @click="update({ appearance: resolveAppearance() })">Вернуть базовую модель</button>
+      </section>
+      <section class="fields exchange" aria-label="Импорт и экспорт">
+        <div class="row">
+          <button @click="copyJSON">Скопировать JSON</button>
+          <button @click="showJSON()">Импортировать JSON</button>
+        </div>
+        <template v-if="importing">
+          <textarea
+            ref="jsonBox" v-model="draft" rows="6" spellcheck="false"
+            aria-label="JSON игрока" placeholder="Вставьте JSON игрока или внешности"
+          ></textarea>
+          <div class="row">
+            <button @click="dismissImport">Отмена</button>
+            <button class="primary" @click="importJSON">Применить</button>
+          </div>
+        </template>
+      </section>
+    </div>
+    <p v-if="message" role="status">{{ message }}</p>
+  </aside>
+</template>
+
+<style scoped>
+.appearance-editor {
+  --teal: #54edd7;
+  --line: #c5e0ff22;
+  position: absolute;
+  z-index: 3;
+  top: 16px;
+  right: 16px;
+  width: min(326px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  display: flex;
+  flex-direction: column;
+  background: #070e26f0;
+  color: #fff;
+  color-scheme: dark;
+  font-size: 12px;
+  line-height: 1.4;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 16px 42px #03081652;
+  overflow: hidden;
+  text-align: left;
+  touch-action: pan-y;
+}
+.appearance-editor,
+.appearance-editor * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+header {
+  display: grid;
+  gap: 9px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #50627d transparent;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.heading {
+  justify-content: space-between;
+}
+h2 {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+button,
+select,
+input,
+textarea {
+  font: inherit;
+  color: white;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #152038;
+  padding: 6px 7px;
+  width: 100%;
+  min-height: 31px;
+  accent-color: var(--teal);
+}
+select,
+button,
+summary,
+input[type='range'] {
+  cursor: pointer;
+}
+button {
+  font-weight: 550;
+}
+button:hover,
+select:hover {
+  border-color: #54edd785;
+}
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: -2px;
+}
+.icon {
+  flex: 0 0 30px;
+  padding: 0;
+  font-size: 21px;
+  line-height: 1;
+}
+.close {
+  background: transparent;
+  color: #d3deef;
+}
+.modes {
+  gap: 3px;
+}
+.modes button {
+  color: #b7c8e1;
+  padding-inline: 3px;
+}
+.modes button[aria-pressed='true'] {
+  background: #24efda1c;
+  border-color: #24efda70;
+  color: var(--teal);
+}
+kbd {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 4px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font: 10px Consolas, monospace;
+  opacity: 0.75;
+}
+details {
+  border-bottom: 1px solid var(--line);
+}
+summary {
+  list-style: none;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  margin: -3px 4px 0 auto;
+}
+summary:has(small)::after {
+  margin-left: 3px;
+}
+details[open] summary::after {
+  transform: rotate(225deg);
+  margin-top: 3px;
+}
+details[open] summary,
+summary:hover,
+p {
+  color: var(--teal);
+}
+small {
+  margin-left: auto;
+  color: #abbdd5;
+  font-size: 11px;
+  font-weight: 400;
+}
+.fields {
+  display: grid;
+  gap: 10px;
+  padding: 0 14px 15px;
+  color: #cdd8e7;
+}
+label {
+  display: grid;
+  gap: 4px;
+}
+.row label {
+  flex: 1;
+}
+.line {
+  display: grid;
+  grid-template-columns: 39% 1fr;
+  align-items: center;
+  gap: 5px;
+}
+.identity label:last-child {
+  flex: 0 0 55px;
+}
+.height {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  gap: 10px;
+}
+input[type='range'] {
+  margin: 0;
+  padding: 0;
+}
+.measure {
+  width: 69px;
+}
+.actions {
+  padding-block: 14px;
+  gap: 7px;
+}
+.seed {
+  align-items: end;
+}
+.seed label {
+  flex-basis: 110px;
+}
+.seed button {
+  width: auto;
+}
+.primary {
+  background: var(--teal);
+  color: #071627;
+}
+.primary:hover {
+  background: #8af8e7;
+}
+.exchange {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.exchange button {
+  font-size: 11px;
+  padding-inline: 3px;
+}
+textarea {
+  font: 12px/1.4 Consolas, monospace;
+  resize: vertical;
+}
+p {
+  margin: 0;
+  padding: 8px 14px;
+  border-top: 1px solid var(--line);
+}
+@media (width < 660px) {
+  .appearance-editor {
+    inset: auto 8px 8px;
+    width: auto;
+    max-height: calc(47% - 8px);
+  }
+  header {
+    grid-template-columns: 1fr 30px;
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  .heading {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  h2 {
+    display: none;
+  }
+  header .modes {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .selection {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 360px) {
+  header kbd {
+    display: none;
+  }
+}
+@media (max-height: 490px) {
+  .appearance-editor {
+    overflow-y: auto;
+  }
+  .scroll {
+    overflow: visible;
+  }
+}
+</style>

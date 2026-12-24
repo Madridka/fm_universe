@@ -1,9 +1,41 @@
-import { CanvasTexture, SRGBColorSpace } from 'three'
-import type { PlayerKit } from '../player.config'
+import { CanvasTexture, Color, SRGBColorSpace } from 'three'
+import type { PlayerAppearance, PlayerKit, WristbandType } from '../player.config'
+
+// Центры ячеек 64 × 64 в свободном углу атласа. Грани одной зоны читают
+// один цвет, поэтому тело и бутсы можно переиспользовать у разных игроков.
+export const paintUV = {
+  white: [928, 928],
+  skin: [864, 864],
+  left: [928, 864],
+  right: [992, 864],
+  leather: [864, 992],
+  trim: [928, 992],
+  panel: [992, 992],
+} satisfies Record<string, [number, number]>
+
+function paints({ skinTone, accessories }: PlayerAppearance) {
+  const { wristbandLeft, wristbandRight, wristbandColor, bootsColor } = accessories
+  const bands: Record<WristbandType, string> = {
+    none: '#ffffff',
+    white: '#f5f5f5',
+    black: '#191919',
+    colored: wristbandColor,
+  }
+  return {
+    skin: skinTone,
+    leather: bootsColor,
+    left: bands[wristbandLeft],
+    right: bands[wristbandRight],
+  }
+}
+
+export function kitTextureKey(kit: PlayerKit, appearance: PlayerAppearance) {
+  return JSON.stringify([kit, paints(appearance)])
+}
 
 // Наносим печать на UV самой ткани. Верхняя половина атласа — перед и спина,
-// ниже — развёртки двух штанин и рукавов. Белый угол оставлен под цвета вершин.
-export function createKitTexture(kit: PlayerKit) {
+// ниже — развёртки двух штанин и рукавов, справа от них — палитра.
+export function createKitTexture(kit: PlayerKit, appearance: PlayerAppearance) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 1024
   const ctx = canvas.getContext('2d')!
@@ -94,5 +126,24 @@ export function createKitTexture(kit: PlayerKit) {
   const texture = new CanvasTexture(canvas)
   texture.colorSpace = SRGBColorSpace
   texture.anisotropy = 4
+  updateKitColors(texture, appearance)
   return texture
+}
+
+// Вызывается для отдельного атласа игрока или перед его помещением в кеш.
+export function updateKitColors(texture: CanvasTexture, appearance: PlayerAppearance) {
+  const ctx = texture.image.getContext('2d')!
+  const colors = paints(appearance)
+  const highlight = new Color(0x8992a2)
+  const palette = {
+    ...colors,
+    trim: '#' + new Color(colors.leather).lerp(highlight, 0.09).getHexString(),
+    panel: '#' + new Color(colors.leather).lerp(highlight, 0.25).getHexString(),
+  }
+  for (const zone of Object.keys(palette) as (keyof typeof palette)[]) {
+    const [u, v] = paintUV[zone]
+    ctx.fillStyle = palette[zone]
+    ctx.fillRect(u - 32, v - 32, 64, 64)
+  }
+  texture.needsUpdate = true
 }

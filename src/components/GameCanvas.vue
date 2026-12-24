@@ -1,18 +1,29 @@
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, ref } from 'vue'
-import { Game } from '../game/core/Game'
+import { onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { Game, type GameState } from '../game/core/Game'
+import AppearanceEditor from './AppearanceEditor.vue'
+import PerformancePanel from './PerformancePanel.vue'
 
 const container = ref<HTMLDivElement>()
+const state = shallowRef<GameState>()
 const debug = ref('')
 const error = ref('')
 let game: Game | undefined
 
+watch(
+  () => state.value?.editor,
+  () => game?.resize(),
+  { flush: 'post' },
+)
+
 onMounted(() => {
   if (!container.value) return
   try {
-    game = new Game(container.value, (info) => {
-      debug.value = info
-    })
+    game = new Game(
+      container.value,
+      (next) => { state.value = next },
+      (info) => { debug.value = info },
+    )
     game.start()
   } catch (reason) {
     console.error(reason)
@@ -26,7 +37,24 @@ onBeforeUnmount(() => game?.dispose())
 
 <template>
   <main ref="container" class="stadium">
-    <pre v-if="debug" class="debug">{{ debug }}</pre>
+    <PerformancePanel
+      v-if="state?.debug"
+      :options="state.options"
+      :info="debug"
+      @change="game?.configure($event)"
+    />
+    <AppearanceEditor
+      v-if="state?.editor"
+      :players="state.players"
+      :selected="state.selected"
+      :team="state.team"
+      @change="game?.change($event)"
+      @select="game?.select($event)"
+      @mode="game?.mode($event)"
+      @focus-face="game?.focusFace()"
+      @generate-all="game?.generate(true)"
+      @close="game?.toggleEditor()"
+    />
     <p v-if="error" role="alert">{{ error }}</p>
   </main>
 </template>
@@ -38,7 +66,6 @@ onBeforeUnmount(() => game?.dispose())
   width: 100%;
   display: grid;
   place-items: center;
-  touch-action: none;
 }
 .stadium :deep(canvas) {
   display: block;
@@ -46,22 +73,6 @@ onBeforeUnmount(() => game?.dispose())
   height: 100%;
   position: absolute;
   inset: 0;
-}
-.debug {
-  position: absolute;
-  z-index: 1;
-  left: 16px;
-  top: 16px;
-  margin: 0;
-  padding: 9px 14px;
-  pointer-events: none;
-  background: #070e26e6;
-  border-left: 3px solid #24efda;
-  font:
-    600 13px/1.6 Consolas,
-    monospace;
-}
-.debug::first-line {
-  color: #60ffeb;
+  touch-action: none;
 }
 </style>

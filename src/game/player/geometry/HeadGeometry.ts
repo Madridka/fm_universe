@@ -1,9 +1,14 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Vector3 } from 'three'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
+import type { EyebrowStyle, NoseShape, PlayerAppearance } from '../player.config'
+import { headContour, type Coordinates } from './HeadShape'
+import { scalp } from './Scalp'
 
 // Контуры в миллиметрах относительно сустава головы. У каждой точки можно
 // переопределить цвет, например, на границе губ или у корней волос.
 type Point = [x: number, y: number, z: number, tint?: Color]
+
+const skin = 0, fixed = 1, irisZone = 2, browZone = 3
 
 export class HeadSurface {
   private readonly positions: number[] = []
@@ -11,18 +16,33 @@ export class HeadSurface {
   private readonly uv: number[] = []
   private readonly indices: number[] = []
   private readonly smoothing: number[] = []
+  private readonly zones: number[] = []
+  private readonly palette = new Map<Color, number>()
 
-  constructor(readonly color: Color) {}
+  constructor(
+    readonly color: Color,
+    private readonly contour: (x: number, y: number, z: number) => Coordinates,
+  ) {}
+
+  pigment(zone: number, color = new Color()) {
+    this.palette.set(color, zone)
+    return color
+  }
 
   soften(row: number[], amount: number) {
     for (const i of row) this.smoothing[i] = amount
   }
 
   row(points: Point[], color = this.color) {
-    return points.map(([x, y, z, tint = color]) => {
+    return points.map(([px, py, pz, tint = color]) => {
+      const [x, y, z] = this.contour(px, py, pz)
       const index = this.positions.length / 3
-      this.uv.push((100 + x) / 200, (50 + y) / 250)
+      this.uv.push(
+        Math.min(1, Math.max(0, (100 + x) / 200)),
+        Math.min(1, Math.max(0, (50 + y) / 250)),
+      )
       this.colors.push(tint.r, tint.g, tint.b)
+      this.zones.push(this.palette.get(tint) ?? skin)
       this.positions.push(x / 1000, y / 1000, z / 1000)
       return index
     })
@@ -34,6 +54,7 @@ export class HeadSurface {
       const index = this.positions.length / 3
       const start = 3 * i
       this.colors.push(color.r, color.g, color.b)
+      this.zones.push(this.palette.get(color) ?? skin)
       this.uv.push(this.uv[2 * i], this.uv[2 * i + 1])
       this.positions.push(
         this.positions[start],
@@ -78,6 +99,7 @@ export class HeadSurface {
           this.positions[3 * i + 2],
         )
         this.colors.push(this.colors[3 * i], this.colors[3 * i + 1], this.colors[3 * i + 2])
+        this.zones.push(this.zones[i])
         this.uv.push(1 - this.uv[2 * i], this.uv[2 * i + 1])
       }
       for (let i = 0; i < size; i += 3) {
@@ -94,6 +116,9 @@ export class HeadSurface {
     geometry.setIndex(this.indices)
     geometry.computeVertexNormals()
     if (!this.smoothing.length) return geometry
+    // У радужки и кожи могут оказаться одинаковые оттенки, но объединять их
+    // вершины при сварке нельзя. Временная метка участвует в ключе mergeVertices.
+    geometry.setAttribute('zone', new Float32BufferAttribute(this.zones, 1))
 
     // У одной точки на разных гранях свои нормали. Смешиваем их со средней
     // нормалью только на отмеченных контурах, сохраняя часть излома.
@@ -112,8 +137,29 @@ export class HeadSurface {
       flat.fromBufferAttribute(normals, i).lerp(smooth, weight).normalize()
       normals.setXYZ(i, flat.x, flat.y, flat.z)
     }
-    return mergeVertices(corners, 1e-6)
+    const result = mergeVertices(corners, 1e-6)
+    result.userData.zones = result.getAttribute('zone').array
+    result.userData.shades = result.getAttribute('color').array.slice()
+    result.deleteAttribute('zone')
+    return result
   }
+}
+
+// В памяти остаются исходные коэффициенты оттенков, а на GPU меняется только
+// один атрибут. Повторная перекраска не накапливает погрешность преобразования.
+export function recolorHead(geometry: BufferGeometry, appearance: PlayerAppearance) {
+  const { zones, shades } = geometry.userData
+  const colors = geometry.getAttribute('color')
+  const hair = new Color(appearance.hair.color)
+  // Для светлых волос оставляем контраст с кожей, у базового игрока
+  // сохраняем исходный коэффициент 1.35.
+  const brow = hair.multiplyScalar(1.35 / (1 + 2.8 * Math.max(0, hair.g - 0.015)))
+  const palette = [new Color(appearance.skinTone), new Color(), new Color(appearance.face.eyeColor), brow]
+  for (let i = 0; i < colors.count; i++) {
+    const { r, g, b } = palette[zones[i]]
+    colors.setXYZ(i, r * shades[i * 3], g * shades[i * 3 + 1], b * shades[i * 3 + 2])
+  }
+  colors.needsUpdate = true
 }
 
 function mouth(face: HeadSurface, lower: number[], upper: number[]) {
@@ -183,11 +229,27 @@ function mouth(face: HeadSurface, lower: number[], upper: number[]) {
   face.soften(side, 0.62)
 }
 
-function nose(face: HeadSurface, lip: number[], middle: number[], bridge: number[]) {
+function nose(
+  face: HeadSurface,
+  lip: number[],
+  middle: number[],
+  bridge: number[],
+  shape: NoseShape,
+) {
   const base = face.color.clone().multiplyScalar(0.8)
   const dark = base.clone().multiplyScalar(0.14)
   const tip = face.color.clone().multiply(new Color('#fff6ef'))
-  const underside = face.row(
+  function section(points: Point[], color = face.color) {
+    const width = { standard: 1, narrow: 0.81, wide: 1.14, long: 0.97 }[shape]
+    return face.row(
+      points.map(([x, y, z, tint]) => {
+        const length = shape === 'long' ? (42 - y) / 25 : 0
+        return [x * width, y - 3.2 * length, z + 6 * length * (1 - x / 24), tint]
+      }),
+      color,
+    )
+  }
+  const underside = section(
     [
       [0, 17, 94],
       [5.5, 18.5, 94.5],
@@ -196,7 +258,7 @@ function nose(face: HeadSurface, lip: number[], middle: number[], bridge: number
     ],
     base,
   )
-  const nostril = face.row(
+  const nostril = section(
     [
       [0, 21, 102.5],
       [7, 21.5, 100.5],
@@ -205,19 +267,19 @@ function nose(face: HeadSurface, lip: number[], middle: number[], bridge: number
     ],
     base,
   )
-  const wings = face.row([
+  const wings = section([
     [0, 24.5, 106.5, tip],
     [7, 24.5, 104.5, tip],
     [14.5, 25, 98],
     [19, 26, 92],
   ])
-  const point = face.row([
+  const point = section([
     [0, 29, 108, tip],
     [6.5, 29, 106.5, tip],
     [13.5, 29.5, 97.5],
     [18, 30, 91],
   ])
-  const ridge = face.row([
+  const ridge = section([
     [0, 36, 105.5],
     [6, 36, 103],
     [12, 35, 94.5],
@@ -242,13 +304,13 @@ function nose(face: HeadSurface, lip: number[], middle: number[], bridge: number
   face.soften(ridge, 0.34)
 }
 
-function eye(face: HeadSurface, low: number[], high: number[], hair: Color) {
+function eye(face: HeadSurface, low: number[], high: number[], style: EyebrowStyle) {
   const shadow = face.color.clone().multiply(new Color('#e3c7bc'))
   const crease = shadow.clone().multiplyScalar(0.69)
-  const brow = hair.clone().multiplyScalar(1.35)
-  const white = new Color('#d3cfc9')
-  const iris = new Color('#69442b')
-  const pupil = new Color('#120c09')
+  const brow = face.pigment(browZone)
+  const white = face.pigment(fixed, new Color('#d3cfc9'))
+  const iris = face.pigment(irisZone)
+  const pupil = face.pigment(fixed, new Color('#120c09'))
   const [inner, outer] = face.row(
     [
       [16, 65, 86],
@@ -354,7 +416,7 @@ function eye(face: HeadSurface, low: number[], high: number[], hair: Color) {
     [
       [26.4, 67, 88.7, iris],
       [29, 67, 88.9],
-      [30, 67, 89, new Color('#dfdfda')],
+      [30, 67, 89, face.pigment(fixed, new Color('#dfdfda'))],
       [31, 67, 89],
       [32, 67, 89],
       [37.6, 67, 87.2],
@@ -383,17 +445,24 @@ function eye(face: HeadSurface, low: number[], high: number[], hair: Color) {
   face.join([right, irisMiddle[2]], [glint[5], glint[5]])
   face.join(glint, [irisTop[0], irisTop[0], irisTop[1], irisTop[1], irisTop[1], irisTop[2]])
 
+  const [baseY, topY] = {
+    standard: [[76, 77.5, 80, 78], [81, 84, 85, 79]],
+    thin: [[77, 79, 81, 78], [80, 82, 83, 79]],
+    thick: [[75, 76, 78, 76], [83, 86, 87, 79]],
+    straight: [[77, 77, 77.5, 77], [83, 83, 82, 79]],
+    arched: [[76, 79, 82, 76], [81.5, 85, 88, 78]],
+  }[style]
   const browBase = face.row([
-    [12, 76, 92],
-    [26, 77.5, 93],
-    [42, 80, 87],
-    [55, 78, 76],
+    [12, baseY[0], 92],
+    [26, baseY[1], 93],
+    [42, baseY[2], 87],
+    [55, baseY[3], 76],
   ])
   const browTop = face.row([
-    [13, 81, 92],
-    [26, 84, 93],
-    [42, 85, 87],
-    [56, 79, 75],
+    [13, topY[0], 92],
+    [26, topY[1], 93],
+    [42, topY[2], 87],
+    [56, topY[3], 75],
   ])
   face.join(fold, browBase)
   face.join(face.tint(browBase, brow), face.tint(browTop, brow))
@@ -544,7 +613,7 @@ function jawline(face: HeadSurface, lower: number[], stubble: Color) {
   face.soften(chin.slice(0, 6), 0.48)
 }
 
-function midface(face: HeadSurface, upper: number[], cheeks: number[]) {
+function midface(face: HeadSurface, upper: number[], cheeks: number[], noseShape: NoseShape) {
   // От крыла носа к уху. У скулы контуры идут по дуге, а к виску
   // дополнительные рёбра заканчиваются на существующих вершинах.
   const middle = face.row([
@@ -566,7 +635,7 @@ function midface(face: HeadSurface, upper: number[], cheeks: number[]) {
     [68, 41, 54],
     [73, 42, 36],
   ])
-  nose(face, upper, middle, cheekbone)
+  nose(face, upper, middle, cheekbone, noseShape)
   face.join(
     [upper[4], upper[5], upper[5], upper[6], upper[6], upper[7]],
     [...middle.slice(1), upper[7]],
@@ -580,8 +649,9 @@ function midface(face: HeadSurface, upper: number[], cheeks: number[]) {
   face.soften(cheeks.slice(2, 7), 0.62)
 }
 
-export function createHeadGeometry(skinColor: string, hairColor: string): BufferGeometry {
-  const face = new HeadSurface(new Color(skinColor))
+export function createHeadGeometry(appearance: PlayerAppearance): BufferGeometry {
+  const { shape, jaw, nose, eyebrows } = appearance.face
+  const face = new HeadSurface(new Color(), headContour(shape, jaw))
   const stubble = face.color.clone().multiply(new Color('#e3e3e9'))
   const lowerTone = stubble.clone().lerp(face.color, 0.58)
   const lower = face.row(
@@ -602,95 +672,27 @@ export function createHeadGeometry(skinColor: string, hairColor: string): Buffer
     ],
     stubble,
   )
-  const upper = face.row([
-    [0, 12, 86],
-    [7, 12, 87],
-    [14, 11, 85],
-    [23, 11, 83],
-    [36, 14, 78],
-    [51, 18, 67.5],
-    [65, 23, 44.5],
-    [73, 28, 7],
-    [73, 32, -30],
-    [66, 36, -63],
-    [50, 39, -85],
-    [27, 41, -99],
-    [0, 42, -104],
-  ])
-  const cheeks = face.row([
-    [0, 50, 100],
-    [7, 51, 94],
-    [14, 51, 86],
-    [23, 50, 86.5],
-    [38, 49, 84.5],
-    [54, 48, 75],
-    [69, 49, 54.5],
-    [76, 50, 21],
-    [78, 52, -25],
-    [72, 54, -58],
-    [55, 56, -85],
-    [30, 57, -102],
-    [0, 58, -108],
-  ])
-  const forehead = face.row([
-    [0, 88, 93],
-    [7, 88, 93],
-    [14, 89, 94],
-    [26, 90, 93],
-    [42, 91, 87],
-    [57, 88, 75],
-    [69, 87, 55],
-    [78, 84, 22],
-    [80, 84, -24],
-    [72, 85, -59],
-    [55, 85, -86],
-    [30, 85, -102],
-    [0, 85, -108],
-  ])
-  const temples = face.row([
-    [0, 131, 85],
-    [9, 131, 85],
-    [17, 131, 84],
-    [29, 131, 82],
-    [43, 130, 77],
-    [55, 127, 68],
-    [67, 125, 51],
-    [76, 123, 20],
-    [76, 122, -24],
-    [68, 122, -58],
-    [51, 122, -82],
-    [28, 122, -97],
-    [0, 122, -102],
-  ])
-  const crown = face.row([
-    [0, 165, 55],
-    [8, 165, 54],
-    [16, 164, 52],
-    [25, 164, 49],
-    [35, 163, 43],
-    [45, 161, 34],
-    [54, 159, 21],
-    [59, 157, 6],
-    [58, 156, -22],
-    [49, 156, -47],
-    [38, 156, -65],
-    [21, 156, -75],
-    [0, 156, -78],
-  ])
+  const upper = face.row(scalp.upper)
+  const cheeks = face.row(scalp.cheeks)
+  const forehead = face.row(scalp.forehead)
+  const temples = face.row(scalp.temples)
+  const crown = face.row(scalp.crown)
   const [top] = face.row([[0, 179, -10]])
   jawline(face, lower, stubble)
   mouth(face, lower, upper)
   face.join(lower.slice(7), upper.slice(7))
-  midface(face, upper, cheeks)
+  midface(face, upper, cheeks, nose)
   face.soften(lower.slice(0, 7), 0.5)
   face.soften(upper.slice(0, 3), 0.3)
   face.soften(upper.slice(3, 7), 0.64)
-  eye(face, cheeks, forehead, new Color(hairColor))
+  eye(face, cheeks, forehead, eyebrows)
   face.join(cheeks.slice(0, 2), forehead.slice(0, 2))
   face.join(cheeks.slice(6), forehead.slice(6))
   face.join(forehead, temples)
   face.join(temples, crown)
   face.join(crown, Array(crown.length).fill(top))
   ear(face)
-  return face.finish(true)
+  const geometry = face.finish(true)
+  recolorHead(geometry, appearance)
+  return geometry
 }

@@ -1,5 +1,12 @@
-import { BufferGeometry, Color, Float32BufferAttribute, Uint16BufferAttribute } from 'three'
-import type { Joint } from '../PlayerSkeleton'
+import {
+  BufferGeometry,
+  Color,
+  Float32BufferAttribute,
+  MathUtils,
+  Uint16BufferAttribute,
+} from 'three'
+import { armAngle, type Joint, type Limb, type PlayerRig } from '../PlayerSkeleton'
+import { paintUV } from '../materials/KitTexture'
 
 // Две соседние кости и доля влияния второй. Оставляем четыре слота под skinning Three.js.
 type Binding = Joint | [Joint, Joint, number]
@@ -15,6 +22,36 @@ export interface Point {
 
 const white = new Color(0xffffff)
 
+// Рука, манжета и напульсник используют одну систему координат и одни веса
+// сгиба. d измеряется от плеча в исходном профиле, r — по наружной нормали.
+export function armPoint(
+  rig: PlayerRig,
+  limb: Limb,
+  d: number,
+  r: number,
+  z: number,
+  shade: number,
+  offset = 0,
+): Point {
+  const { sign, shoulder, bindShoulder, upperArm, foreArm, hand } = limb
+  const sin = Math.sin(armAngle),
+    cos = Math.cos(armAngle)
+  const skin: Binding =
+    d < 0.13
+      ? [shoulder, upperArm, MathUtils.smoothstep(d, 0.01, 0.13)]
+      : d < 0.48
+        ? [upperArm, foreArm, MathUtils.smoothstep(d, 0.263, 0.377)]
+        : [foreArm, hand, MathUtils.smoothstep(d, 0.551, 0.623)]
+  const distance = rig.size.armDistance(d + offset)
+  return {
+    x: bindShoulder.x + sign * (distance * sin + r * cos),
+    y: bindShoulder.y - distance * cos + r * sin,
+    z: bindShoulder.z + z,
+    skin,
+    shade,
+  }
+}
+
 export class Surface {
   private positions: number[] = []
   private colors: number[] = []
@@ -23,7 +60,7 @@ export class Surface {
   private weights: number[] = []
   private indices: number[] = []
 
-  vertex({ x, y, z, skin, color = white, shade = 1, uv = [940, 930] }: Point) {
+  vertex({ x, y, z, skin, color = white, shade = 1, uv = paintUV.white }: Point) {
     const [a, b, t] = Array.isArray(skin) ? skin : [skin, skin, 0]
     const index = this.positions.length / 3
     this.positions.push(x, y, z)

@@ -210,6 +210,7 @@ export function createStands() {
     const { shell, lights } = bowlSide(side, seats, signs)
     group.add(new Mesh(shell, stone), new Mesh(lights, glow))
   }
-  group.add(signs.mesh(), createCrowd(seats))
-  return group
+  const { seating, audience } = createCrowd(seats)
+  group.add(signs.mesh(), seating)
+  return { stands: group, audience }
 }

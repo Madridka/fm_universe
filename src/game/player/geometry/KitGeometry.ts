@@ -1,7 +1,7 @@
 import { Color, MathUtils } from 'three'
-import { armAngle, type PlayerRig, type Limb } from '../PlayerSkeleton'
-import type { PlayerKit } from '../player.config'
-import { Surface, type Point } from './Surface'
+import type { PlayerRig, Limb } from '../PlayerSkeleton'
+import type { PlayerAppearance, PlayerKit } from '../player.config'
+import { armPoint, Surface, type Point } from './Surface'
 
 // Y, половина ширины, глубина спереди и сзади, Z оси, амплитуда складок, затенение.
 const shirt = [
@@ -23,9 +23,43 @@ function neckline(front: number) {
   return 1.558 - 0.052 * Math.max(0, front) ** 4 - 0.008 * Math.max(0, -front)
 }
 
-export function addShirt(surface: Surface, rig: PlayerRig, side: Limb) {
+// Расстояние от плеча, ширина, глубина, строка атласа, затенение.
+const sleeves = {
+  short: [
+    [0.203, 0.051, 0.056, 996, 0.52],
+    [0.218, 0.08, 0.086, 995, 0.82],
+    [0.204, 0.081, 0.087, 982, 1],
+    [0.133, 0.087, 0.096, 942, 1],
+    [0.073, 0.087, 0.102, 902, 1],
+  ],
+  long: [
+    [0.552, 0.024, 0.03, 996, 0.52],
+    [0.57, 0.038, 0.043, 995, 0.82],
+    [0.554, 0.039, 0.044, 982, 1],
+    [0.535, 0.039, 0.045, 979, 0.87],
+    [0.516, 0.044, 0.052, 974, 0.96],
+    [0.46, 0.054, 0.06, 962, 1],
+    [0.4, 0.064, 0.067, 949, 0.98],
+    [0.35, 0.061, 0.061, 940, 0.97],
+    [0.323, 0.058, 0.062, 930, 0.91],
+    [0.292, 0.063, 0.065, 922, 1],
+    [0.227, 0.073, 0.079, 911, 0.99],
+    [0.16, 0.082, 0.089, 899, 1],
+    [0.133, 0.087, 0.096, 894, 1],
+    [0.073, 0.087, 0.102, 883, 1],
+  ],
+}
+
+export function addShirt(
+  surface: Surface,
+  rig: PlayerRig,
+  side: Limb,
+  accessories: PlayerAppearance['accessories'],
+) {
   const { sign, shoulder } = side
-  const { width, hips, spine, chest } = rig
+  const { hips, spine, chest, size } = rig
+  const { build } = size
+  const width = build.shoulders
   const mirror = sign < 0
   const rows = shirt.map(([level, rx, front, back, z0, fold, shade, armhole = 0], k) =>
     Array.from({ length: 9 }, (_, i): Point => {
@@ -35,13 +69,16 @@ export function addShirt(surface: Surface, rig: PlayerRig, side: Limb) {
       const wave = Math.sin(5 * a + 2.35 * k + sign * sin * 2)
       const ripple = fold * wave
       const collar = k === shirt.length - 1
-      const x = sign * sin * (rx * (collar ? 1 : width) + ripple)
+      const taper = MathUtils.smoothstep(level, 1.15, 1.41)
+      const breadth = collar ? build.neck : MathUtils.lerp(build.waist, width, taper)
+      const depth = collar ? build.neck : MathUtils.lerp(build.waist, build.chest, taper)
+      const x = sign * sin * (rx * breadth + ripple)
       const y = collar
         ? neckline(cos)
         : level +
           fold * Math.sin(3 * a + sign * k * sin) * 1.12 -
           (k === shirt.length - 2 ? 0.031 * cos ** 6 : 0)
-      const z = z0 + cos * ((cos > 0 ? front : back) + ripple) * (1 + armhole * sin ** 6)
+      const z = z0 + cos * ((cos > 0 ? front : back) * depth + ripple) * (1 + armhole * sin ** 6)
       const shoulderWeight = collar
         ? 0
         : MathUtils.smoothstep(y, 1.355, 1.48) *
@@ -63,7 +100,7 @@ export function addShirt(surface: Surface, rig: PlayerRig, side: Limb) {
           if (back ? i < 4 : i > 4) return -1
           if (i === 4 && k > shirt.length - 5) return -1
           const u = back ? 768 - sign * (8 - i) * 64 : 256 + sign * i * 64
-          return surface.vertex({ ...p, uv: [u, 12 + (1.56 - p.y) * 870] })
+          return surface.vertex({ ...p, y: size.level(p.y), uv: [u, 12 + (1.56 - p.y) * 870] })
         })
         .filter((i) => i >= 0),
     )
@@ -91,30 +128,24 @@ export function addShirt(surface: Surface, rig: PlayerRig, side: Limb) {
   ]
   const sleeve = (points: Point[], v: number) =>
     points.map((p, i) => surface.vertex({ ...p, uv: [215 + 45 * i, v] }))
-  const sin = Math.sin(armAngle),
-    cos = Math.cos(armAngle)
   const { upperArm } = side
-  const joint = upperArm.matrixWorld.elements
+  const { sleeveType, wristbandLeft, wristbandRight } = accessories
+  const band = sign > 0 ? wristbandLeft : wristbandRight
+  const cuffInset = sleeveType === 'long' && band !== 'none' ? 0.024 : 0
   let previous: number[] | undefined
   // Внутренний подгиб, манжета, объём дельтовидной мышцы и покатая линия плеча.
-  for (const [d, rx, rz, v, shade] of [
-    [0.203, 0.051, 0.056, 996, 0.52],
-    [0.218, 0.08, 0.086, 995, 0.82],
-    [0.204, 0.081, 0.087, 982, 1],
-    [0.133, 0.087, 0.096, 942, 1],
-    [0.073, 0.087, 0.102, 902, 1],
-  ]) {
+  for (const [level, rx, rz, v, shade] of sleeves[sleeveType]) {
+    // Убираем край длинной манжеты под напульсник, сохраняя перекрытие.
+    const d = level - cuffInset * MathUtils.smoothstep(level, 0.513, 0.57)
+    const radius = MathUtils.lerp(build.arms, 1, MathUtils.smoothstep(d, 0.32, 0.6))
     const ring = Array.from({ length: 12 }, (_, i): Point => {
       const a = (Math.PI * i) / 6
       const outward = Math.sin(a)
       const drape = 0.003 * Math.sin(4 * a + sign * d * 39)
-      const r = outward * (rx * width + drape)
-      const t = d + (d === 0.073 ? -0.034 : 0) * Math.max(0, outward)
-      const x = joint[12] + sign * (sin * t + cos * r)
-      const y = joint[13] - cos * t + sin * r
-      const z = joint[14] + Math.cos(a) * (rz * width + drape)
-      const w = MathUtils.smoothstep(d, 0.01, 0.13)
-      return { x, y, z, skin: [shoulder, upperArm, w], shade }
+      const r = outward * (rx * radius + drape)
+      const z = Math.cos(a) * (rz * radius + drape)
+      const offset = (d === 0.073 ? -0.034 : 0) * Math.max(0, outward)
+      return armPoint(rig, side, d, r, z, shade, offset)
     })
     const current = sleeve([...ring, ring[0]], v)
     if (previous) surface.join(previous, current, mirror)
@@ -127,7 +158,7 @@ export function addShirt(surface: Surface, rig: PlayerRig, side: Limb) {
         ...p,
         x: sign * 0.235 * width,
         y: 1.524,
-        z: -0.034 + (3 - i) * 0.057,
+        z: -0.034 + (3 - i) * 0.057 * build.chest,
         skin: shoulder,
       }
     if (i === 1 || i === 5)
@@ -135,7 +166,7 @@ export function addShirt(surface: Surface, rig: PlayerRig, side: Limb) {
         ...p,
         x: sign * 0.225 * width,
         y: 1.501,
-        z: -0.034 + (3 - i) * 0.044,
+        z: -0.034 + (3 - i) * 0.044 * build.chest,
         skin: shoulder,
       }
     return {
@@ -145,9 +176,11 @@ export function addShirt(surface: Surface, rig: PlayerRig, side: Limb) {
       skin: [shoulder, upperArm, 0.22],
     }
   })
-  const shoulderRow = sleeve([...cap, cap[0]], 875)
+  // Координаты шва и развёртки футболки заданы в исходной позе.
+  const adjusted = (p: Point) => ({ ...p, y: size.level(p.y) })
+  const shoulderRow = sleeve([...cap, cap[0]].map(adjusted), 875)
   surface.join(previous!, shoulderRow, mirror)
-  surface.join(shoulderRow, sleeve([...seam, seam[0]], 842), mirror)
+  surface.join(shoulderRow, sleeve([...seam, seam[0]].map(adjusted), 842), mirror)
 }
 
 export function addCollar(surface: Surface, rig: PlayerRig, kit: PlayerKit) {
@@ -164,9 +197,9 @@ export function addCollar(surface: Surface, rig: PlayerRig, kit: PlayerKit) {
   surface.rings(profile, 16, ([r, dy, shade], a) => {
     const cos = Math.cos(a)
     return {
-      x: r * Math.sin(a),
-      y: neckline(cos) + dy,
-      z: -0.034 + (r + (cos > 0 ? 0.002 : -0.007)) * cos,
+      x: r * Math.sin(a) * rig.size.build.neck,
+      y: rig.size.level(neckline(cos) + dy),
+      z: -0.034 + (r + (cos > 0 ? 0.002 : -0.007)) * cos * rig.size.build.neck,
       skin: [rig.chest, rig.neck, dy * 12],
       color: dy === 0.006 ? trim : base,
       shade,
@@ -176,7 +209,7 @@ export function addCollar(surface: Surface, rig: PlayerRig, kit: PlayerKit) {
 
 export function addShorts(surface: Surface, rig: PlayerRig, side: Limb) {
   const { sign, upperLeg } = side
-  const width = 0.5 + 0.5 * rig.width
+  const { build } = rig.size
   const rows = [
     [0.721, 0.117, 0.076, 0.081, 0.081, 810, 0.5],
     [0.702, 0.117, 0.107, 0.115, 0.115, 804, 0.86],
@@ -191,6 +224,10 @@ export function addShorts(surface: Surface, rig: PlayerRig, side: Limb) {
   let last: number[] | undefined
   for (const [k, [level, cx, rx, front, back, v, shade]] of rows.entries()) {
     const hip = k >= 5
+    const width = hip
+      ? MathUtils.lerp(build.hips, build.waist, MathUtils.smoothstep(level, 0.91, 1.04))
+      : MathUtils.lerp(build.legs, build.hips, MathUtils.smoothstep(level, 0.72, 0.91))
+    const center = hip ? 0 : cx + ((level - 0.095) / 0.88) * (rig.size.hipX - 0.103)
     const ring: number[] = []
     for (let i = hip ? 1 : 0; i <= (hip ? 11 : 12); i++) {
       const a = hip ? ((i - 1) * Math.PI) / 10 : ((i - 3) * Math.PI) / 6
@@ -198,13 +235,15 @@ export function addShorts(surface: Surface, rig: PlayerRig, side: Limb) {
         sin = Math.sin(a)
       const crease =
         Math.sin(4 * a + Math.max(k, 2) * 2 + sign * cos * sin) * (k <= 2 ? 0.002 : 0.005)
-      let x = cx + sin * (rx * width + crease)
+      let x = center + sin * (rx * width + crease)
+      // Оставляем зазор между свободными штанинами даже при широких бёдрах.
+      if (k < 4) x = Math.max(0.002, x)
       let y = level + Math.sin(3 * a + 0.7 * Math.max(k, 2) + sign * sin) * 0.006
-      let z = -0.055 + cos * ((cos > 0 ? front : back) + crease)
+      let z = -0.055 + cos * ((cos > 0 ? front : back) * width + crease)
       if (k === 4 && (i <= 1 || i >= 11)) {
         x = 0
         y = i === 0 || i === 12 ? 0.831 : 0.862
-        z = -0.055 + (i === 1 ? 0.085 : i === 11 ? -0.105 : 0)
+        z = -0.055 + (i === 1 ? 0.085 : i === 11 ? -0.105 : 0) * width
       }
       // Свободный край целиком следует за ногой, общий шов закреплён на тазу.
       const w =
@@ -212,7 +251,7 @@ export function addShorts(surface: Surface, rig: PlayerRig, side: Limb) {
       ring.push(
         surface.vertex({
           x: sign * x,
-          y,
+          y: rig.size.level(y),
           z,
           shade,
           skin: [rig.hips, upperLeg, w],

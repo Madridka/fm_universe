@@ -17,8 +17,8 @@ import { playerConfig } from '../src/game/player/player.config'
 
 const { appearance } = playerConfig
 const body = createBodyGeometry(createRig(appearance), playerConfig)
-const head = createHeadGeometry(appearance.skinColor, appearance.hairColor)
-const hair = createHairGeometry(appearance.hairColor)
+const head = createHeadGeometry(appearance)
+const hair = createHairGeometry(appearance)
 
 function bind() {
   const mesh = new SkinnedMesh(body)

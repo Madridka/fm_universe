@@ -62,4 +62,5 @@ export function addLighting(scene: Scene) {
   const rim = new DirectionalLight(fill.color, fill.intensity)
   rim.position.set(fill.x, fill.y, fill.z)
   scene.add(dome, new HemisphereLight(ambient.sky, ambient.ground, ambient.intensity), main, rim)
+  return main
 }

@@ -1,0 +1,316 @@
+import {
+  baseAppearance,
+  beardStyles,
+  bodyTypes,
+  bootsColors,
+  eyebrowStyles,
+  eyeColors,
+  faceShapes,
+  hairColors,
+  hairStyles,
+  jawShapes,
+  noseShapes,
+  playerConfig,
+  skinTones,
+  sleeveTypes,
+  wristbandTypes,
+  type BeardStyle,
+  type BodyType,
+  type HairStyle,
+  type PlayerAppearance,
+  type WristbandType,
+} from './player.config'
+
+export interface PlayerData {
+  firstName: string
+  surname: string
+  number: number
+  seed: number
+  appearance: PlayerAppearance
+}
+
+export type AppearanceOverrides = {
+  [K in keyof PlayerAppearance]?: PlayerAppearance[K] extends object
+    ? Partial<PlayerAppearance[K]>
+    : PlayerAppearance[K]
+}
+
+export const generatorVersion = 1
+export const maxSeed = 0xffffffff
+
+function record(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('Ожидался объект с параметрами игрока.')
+  }
+  return value as Record<string, unknown>
+}
+
+function numeric(value: unknown, name: string, min: number, max: number, units = 1) {
+  if (
+    typeof value !== 'number' ||
+    !Number.isFinite(value) ||
+    value < min ||
+    value > max ||
+    Math.round(value * units) / units !== value
+  ) {
+    throw new Error(
+      `Проверьте поле «${name}». Допустимый диапазон от ${min} до ${max}, шаг ${1 / units}.`,
+    )
+  }
+  return value
+}
+
+function color(value: unknown) {
+  if (typeof value !== 'string' || !/^#[\da-f]{6}$/i.test(value)) {
+    throw new Error('Укажите цвет в формате #RRGGBB.')
+  }
+  return value
+}
+
+function variant<T extends string>(allowed: readonly T[], value: unknown, name: string) {
+  const choice = allowed.find((item) => item === value)
+  if (!choice) throw new Error(`Недопустимое значение поля «${name}».`)
+  return choice
+}
+
+// Считываем только известные поля. Отсутствующие параметры получают значения
+// пресета, а явные null, некорректные типы и неизвестные варианты отклоняем.
+function readAppearance(input: unknown, base: PlayerAppearance): PlayerAppearance {
+  const {
+    height = base.height,
+    weight = base.weight,
+    bodyType = base.bodyType,
+    skinTone = base.skinTone,
+    face = {},
+    hair = {},
+    beard = {},
+    accessories = {},
+  } = record(input)
+  const {
+    shape = base.face.shape,
+    jaw = base.face.jaw,
+    nose = base.face.nose,
+    eyebrows = base.face.eyebrows,
+    eyeColor = base.face.eyeColor,
+  } = record(face)
+  const { style: cut = base.hair.style, color: hairColor = base.hair.color } = record(hair)
+  const {
+    style: growth = base.beard.style,
+    color: beardColor = base.beard.color === base.hair.color ? hairColor : base.beard.color,
+  } = record(beard)
+  const {
+    sleeveType = base.accessories.sleeveType,
+    bootsColor = base.accessories.bootsColor,
+    wristbandLeft = base.accessories.wristbandLeft,
+    wristbandRight = base.accessories.wristbandRight,
+    wristbandColor = base.accessories.wristbandColor,
+  } = record(accessories)
+  return {
+    height: numeric(height, 'Рост', 1.6, 2.05, 100),
+    weight: numeric(weight, 'Вес', 45, 140),
+    bodyType: variant(bodyTypes, bodyType, 'Телосложение'),
+    skinTone: color(skinTone),
+    face: {
+      shape: variant(faceShapes, shape, 'Форма лица'),
+      jaw: variant(jawShapes, jaw, 'Челюсть'),
+      nose: variant(noseShapes, nose, 'Нос'),
+      eyebrows: variant(eyebrowStyles, eyebrows, 'Брови'),
+      eyeColor: color(eyeColor),
+    },
+    hair: { style: variant(hairStyles, cut, 'Причёска'), color: color(hairColor) },
+    beard: { style: variant(beardStyles, growth, 'Борода'), color: color(beardColor) },
+    accessories: {
+      sleeveType: variant(sleeveTypes, sleeveType, 'Рукава'),
+      bootsColor: color(bootsColor),
+      wristbandLeft: variant(wristbandTypes, wristbandLeft, 'Левый напульсник'),
+      wristbandRight: variant(wristbandTypes, wristbandRight, 'Правый напульсник'),
+      wristbandColor: color(wristbandColor),
+    },
+  }
+}
+
+export function resolveAppearance(
+  overrides: AppearanceOverrides = {},
+  base: PlayerAppearance = baseAppearance,
+) {
+  return readAppearance(overrides, base)
+}
+
+export function serializePlayer(player: PlayerData) {
+  return JSON.stringify(player, null, 2)
+}
+
+function playerName(value: unknown, label: string) {
+  if (typeof value !== 'string' || value.length > 32 || /[\p{Cc}]/u.test(value)) {
+    throw new Error(`Поле «${label}» должно содержать до 32 печатных символов.`)
+  }
+  return value
+}
+
+// Импорт одного объекта внешности сохраняет имя, номер и seed выбранного игрока.
+export function parsePlayerJSON(text: string, current: PlayerData = originalPlayer()): PlayerData {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    throw new Error('Ошибка синтаксиса JSON. Проверьте кавычки и запятые.')
+  }
+  const data = record(parsed)
+  const full = Object.hasOwn(data, 'appearance')
+  const appearance = full ? record(data.appearance) : data
+  if (!Object.keys(baseAppearance).some((key) => Object.hasOwn(appearance, key))) {
+    throw new Error('Не найдены параметры внешности.')
+  }
+  const { firstName, surname, number, seed } = full ? data : current
+  return {
+    firstName: playerName(firstName, 'Имя'),
+    surname: playerName(surname, 'Фамилия'),
+    number: numeric(number, 'Номер', 1, 99),
+    seed: numeric(seed, 'Seed', 0, maxSeed),
+    appearance: readAppearance(appearance, baseAppearance),
+  }
+}
+
+export function randomSeed() {
+  return globalThis.crypto.getRandomValues(new Uint32Array(1))[0]
+}
+
+// Mulberry32. Состояние принадлежит одному вызову, результат не зависит от
+// порядка создания игроков. Диапазон генератора [0, 1).
+function seededRandom(seed: number) {
+  let state = numeric(seed, 'Seed', 0, maxSeed)
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0
+    let value = Math.imul(state ^ (state >>> 15), state | 1)
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61)
+    return ((value ^ (value >>> 14)) >>> 0) / 0x100000000
+  }
+}
+
+const hairWeights: Record<HairStyle, number> = {
+  bald: 5, buzzCut: 12, short: 18, shortFade: 15, sidePart: 8, slickBack: 5,
+  spiky: 4, medium: 6, messy: 7, curlyShort: 8, curlyMedium: 4, afro: 2,
+  mohawk: 1, long: 3, ponytail: 2, manBun: 2, receding: 3,
+}
+const beardWeights: Record<BeardStyle, number> = {
+  clean: 38, stubble: 21, heavyStubble: 13, shortBeard: 12, fullBeard: 6,
+  goatee: 3, mustache: 4, mustacheGoatee: 3,
+}
+const buildWeights: Record<BodyType, number> = {
+  slim: 16, normal: 34, athletic: 30, strong: 13, stocky: 7,
+}
+const bandWeights: Record<WristbandType, number> = { none: 72, white: 14, black: 9, colored: 5 }
+const commonHairColors = hairColors.slice(0, 6)
+const brownEyes = eyeColors.slice(0, 3)
+const bandColors = bootsColors.slice(2)
+
+export function generatePlayerAppearance(seed: number, overrides: AppearanceOverrides = {}) {
+  const random = seededRandom(seed)
+  function pick<T>(values: readonly T[]) {
+    return values[Math.floor(random() * values.length)]
+  }
+  function weighted<T extends string>(values: readonly T[], weights: Record<T, number>) {
+    let roll = random() * values.reduce((sum, item) => sum + weights[item], 0)
+    for (const value of values) {
+      roll -= weights[value]
+      if (roll < 0) return value
+    }
+    return values[values.length - 1]
+  }
+
+  const hairColor = pick(random() < 0.7 ? commonHairColors : hairColors)
+  // Сумма трёх равномерных величин даёт максимум плотности около 1,82 м.
+  const height = Math.round(160 + (random() + random() + random()) * 15) / 100
+  const generated: PlayerAppearance = {
+    height,
+    weight: baseAppearance.weight,
+    bodyType: weighted(bodyTypes, buildWeights),
+    skinTone: pick(skinTones),
+    face: {
+      shape: pick(faceShapes),
+      jaw: pick(jawShapes),
+      nose: pick(noseShapes),
+      eyebrows: pick(eyebrowStyles),
+      eyeColor: pick(random() < 0.5 ? brownEyes : eyeColors),
+    },
+    hair: { style: weighted(hairStyles, hairWeights), color: hairColor },
+    beard: { style: weighted(beardStyles, beardWeights), color: hairColor },
+    accessories: {
+      sleeveType: random() < 0.75 ? 'short' : 'long',
+      bootsColor: pick(bootsColors),
+      wristbandLeft: weighted(wristbandTypes, bandWeights),
+      wristbandRight: weighted(wristbandTypes, bandWeights),
+      wristbandColor: pick(bandColors),
+    },
+  }
+  // Переопределения накладываются после всех случайных выборов.
+  return resolveAppearance(overrides, generated)
+}
+
+function originalPlayer(): PlayerData {
+  return {
+    firstName: 'Алекс',
+    surname: playerConfig.kit.shirtName,
+    number: playerConfig.kit.shirtNumber,
+    seed: 7,
+    appearance: resolveAppearance(),
+  }
+}
+
+// Фиксируем силуэты, остальные параметры берём из независимых seed.
+const lineup: [string, string, AppearanceOverrides][] = [
+  ['Лев', 'Громов', {
+    height: 2.02, bodyType: 'strong', skinTone: '#dfae8d',
+    hair: { style: 'bald', color: '#493124' }, beard: { style: 'fullBeard' },
+    accessories: { sleeveType: 'long', bootsColor: '#191919' },
+  }],
+  ['Ян', 'Вест', {
+    height: 1.64, bodyType: 'slim', skinTone: '#f6dccd',
+    hair: { style: 'sidePart', color: '#d8b576' }, beard: { style: 'clean' },
+  }],
+  ['Лука', 'Маро', {
+    height: 1.87, bodyType: 'normal', skinTone: '#573529',
+    hair: { style: 'curlyMedium', color: '#151315' }, beard: { style: 'goatee' },
+  }],
+  ['Илья', 'Северин', {
+    height: 1.77, bodyType: 'stocky', skinTone: '#e9bfa5',
+    hair: { style: 'buzzCut', color: '#a24d29' }, beard: { style: 'mustache' },
+    face: { shape: 'square', jaw: 'square' },
+  }],
+  ['Рой', 'Ланге', {
+    height: 1.93, bodyType: 'slim', skinTone: '#d69d7c',
+    hair: { style: 'long', color: '#785236' }, beard: { style: 'stubble' },
+  }],
+  ['Дани', 'Росса', {
+    height: 1.75, bodyType: 'athletic', skinTone: '#38231e',
+    hair: { style: 'afro', color: '#241b17' }, beard: { style: 'clean' },
+  }],
+  ['Алекс', 'PLAYER', {}],
+  ['Тим', 'Остин', {
+    height: 1.8, bodyType: 'normal', skinTone: '#684130',
+    hair: { style: 'shortFade', color: '#151315' }, beard: { style: 'shortBeard' },
+    accessories: { wristbandLeft: 'white', wristbandRight: 'black' },
+  }],
+  ['Мартин', 'Скай', {
+    height: 1.96, bodyType: 'strong', skinTone: '#efcbb6',
+    hair: { style: 'manBun', color: '#9c8058' }, beard: { style: 'heavyStubble' },
+  }],
+  ['Нико', 'Санти', {
+    height: 1.71, bodyType: 'normal', skinTone: '#a96f51',
+    hair: { style: 'mohawk', color: '#ebdbb9' }, beard: { style: 'mustacheGoatee' },
+  }],
+  ['Феликс', 'Грант', {
+    height: 1.82, bodyType: 'athletic', skinTone: '#b97e5b',
+    hair: { style: 'ponytail', color: '#493124' }, beard: { style: 'stubble' },
+    accessories: { sleeveType: 'long', wristbandRight: 'colored' },
+  }],
+]
+
+export function createDemoTeam(): PlayerData[] {
+  return lineup.map(([firstName, surname, overrides], index) => {
+    const number = index + 1
+    if (number === playerConfig.kit.shirtNumber) return originalPlayer()
+    const seed = 1100 + number
+    return { firstName, surname, number, seed, appearance: generatePlayerAppearance(seed, overrides) }
+  })
+}

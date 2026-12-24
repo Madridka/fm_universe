@@ -1,30 +1,29 @@
-import { Color, MathUtils, Uint16BufferAttribute, Float32BufferAttribute } from 'three'
+import {
+  Color,
+  MathUtils,
+  Uint16BufferAttribute,
+  Float32BufferAttribute,
+  type BufferGeometry,
+} from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { armAngle, type PlayerRig, type Limb } from '../PlayerSkeleton'
-import type { PlayerConfig } from '../player.config'
+import type { PlayerRig, Limb } from '../PlayerSkeleton'
+import type { PlayerAppearance, PlayerConfig } from '../player.config'
+import { paintUV } from '../materials/KitTexture'
 import { createBootsGeometry } from './BootsGeometry'
 import { addCollar, addShirt, addShorts } from './KitGeometry'
-import { Surface, type Point } from './Surface'
+import { armPoint, Surface, type Point } from './Surface'
 
-function addArm(surface: Surface, rig: PlayerRig, limb: Limb, color: Color) {
-  const { sign, upperArm, foreArm, hand } = limb
-  const shoulder = upperArm.matrixWorld.elements
-  const sin = Math.sin(armAngle),
-    cos = Math.cos(armAngle)
-  // Локальные оси от плеча к запястью, наружу и вперёд.
+function addArm(
+  surface: Surface,
+  rig: PlayerRig,
+  limb: Limb,
+  accessories: PlayerAppearance['accessories'],
+) {
+  const { sign } = limb
+  const long = accessories.sleeveType === 'long'
+  const band = sign > 0 ? accessories.wristbandLeft : accessories.wristbandRight
   function point(d: number, r: number, z: number, shade = 1): Point {
-    const skin: Point['skin'] =
-      d < 0.48
-        ? [upperArm, foreArm, MathUtils.smoothstep(d, 0.263, 0.377)]
-        : [foreArm, hand, MathUtils.smoothstep(d, 0.551, 0.623)]
-    return {
-      x: shoulder[12] + sign * (d * sin + r * cos),
-      y: shoulder[13] - d * cos + r * sin,
-      z: shoulder[14] + z,
-      skin,
-      color,
-      shade,
-    }
+    return { ...armPoint(rig, limb, d, r, z, shade), uv: paintUV.skin }
   }
   // Расстояние от плеча, смещение и радиус сечения, смещение по Z и глубина.
   surface.rings(
@@ -43,10 +42,10 @@ function addArm(surface: Surface, rig: PlayerRig, limb: Limb, color: Color) {
       [0.26, -0.003, 0.052, 0.002, 0.059, 1],
       [0.227, -0.002, 0.06, 0.003, 0.066, 0.83],
       [0.172, 0, 0.065, 0.001, 0.071, 0.58],
-    ],
+    ].filter(([d]) => !long || d >= 0.514),
     10,
     ([d, offset, r, z, depth, shade], a) => {
-      const build = MathUtils.lerp(rig.width, 1, MathUtils.smoothstep(d, 0.32, 0.6))
+      const build = MathUtils.lerp(rig.size.build.arms, 1, MathUtils.smoothstep(d, 0.32, 0.6))
       const twist = d < 0.565 ? 0.22 * Math.sin(d * 17) : 0
       return point(
         d,
@@ -58,6 +57,33 @@ function addArm(surface: Surface, rig: PlayerRig, limb: Limb, color: Color) {
     sign < 0,
     true,
   )
+
+  if (band !== 'none') {
+    // Завёрнутые края обхватывают запястье, на длинном рукаве добавляется
+    // толщина ткани. Цвет каждой руки выбирается независимо в атласе.
+    surface.rings(
+      [
+        [0.58, 0.023, 0.029, 0.54],
+        [0.587, 0.036, 0.042, 0.78],
+        [0.582, 0.037, 0.044, 0.96],
+        [0.548, 0.039, 0.046, 1],
+        [0.533, 0.04, 0.048, 0.95],
+        [0.528, 0.04, 0.047, 0.78],
+        [0.53, 0.03, 0.034, 0.58],
+      ],
+      12,
+      ([d, rx, rz, shade], a) => {
+        const extra = long ? 0.009 * (1 - MathUtils.smoothstep(d, 0.55, 0.585)) : 0
+        const r = 0.002 + (rx + extra) * Math.sin(a)
+        const z = 0.002 + (rz + extra) * Math.cos(a)
+        return {
+          ...armPoint(rig, limb, d, r, z, shade),
+          uv: sign > 0 ? paintUV.left : paintUV.right,
+        }
+      },
+      sign < 0,
+    )
+  }
 
   // Полусогнутые пальцы с разной длиной фаланг. Кончики повернуты к бедру.
   for (let i = 0; i < 4; i++) {
@@ -98,18 +124,18 @@ function addArm(surface: Surface, rig: PlayerRig, limb: Limb, color: Color) {
   )
 }
 
-function addLeg(surface: Surface, rig: PlayerRig, limb: Limb, color: Color, config: PlayerConfig) {
+function addLeg(surface: Surface, rig: PlayerRig, limb: Limb, config: PlayerConfig) {
   const { sign, upperLeg, lowerLeg, foot } = limb
   const { kit } = config
   const sock = new Color(kit.socksColor)
   const band = new Color(kit.accentColor)
   // Задняя часть икры объёмнее передней. На колене профиль выступает вперёд.
-  function section([y, rx, front, back, shade = 1]: number[], a: number, tint: Color): Point {
-    const build = MathUtils.lerp(1, rig.width, MathUtils.smoothstep(y, 0.14, 0.67))
+  function section([y, rx, front, back, shade = 1]: number[], a: number, tint?: Color): Point {
+    const build = MathUtils.lerp(1, rig.size.build.legs, MathUtils.smoothstep(y, 0.14, 0.67))
     const twist = y > 0.45 ? 0.16 * sign * Math.sin(32 * (y - 0.525)) : 0
     const cos = Math.cos(a + twist)
     const sin = Math.sin(a + twist)
-    const x = sign * (0.155 - ((y - 0.095) * 0.052) / 0.88) + sin * rx * build
+    const x = sign * rig.size.legCenter(y) + sin * rx * build
     const skin: Point['skin'] =
       y < 0.3
         ? [foot, lowerLeg, MathUtils.smoothstep(y, 0.086, 0.16)]
@@ -118,10 +144,11 @@ function addLeg(surface: Surface, rig: PlayerRig, limb: Limb, color: Color, conf
     const slope = y > 0.46 && y < 0.7 ? 0.012 * outer : y > 0.2 && y < 0.39 ? 0.022 * outer : 0
     return {
       x,
-      y: y + slope,
+      y: rig.size.level(y + slope),
       z: -0.055 + cos * (cos > 0 ? front : back) * build,
       skin,
       color: tint,
+      uv: tint ? paintUV.white : paintUV.skin,
       shade: shade * (0.96 + 0.04 * outer),
     }
   }
@@ -159,13 +186,18 @@ function addLeg(surface: Surface, rig: PlayerRig, limb: Limb, color: Color, conf
       [0.747, 0.084, 0.092, 0.092, 0.5],
     ],
     12,
-    (r, a) => section(r, a, color),
+    (r, a) => section(r, a),
   )
 }
 
-function boots(rig: PlayerRig, config: PlayerConfig) {
-  const geometry = createBootsGeometry(config.kit.bootsColor)
-  const { position, uv } = geometry.attributes
+// Индексы костей и опоры стоп одинаковы для всех комплекций. Одну заготовку
+// держим только на CPU, в объединённую геометрию копируются её атрибуты.
+let bootTemplate: BufferGeometry | undefined
+
+function boots(rig: PlayerRig) {
+  if (bootTemplate) return bootTemplate
+  const geometry = createBootsGeometry()
+  const { position } = geometry.attributes
   const joints: number[] = [],
     weights: number[] = []
   for (let i = 0; i < position.count; i++) {
@@ -173,16 +205,31 @@ function boots(rig: PlayerRig, config: PlayerConfig) {
     const t = MathUtils.smoothstep(position.getZ(i), 0.04, 0.11)
     joints.push(foot.index, toe.index, 0, 0)
     weights.push(1 - t, t, 0, 0)
-    uv.setXY(i, (850 + uv.getX(i) * 140) / 1024, (25 + uv.getY(i) * 130) / 1024)
   }
   geometry.setAttribute('skinIndex', new Uint16BufferAttribute(joints, 4))
   geometry.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4))
+  bootTemplate = geometry
   return geometry
+}
+
+export function bodyGeometryKey({ kit, appearance }: PlayerConfig) {
+  const { height, bodyType, weight, accessories } = appearance
+  return JSON.stringify([
+    height,
+    bodyType,
+    weight,
+    accessories.sleeveType,
+    accessories.wristbandLeft !== 'none',
+    accessories.wristbandRight !== 'none',
+    kit.shirtColor,
+    kit.socksColor,
+    kit.accentColor,
+  ])
 }
 
 export function createBodyGeometry(rig: PlayerRig, config: PlayerConfig) {
   const surface = new Surface()
-  const color = new Color(config.appearance.skinColor)
+  const { accessories } = config.appearance
   surface.rings(
     [
       [1.485, 0.089, 0.084, 0.73],
@@ -192,24 +239,27 @@ export function createBodyGeometry(rig: PlayerRig, config: PlayerConfig) {
       [1.683, 0.061, 0.065, 0.78],
     ],
     12,
-    ([y, rx, rz, shade], a) => ({
-      x: rx * Math.sin(a),
-      y,
-      z: -0.034 + rz * Math.cos(a),
-      shade,
-      color,
-      skin:
-        y < 1.574
-          ? [rig.chest, rig.neck, MathUtils.smoothstep(y, 1.505, 1.574)]
-          : [rig.neck, rig.head, MathUtils.smoothstep(y, 1.574, 1.665)],
-    }),
+    ([y, rx, rz, shade], a) => {
+      const radius = MathUtils.lerp(rig.size.build.neck, 1, MathUtils.smoothstep(y, 1.558, 1.665))
+      return {
+        x: rx * Math.sin(a) * radius,
+        y: rig.size.level(y),
+        z: -0.034 + rz * Math.cos(a) * radius,
+        shade,
+        uv: paintUV.skin,
+        skin:
+          y < 1.574
+            ? [rig.chest, rig.neck, MathUtils.smoothstep(y, 1.505, 1.574)]
+            : [rig.neck, rig.head, MathUtils.smoothstep(y, 1.574, 1.665)],
+      }
+    },
   )
   addCollar(surface, rig, config.kit)
   for (const limb of rig.sides) {
-    addShirt(surface, rig, limb)
+    addShirt(surface, rig, limb, accessories)
     addShorts(surface, rig, limb)
-    addArm(surface, rig, limb, color)
-    addLeg(surface, rig, limb, color, config)
+    addArm(surface, rig, limb, accessories)
+    addLeg(surface, rig, limb, config)
   }
-  return mergeGeometries([surface.geometry(), boots(rig, config)])!
+  return mergeGeometries([surface.geometry(), boots(rig)])!
 }

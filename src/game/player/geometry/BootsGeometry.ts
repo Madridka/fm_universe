@@ -1,4 +1,5 @@
 import { BufferGeometry, Color, Float32BufferAttribute, type Vector3Tuple } from 'three'
+import { paintUV } from '../materials/KitTexture'
 
 // Сечения от пятки до носка в миллиметрах относительно лодыжки.
 // Носок смещён к большому пальцу, подошва приподнята под сводом и на конце.
@@ -39,12 +40,13 @@ function profile([z, x, w, base, top, crown]: Section, side: number): Vector3Tup
   ]
 }
 
-export function createBootsGeometry(bootsColor: string): BufferGeometry {
-  const leather = new Color(bootsColor)
-  const trim = leather.clone().lerp(new Color(0x8992a2), 0.09)
-  const panel = leather.clone().lerp(new Color(0x8992a2), 0.25)
+type Finish = Color | 'leather' | 'trim' | 'panel'
+
+export function createBootsGeometry(): BufferGeometry {
+  const white = new Color(0xffffff)
   const rubber = new Color(0x111117)
   const cord = new Color(0x70727c)
+  const cordShadow = new Color(0x191919).lerp(new Color(0x8992a2), 0.25)
   const stud = new Color(0x898778)
   const positions: number[] = []
   const colors: number[] = []
@@ -54,15 +56,17 @@ export function createBootsGeometry(bootsColor: string): BufferGeometry {
   const sin = Math.sin(0.12)
 
   for (const foot of [1, -1]) {
-    function vertex([x, y, z]: Vector3Tuple, color: Color) {
+    function vertex([x, y, z]: Vector3Tuple, finish: Finish) {
       const index = positions.length / 3
       positions.push(
         (foot * (155 + x * cos + z * sin)) / 1000,
         y / 1000,
         (z * cos - x * sin - 55) / 1000,
       )
+      const color = finish instanceof Color ? finish : white
+      const [u, v] = paintUV[finish instanceof Color ? 'white' : finish]
       colors.push(color.r, color.g, color.b)
-      uv.push((z + 75) / 287, y / 120)
+      uv.push(u / 1024, 1 - v / 1024)
       return index
     }
 
@@ -74,16 +78,16 @@ export function createBootsGeometry(bootsColor: string): BufferGeometry {
     for (const side of [-1, 1]) {
       const halves = sections.map((section) => profile(section, side))
       for (let j = 0; j < 7; j++) {
-        let prev: Color | undefined
+        let prev: Finish | undefined
         let a = 0
         let b = 0
         for (let i = 1; i < halves.length; i++) {
           const [z] = sections[i]
-          let color = leather
+          let color: Finish = 'leather'
           if (j < 2) color = rubber
-          else if (j === 2 || z <= -53 || (j === 5 && z <= 132)) color = trim
+          else if (j === 2 || z <= -53 || (j === 5 && z <= 132)) color = 'trim'
           else if (j === 6 && z <= 132) color = rubber
-          else if (j >= 3 && j <= 4 && z === 52) color = panel
+          else if (j >= 3 && j <= 4 && z === 52) color = 'panel'
           if (color !== prev) {
             a = vertex(halves[i - 1][j], color)
             b = vertex(halves[i - 1][j + 1], color)
@@ -98,7 +102,7 @@ export function createBootsGeometry(bootsColor: string): BufferGeometry {
         }
       }
       for (const end of [-1, 1]) {
-        const cap = halves[end < 0 ? 0 : halves.length - 1].map((p) => vertex(p, leather))
+        const cap = halves[end < 0 ? 0 : halves.length - 1].map((p) => vertex(p, 'leather'))
         for (let i = 1; i < cap.length - 1; i++) triangle(cap[0], cap[i], cap[i + 1], end * side)
       }
     }
@@ -110,7 +114,7 @@ export function createBootsGeometry(bootsColor: string): BufferGeometry {
         const [z2, x2, , , y2, w2] = sections[over > 0 ? i + 1 : i]
         const rows = [-2.4, 2.4].map((offset) => {
           const dy = (offset * (y2 - y)) / (z2 - z)
-          const light = offset > 0 ? cord : panel
+          const light = offset > 0 ? cord : cordShadow
           return [
             vertex([x - w - 3, y - 8 + dy + over * 0.4, z + offset], light),
             vertex([x - w + 1, y - 1 + dy + over * 0.8, z + offset], light),

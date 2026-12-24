@@ -1,10 +1,11 @@
-import { armAngle, hipHeight, thighLength, type PlayerRig } from '../PlayerSkeleton'
+import { armAngle, type PlayerRig } from '../PlayerSkeleton'
 
 export type Pose = 'idle' | 'bind' | 'test'
 
 export function setStance(rig: PlayerRig, time: number, test = false) {
   const breath = Math.sin(time * 1.76)
   const flex = 0.13
+  const { hipHeight, thighLength } = rig.size
   // Равные длины бедра и голени. Встречные повороты и понижение таза
   // сохраняют положение и ориентацию опорной стопы в точности.
   rig.hips.position.y = hipHeight - 2 * thighLength * (1 - Math.cos(flex))

@@ -6,6 +6,7 @@ import {
   Texture,
   type Material,
   type BufferGeometry,
+  type Object3D,
 } from 'three'
 import { addLighting } from '../lighting/Lighting'
 import { createBoards } from '../stadium/AdvertisingBoards'
@@ -16,14 +17,16 @@ import { createEquipment } from '../world/Equipment'
 
 export function createScene() {
   const scene = new Scene()
-  addLighting(scene)
-  scene.add(createPitch(), createEquipment(), createBoards(), createStands(), createRoof())
-  return scene
+  const keyLight = addLighting(scene)
+  const boards = createBoards()
+  const { stands, audience } = createStands()
+  scene.add(createPitch(), createEquipment(), boards, stands, audience, createRoof())
+  return { scene, keyLight, boards, stands, audience }
 }
 
-export function disposeResources(scene: Scene) {
+export function disposeResources(scene: Scene, players: Object3D[] = []) {
   const resources = new Set<BufferGeometry | Material | Texture>()
-  scene.traverse((object) => {
+  function collect(object: Object3D) {
     if (object instanceof Light) object.dispose()
     if (object instanceof InstancedMesh) object.dispose()
     if (!(object instanceof Mesh)) return
@@ -38,6 +41,10 @@ export function disposeResources(scene: Scene) {
         if (value instanceof Texture) resources.add(value)
       }
     }
-  })
+  }
+  scene.traverse(collect)
+  for (const player of players) {
+    if (!player.parent) player.traverse(collect)
+  }
   for (const resource of resources) resource.dispose()
 }

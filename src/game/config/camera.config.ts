@@ -19,6 +19,7 @@ export const cameras: CameraPreset[] = [
   { name: 'Free', position: [-0.78, 0.255, 0.44], target: [0, 0.24, 0.265], fov: 62 },
   // В локальных осях игрока, расстояния заданы в долях его роста.
   { name: 'Player Preview', position: [0, 0.73, 1.82], target: [0, 0.5, 0], fov: 35 },
+  { name: 'Team Preview', position: [0, 0, 1], target: [0, 0, 0], fov: 32 },
 ]
 
 export const optics = {

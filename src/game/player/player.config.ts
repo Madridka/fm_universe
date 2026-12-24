@@ -1,19 +1,94 @@
 import { pitch } from '../config/pitch.config'
 
+export const bodyTypes = ['slim', 'normal', 'athletic', 'strong', 'stocky'] as const
+export const faceShapes = ['oval', 'round', 'square', 'long', 'wide', 'narrow'] as const
+export const jawShapes = ['standard', 'wide', 'narrow', 'square'] as const
+export const noseShapes = ['standard', 'narrow', 'wide', 'long'] as const
+export const eyebrowStyles = ['standard', 'thin', 'thick', 'straight', 'arched'] as const
+export const hairStyles = [
+  'bald',
+  'buzzCut',
+  'short',
+  'shortFade',
+  'sidePart',
+  'slickBack',
+  'spiky',
+  'medium',
+  'messy',
+  'curlyShort',
+  'curlyMedium',
+  'afro',
+  'mohawk',
+  'long',
+  'ponytail',
+  'manBun',
+  'receding',
+] as const
+export const beardStyles = [
+  'clean',
+  'stubble',
+  'heavyStubble',
+  'shortBeard',
+  'fullBeard',
+  'goatee',
+  'mustache',
+  'mustacheGoatee',
+] as const
+export const sleeveTypes = ['short', 'long'] as const
+export const wristbandTypes = ['none', 'white', 'black', 'colored'] as const
+
+export type BodyType = (typeof bodyTypes)[number]
+export type FaceShape = (typeof faceShapes)[number]
+export type JawShape = (typeof jawShapes)[number]
+export type NoseShape = (typeof noseShapes)[number]
+export type EyebrowStyle = (typeof eyebrowStyles)[number]
+export type HairStyle = (typeof hairStyles)[number]
+export type BeardStyle = (typeof beardStyles)[number]
+export type SleeveType = (typeof sleeveTypes)[number]
+export type WristbandType = (typeof wristbandTypes)[number]
+
+export const skinTones = [
+  '#f6dccd', '#efcbb6', '#e9bfa5', '#dfae8d', '#d69d7c', '#c98b63',
+  '#b97e5b', '#a96f51', '#935e43', '#7d503a', '#684130', '#573529',
+  '#492d24', '#38231e',
+] as const
+export const hairColors = [
+  '#151315', '#241b17', '#493124', '#785236', '#6d573f',
+  '#9c8058', '#d8b576', '#ebdbb9', '#a24d29', '#aca9a3',
+] as const
+export const eyeColors = ['#372620', '#69442b', '#996738', '#5590b7', '#567e52', '#7d8e96'] as const
+export const bootsColors = [
+  '#191919', '#f7f7f5', '#d42735', '#2153c2', '#f5d225',
+  '#f56b18', '#21aa64', '#ed5794', '#c6a15b', '#a6b0bd',
+] as const
+
 export interface PlayerAppearance {
   height: number
   weight: number
-  bodyType: 'slim' | 'normal' | 'athletic'
-  skinColor: string
-  hairColor: string
-  hairstyle: 'short' | 'bald'
+  bodyType: BodyType
+  skinTone: string
+  face: {
+    shape: FaceShape
+    jaw: JawShape
+    nose: NoseShape
+    eyebrows: EyebrowStyle
+    eyeColor: string
+  }
+  hair: { style: HairStyle; color: string }
+  beard: { style: BeardStyle; color: string }
+  accessories: {
+    sleeveType: SleeveType
+    bootsColor: string
+    wristbandLeft: WristbandType
+    wristbandRight: WristbandType
+    wristbandColor: string
+  }
 }
 
 export interface PlayerKit {
   shirtColor: string
   shortsColor: string
   socksColor: string
-  bootsColor: string
   accentColor: string
   numberColor: string
   shirtNumber: number
@@ -25,20 +100,35 @@ export interface PlayerConfig {
   kit: PlayerKit
 }
 
-export const playerConfig: PlayerConfig = {
-  appearance: {
-    height: 1.85,
-    weight: 80,
-    bodyType: 'athletic',
-    skinColor: '#c98b63',
-    hairColor: '#241b17',
-    hairstyle: 'short',
+export const baseAppearance: PlayerAppearance = {
+  height: 1.85,
+  weight: 80,
+  bodyType: 'athletic',
+  skinTone: '#c98b63',
+  face: {
+    shape: 'oval',
+    jaw: 'standard',
+    nose: 'standard',
+    eyebrows: 'standard',
+    eyeColor: '#69442b',
   },
+  hair: { style: 'short', color: '#241b17' },
+  beard: { style: 'clean', color: '#241b17' },
+  accessories: {
+    sleeveType: 'short',
+    bootsColor: '#191919',
+    wristbandLeft: 'none',
+    wristbandRight: 'none',
+    wristbandColor: '#21b4aa',
+  },
+}
+
+export const playerConfig: PlayerConfig = {
+  appearance: baseAppearance,
   kit: {
     shirtColor: '#f5f5f5',
     shortsColor: '#f5f5f5',
     socksColor: '#f5f5f5',
-    bootsColor: '#191919',
     accentColor: '#c6a15b',
     numberColor: '#161616',
     shirtNumber: 7,

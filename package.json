@@ -9,6 +9,7 @@
     "type-check": "vue-tsc --noEmit",
     "build": "bun run type-check && vite build",
     "preview": "vite preview",
+    "screenshots:player": "bun scripts/player-screenshots.ts",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
