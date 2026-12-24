@@ -28,21 +28,23 @@ export class PlayerModel {
     const material = new MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.88,
-      flatShading: true,
     })
     const cloth = material.clone()
+    cloth.flatShading = true
     cloth.map = createKitTexture({ ...kit, ...print })
     const mesh = new SkinnedMesh(this.body, cloth)
     mesh.name = 'Body'
     mesh.add(rig.root)
     mesh.bind(rig.skeleton)
     mesh.scale.setScalar(appearance.height / bindHeight)
+    // Только лицо использует локально настроенные нормали из HeadGeometry.
     const head = new Mesh(this.head, material)
     head.name = 'Face'
     rig.head.add(head)
     const parts = [mesh, head]
-    const hair = this.hair && new Mesh(this.hair, material)
+    const hair = this.hair && new Mesh(this.hair, material.clone())
     if (hair) {
+      hair.material.flatShading = true
       hair.name = 'Hair'
       rig.head.add(hair)
       parts.push(hair)

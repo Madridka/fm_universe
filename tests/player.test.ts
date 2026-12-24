@@ -1,5 +1,13 @@
 import { expect, test } from 'bun:test'
-import { AnimationClip, AnimationMixer, NumberKeyframeTrack, SkinnedMesh, Vector3 } from 'three'
+import {
+  AnimationClip,
+  AnimationMixer,
+  Mesh,
+  NumberKeyframeTrack,
+  Raycaster,
+  SkinnedMesh,
+  Vector3,
+} from 'three'
 import { setStance } from '../src/game/player/animations/Poses'
 import { createBodyGeometry } from '../src/game/player/geometry/BodyGeometry'
 import { createHairGeometry } from '../src/game/player/geometry/HairGeometry'
@@ -9,6 +17,7 @@ import { playerConfig } from '../src/game/player/player.config'
 
 const { appearance } = playerConfig
 const body = createBodyGeometry(createRig(appearance), playerConfig)
+const head = createHeadGeometry(appearance.skinColor, appearance.hairColor)
 const hair = createHairGeometry(appearance.hairColor)
 
 function bind() {
@@ -20,7 +29,6 @@ function bind() {
 }
 
 test('У всех частей корректные индексы, UV и единичные нормали', () => {
-  const head = createHeadGeometry(appearance.skinColor, appearance.hairColor)
   for (const geometry of [body, head, hair]) {
     const { position, uv, normal } = geometry.attributes
     const indices = geometry.getIndex()!
@@ -33,6 +41,28 @@ test('У всех частей корректные индексы, UV и еди
     for (let i = 0; i < position.count; i++) {
       expect(n.fromBufferAttribute(normal, i).length()).toBeCloseTo(1, 5)
     }
+  }
+})
+
+test('Щёки сохраняют объём и плавный переход под глазницами с обеих сторон', () => {
+  const mesh = new Mesh(head)
+  const ray = new Raycaster(new Vector3(), new Vector3(0, 0, -1))
+  function sample(x: number, y: number) {
+    ray.ray.origin.set(x / 1000, y / 1000, 0.15)
+    const [hit] = ray.intersectObject(mesh, false)
+    expect(hit).toBeDefined()
+    return hit
+  }
+
+  for (const x of [-46, 46]) {
+    const socket = sample(x, 51)
+    const cheekbone = sample(x, 46)
+    const cheek = sample(x, 18)
+    // Угол между гранями не зависит от сглаживания вершинных нормалей.
+    expect(socket.face!.normal.angleTo(cheekbone.face!.normal)).toBeLessThan(Math.PI / 15)
+    const depth = socket.point.z - cheek.point.z
+    expect(depth).toBeGreaterThan(0)
+    expect(depth).toBeLessThan(0.013)
   }
 })
 
