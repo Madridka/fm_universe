@@ -11,6 +11,7 @@ import {
   jawShapes,
   noseShapes,
   playerConfig,
+  shoulderFields,
   skinTones,
   sleeveTypes,
   wristbandTypes,
@@ -80,12 +81,20 @@ function readAppearance(input: unknown, base: PlayerAppearance): PlayerAppearanc
     height = base.height,
     weight = base.weight,
     bodyType = base.bodyType,
+    shoulders = {},
     skinTone = base.skinTone,
     face = {},
     hair = {},
     beard = {},
     accessories = {},
   } = record(input)
+  const changes = record(shoulders)
+  const defaults = bodyType === base.bodyType ? base.shoulders : baseAppearance.shoulders
+  function adjustment(key: keyof typeof shoulderFields) {
+    const { title, limit } = shoulderFields[key]
+    const value = changes[key] === undefined ? defaults[key] : changes[key]
+    return numeric(value, title, -limit, limit)
+  }
   const {
     shape = base.face.shape,
     jaw = base.face.jaw,
@@ -109,6 +118,12 @@ function readAppearance(input: unknown, base: PlayerAppearance): PlayerAppearanc
     height: numeric(height, 'Рост', 1.6, 2.05, 100),
     weight: numeric(weight, 'Вес', 45, 140),
     bodyType: variant(bodyTypes, bodyType, 'Телосложение'),
+    shoulders: {
+      width: adjustment('width'),
+      slope: adjustment('slope'),
+      deltoid: adjustment('deltoid'),
+      sleeveAllowance: adjustment('sleeveAllowance'),
+    },
     skinTone: color(skinTone),
     face: {
       shape: variant(faceShapes, shape, 'Форма лица'),
@@ -225,6 +240,7 @@ export function generatePlayerAppearance(seed: number, overrides: AppearanceOver
     height,
     weight: baseAppearance.weight,
     bodyType: weighted(bodyTypes, buildWeights),
+    shoulders: baseAppearance.shoulders,
     skinTone: pick(skinTones),
     face: {
       shape: pick(faceShapes),

@@ -11,9 +11,11 @@ import {
   type PlayerData,
 } from '../game/player/appearance'
 import {
+  baseAppearance,
   bootsColors,
   eyeColors,
   hairColors,
+  shoulderFields,
   skinTones,
   type BeardStyle,
   type BodyType,
@@ -323,6 +325,28 @@ function importJSON() {
             :value="a.skinTone"
             @change="patch({ skinTone: $event })"
           />
+        </div>
+      </details>
+
+      <details>
+        <summary>Плечевой пояс <small>{{ buildLabels[a.bodyType] }}</small></summary>
+        <div class="fields">
+          <span>Ноль соответствует выбранному телосложению. Чем больше наклон, тем ниже край плеча.</span>
+          <label v-for="(field, key) in shoulderFields" :key="key">
+            <span class="row">
+              {{ field.title }}
+              <small>{{ a.shoulders[key] > 0 ? '+' : '' }}{{ a.shoulders[key] }} {{ field.unit }}</small>
+            </span>
+            <input
+              type="range"
+              :aria-label="field.title"
+              :min="-field.limit"
+              :max="field.limit"
+              :value="a.shoulders[key]"
+              @input="patch({ shoulders: { [key]: Number(text($event)) } })"
+            />
+          </label>
+          <button @click="patch({ shoulders: baseAppearance.shoulders })">Сбросить настройки плеч</button>
         </div>
       </details>
 

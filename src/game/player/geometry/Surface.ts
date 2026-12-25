@@ -6,6 +6,7 @@ import {
   Uint16BufferAttribute,
 } from 'three'
 import { armAngle, type Joint, type Limb, type PlayerRig } from '../PlayerSkeleton'
+import type { PlayerAppearance } from '../player.config'
 import { paintUV } from '../materials/KitTexture'
 
 // Две соседние кости и доля влияния второй. Оставляем четыре слота под skinning Three.js.
@@ -22,6 +23,51 @@ export interface Point {
 
 const white = new Color(0xffffff)
 
+// Общий профиль руки и рукава. Припуск прибавляется поверх мышцы,
+// обе поправки плавно сходят на нет перед локтем.
+export function armSection(
+  { size }: PlayerRig,
+  changes: PlayerAppearance['shoulders'],
+  d: number,
+  rx: number,
+  rz: number,
+  sleeve?: { innerOffset: number },
+) {
+  const { build, shoulder, shoulderX, upperAngle } = size
+  const scale = MathUtils.lerp(build.arms, 1, MathUtils.smoothstep(d, 0.32, 0.6))
+  const blend = 1 - MathUtils.smoothstep(d, 0.133, 0.3)
+  const muscle = (shoulder.deltoid * (1 + changes.deltoid / 100) - 1) * blend
+  const ease = sleeve ? (shoulder.ease + changes.sleeveAllowance / 1000) * blend : 0
+  const width = rx * scale * (1 + muscle) + ease
+  const depth = rz * scale * (1 + 0.65 * muscle) + ease
+  if (d >= 0.3) return { width, depth, center: 0 }
+
+  // Переводим край грудной клетки в поперечную координату руки.
+  // Расчёт выполняется при построении кольца, не в цикле анимации.
+  const t = armWeight(d, sleeve ? -1 : 0)
+  const sin = MathUtils.lerp(Math.sin(armAngle), Math.sin(upperAngle), t)
+  const cos = MathUtils.lerp(Math.cos(armAngle), Math.cos(upperAngle), t)
+  const flank = MathUtils.lerp(
+    0.196 * MathUtils.lerp(build.chestWidth, build.waist, 0.36) + 0.005,
+    0.18 * build.waist,
+    MathUtils.smoothstep(d, 0.125, 0.22),
+  )
+  // Сдвиг центра на половину перекрытия сохраняет наружный силуэт.
+  const distance = size.armDistance(d + (sleeve?.innerOffset ?? 0))
+  const clearance = sleeve ? 0.008 : 0.018
+  const inner = (flank + clearance - shoulderX - distance * sin) / cos
+  const center = Math.max(0, (inner + width) / 2)
+  return { width: width - center, depth, center }
+}
+
+// Наружный край быстрее следует за рукой. Изнутри ключица дольше
+// поддерживает ткань, чтобы при подъёме не стянуть её над бицепсом.
+function armWeight(d: number, outward: number) {
+  const top = MathUtils.smoothstep(d, -0.02, 0.135)
+  const pit = 0.65 + 0.35 * MathUtils.smoothstep(d, 0.073, 0.204)
+  return MathUtils.lerp(top, pit, Math.max(0, -outward))
+}
+
 // Рука, манжета и напульсник используют одну систему координат и одни веса
 // сгиба. d измеряется от плеча в исходном профиле, r — по наружной нормали.
 export function armPoint(
@@ -32,13 +78,14 @@ export function armPoint(
   z: number,
   shade: number,
   offset = 0,
+  outward = 0,
 ): Point {
   const { sign, shoulder, bindShoulder, upperArm, foreArm, hand } = limb
   const sin = Math.sin(armAngle),
     cos = Math.cos(armAngle)
   const skin: Binding =
-    d < 0.13
-      ? [shoulder, upperArm, MathUtils.smoothstep(d, 0.01, 0.13)]
+    d < 0.135 || (d < 0.204 && outward < 0)
+      ? [shoulder, upperArm, armWeight(d, outward)]
       : d < 0.48
         ? [upperArm, foreArm, MathUtils.smoothstep(d, 0.263, 0.377)]
         : [foreArm, hand, MathUtils.smoothstep(d, 0.551, 0.623)]

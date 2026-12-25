@@ -157,7 +157,9 @@ export class PlayerModel {
     const resized =
       before.height !== next.height ||
       before.bodyType !== next.bodyType ||
-      before.weight !== next.weight
+      before.weight !== next.weight ||
+      before.shoulders.width !== next.shoulders.width ||
+      before.shoulders.slope !== next.shoulders.slope
     if (resized) {
       this.rig.root.removeFromParent()
       this.rig.skeleton.dispose()

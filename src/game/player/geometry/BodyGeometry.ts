@@ -11,13 +11,13 @@ import type { PlayerAppearance, PlayerConfig } from '../player.config'
 import { paintUV } from '../materials/KitTexture'
 import { createBootsGeometry } from './BootsGeometry'
 import { addCollar, addShirt, addShorts } from './KitGeometry'
-import { armPoint, Surface, type Point } from './Surface'
+import { armPoint, armSection, Surface, type Point } from './Surface'
 
 function addArm(
   surface: Surface,
   rig: PlayerRig,
   limb: Limb,
-  accessories: PlayerAppearance['accessories'],
+  { accessories, shoulders }: PlayerAppearance,
 ) {
   const { sign } = limb
   const long = accessories.sleeveType === 'long'
@@ -42,15 +42,22 @@ function addArm(
       [0.26, -0.003, 0.052, 0.002, 0.059, 1],
       [0.227, -0.002, 0.06, 0.003, 0.066, 0.83],
       [0.172, 0, 0.065, 0.001, 0.071, 0.58],
-    ].filter(([d]) => !long || d >= 0.514),
+    ]
+      .filter(([d]) => !long || d >= 0.514)
+      .map(([d, offset, r, z, depth, shade]) => ({
+        d,
+        offset,
+        z,
+        shade,
+        ...armSection(rig, shoulders, d, r, depth),
+      })),
     10,
-    ([d, offset, r, z, depth, shade], a) => {
-      const build = MathUtils.lerp(rig.size.build.arms, 1, MathUtils.smoothstep(d, 0.32, 0.6))
+    ({ d, offset, width, center, z, depth, shade }, a) => {
       const twist = d < 0.565 ? 0.22 * Math.sin(d * 17) : 0
       return point(
         d,
-        offset + r * Math.sin(a + twist) * build,
-        z + depth * Math.cos(a + twist) * build,
+        offset + center + width * Math.sin(a + twist),
+        z + depth * Math.cos(a + twist),
         shade,
       )
     },
@@ -213,11 +220,15 @@ function boots(rig: PlayerRig) {
 }
 
 export function bodyGeometryKey({ kit, appearance }: PlayerConfig) {
-  const { height, bodyType, weight, accessories } = appearance
+  const { height, bodyType, weight, shoulders, accessories } = appearance
   return JSON.stringify([
     height,
     bodyType,
     weight,
+    shoulders.width,
+    shoulders.slope,
+    shoulders.deltoid,
+    shoulders.sleeveAllowance,
     accessories.sleeveType,
     accessories.wristbandLeft !== 'none',
     accessories.wristbandRight !== 'none',
@@ -229,7 +240,6 @@ export function bodyGeometryKey({ kit, appearance }: PlayerConfig) {
 
 export function createBodyGeometry(rig: PlayerRig, config: PlayerConfig) {
   const surface = new Surface()
-  const { accessories } = config.appearance
   surface.rings(
     [
       [1.485, 0.089, 0.084, 0.73],
@@ -256,9 +266,9 @@ export function createBodyGeometry(rig: PlayerRig, config: PlayerConfig) {
   )
   addCollar(surface, rig, config.kit)
   for (const limb of rig.sides) {
-    addShirt(surface, rig, limb, accessories)
+    addShirt(surface, rig, limb, config.appearance)
     addShorts(surface, rig, limb)
-    addArm(surface, rig, limb, accessories)
+    addArm(surface, rig, limb, config.appearance)
     addLeg(surface, rig, limb, config)
   }
   return mergeGeometries([surface.geometry(), boots(rig)])!

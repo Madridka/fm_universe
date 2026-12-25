@@ -62,10 +62,19 @@ export const bootsColors = [
   '#f56b18', '#21aa64', '#ed5794', '#c6a15b', '#a6b0bd',
 ] as const
 
+// Поправки относительно пресета телосложения. Пределы симметричны относительно нуля.
+export const shoulderFields = {
+  width: { title: 'Ширина плеч', limit: 10, unit: 'мм на сторону' },
+  slope: { title: 'Наклон плеч', limit: 8, unit: 'мм' },
+  deltoid: { title: 'Объём плечевых мышц', limit: 8, unit: '%' },
+  sleeveAllowance: { title: 'Объём рукавов', limit: 4, unit: 'мм' },
+} as const
+
 export interface PlayerAppearance {
   height: number
   weight: number
   bodyType: BodyType
+  shoulders: Record<keyof typeof shoulderFields, number>
   skinTone: string
   face: {
     shape: FaceShape
@@ -104,6 +113,7 @@ export const baseAppearance: PlayerAppearance = {
   height: 1.85,
   weight: 80,
   bodyType: 'athletic',
+  shoulders: { width: 0, slope: 0, deltoid: 0, sleeveAllowance: 0 },
   skinTone: '#c98b63',
   face: {
     shape: 'oval',

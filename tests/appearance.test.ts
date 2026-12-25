@@ -23,6 +23,8 @@ test('Одинаковые seed дают независимые копии не�
   expect(other).not.toEqual(first)
   first.hair.color = '#010101'
   first.face.shape = first.face.shape === 'round' ? 'oval' : 'round'
+  first.shoulders.width = 5
+  expect(again.shoulders.width).toBe(0)
   expect(again).toEqual(generatePlayerAppearance(100))
   expect(generatePlayerAppearance(0)).not.toEqual(generatePlayerAppearance(maxSeed))
 })
@@ -51,6 +53,23 @@ test('Цвет бороды следует за волосами до незав
   const third = resolveAppearance({ hair: { color: '#333333' } }, second)
   expect(third.beard.color).toBe('#9c731e')
   expect(third.hair.color).toBe('#333333')
+})
+
+test('Правки плеч независимы, при смене телосложения и сбросе используются его пропорции', () => {
+  const slim = resolveAppearance({ bodyType: 'slim', shoulders: { width: -10, slope: 8 } })
+  const edited = resolveAppearance({ shoulders: { deltoid: -8, sleeveAllowance: 4 } }, slim)
+  expect(edited.shoulders).toEqual({ width: -10, slope: 8, deltoid: -8, sleeveAllowance: 4 })
+  expect(resolveAppearance({ shoulders: baseAppearance.shoulders }, edited)).toEqual(
+    resolveAppearance({ bodyType: 'slim' }),
+  )
+  expect(resolveAppearance({ bodyType: 'strong' }, edited).shoulders).toEqual(baseAppearance.shoulders)
+  for (const bodyType of bodyTypes) {
+    const generated = generatePlayerAppearance(12345, { bodyType })
+    expect(generated.shoulders).toEqual(baseAppearance.shoulders)
+    const legacy = parsePlayerJSON(JSON.stringify({ bodyType }))
+    expect(legacy.appearance.bodyType).toBe(bodyType)
+    expect(legacy.appearance.shoulders).toEqual(baseAppearance.shoulders)
+  }
 })
 
 test('Рост задан в сантиметрах, обычные значения и стрижки встречаются чаще крайних', () => {
@@ -86,6 +105,7 @@ test('JSON восстанавливает ручные изменения без
   const player = createDemoTeam()[0]
   player.appearance = resolveAppearance({
     height: 1.69,
+    shoulders: { width: 10, slope: -8, deltoid: 8, sleeveAllowance: -4 },
     skinTone: '#ab5678',
     face: { eyebrows: 'arched', eyeColor: '#335577' },
     hair: { style: 'curlyShort', color: '#234567' },
@@ -110,6 +130,9 @@ test('Некорректный ввод не меняет ни данные вы
     '{"beard":{"style":"other"}}', '{"hair":{"color":"red"}}', '{"skinTone":"#abc"}',
     '{"face":{"eyeColor":33}}', '{"accessories":{"wristbandLeft":"green"}}',
     '{"accessories":{"sleeveType":false}}', '{"appearance":{}}',
+    '{"shoulders":null}', '{"shoulders":{"width":11}}', '{"shoulders":{"slope":-9}}',
+    '{"shoulders":{"deltoid":9}}', '{"shoulders":{"sleeveAllowance":-5}}',
+    '{"shoulders":{"width":0.5}}', '{"shoulders":{"slope":null}}',
   ]) {
     expect(() => parsePlayerJSON(bad, player)).toThrow()
   }
