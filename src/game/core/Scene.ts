@@ -17,11 +17,15 @@ import { createEquipment } from '../world/Equipment'
 
 export function createScene() {
   const scene = new Scene()
-  const keyLight = addLighting(scene)
+  const lights = addLighting(scene)
   const boards = createBoards()
-  const { stands, audience } = createStands()
-  scene.add(createPitch(), createEquipment(), boards, stands, audience, createRoof())
-  return { scene, keyLight, boards, stands, audience }
+  boards.name = 'Advertising'
+  const { stands, audience, floor } = createStands()
+  const pitch = createPitch()
+  const equipment = createEquipment()
+  const { canopy, supports } = createRoof()
+  scene.add(pitch.mesh, equipment, boards, floor, stands, audience, canopy, supports)
+  return { scene, ...lights, boards, stands, audience, floor, pitch, equipment, canopy, supports }
 }
 
 export function disposeResources(scene: Scene, players: Object3D[] = []) {

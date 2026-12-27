@@ -8,7 +8,10 @@ import { scalp } from './Scalp'
 // переопределить цвет, например, на границе губ или у корней волос.
 type Point = [x: number, y: number, z: number, tint?: Color]
 
-const skin = 0, fixed = 1, irisZone = 2, browZone = 3
+const skin = 0,
+  fixed = 1,
+  irisZone = 2,
+  browZone = 3
 
 export class HeadSurface {
   private readonly positions: number[] = []
@@ -147,15 +150,29 @@ export class HeadSurface {
 
 // В памяти остаются исходные коэффициенты оттенков, а на GPU меняется только
 // один атрибут. Повторная перекраска не накапливает погрешность преобразования.
-export function recolorHead(geometry: BufferGeometry, appearance: PlayerAppearance) {
+export function recolorHead(
+  geometry: BufferGeometry,
+  appearance: PlayerAppearance,
+  details = true,
+) {
   const { zones, shades } = geometry.userData
   const colors = geometry.getAttribute('color')
   const hair = new Color(appearance.hair.color)
   // Для светлых волос оставляем контраст с кожей, у базового игрока
   // сохраняем исходный коэффициент 1.35.
   const brow = hair.multiplyScalar(1.35 / (1 + 2.8 * Math.max(0, hair.g - 0.015)))
-  const palette = [new Color(appearance.skinTone), new Color(), new Color(appearance.face.eyeColor), brow]
+  const palette = [
+    new Color(appearance.skinTone),
+    new Color(),
+    new Color(appearance.face.eyeColor),
+    brow,
+  ]
   for (let i = 0; i < colors.count; i++) {
+    if (!details) {
+      const { r, g, b } = palette[skin]
+      colors.setXYZ(i, r, g, b)
+      continue
+    }
     const { r, g, b } = palette[zones[i]]
     colors.setXYZ(i, r * shades[i * 3], g * shades[i * 3 + 1], b * shades[i * 3 + 2])
   }
@@ -446,11 +463,26 @@ function eye(face: HeadSurface, low: number[], high: number[], style: EyebrowSty
   face.join(glint, [irisTop[0], irisTop[0], irisTop[1], irisTop[1], irisTop[1], irisTop[2]])
 
   const [baseY, topY] = {
-    standard: [[76, 77.5, 80, 78], [81, 84, 85, 79]],
-    thin: [[77, 79, 81, 78], [80, 82, 83, 79]],
-    thick: [[75, 76, 78, 76], [83, 86, 87, 79]],
-    straight: [[77, 77, 77.5, 77], [83, 83, 82, 79]],
-    arched: [[76, 79, 82, 76], [81.5, 85, 88, 78]],
+    standard: [
+      [76, 77.5, 80, 78],
+      [81, 84, 85, 79],
+    ],
+    thin: [
+      [77, 79, 81, 78],
+      [80, 82, 83, 79],
+    ],
+    thick: [
+      [75, 76, 78, 76],
+      [83, 86, 87, 79],
+    ],
+    straight: [
+      [77, 77, 77.5, 77],
+      [83, 83, 82, 79],
+    ],
+    arched: [
+      [76, 79, 82, 76],
+      [81.5, 85, 88, 78],
+    ],
   }[style]
   const browBase = face.row([
     [12, baseY[0], 92],

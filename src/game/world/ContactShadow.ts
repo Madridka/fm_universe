@@ -29,5 +29,6 @@ export function contactShadow(...footprints: Footprint[]) {
     new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }),
   )
   mesh.renderOrder = -1
+  mesh.name = 'Contact shadow'
   return mesh
 }

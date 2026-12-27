@@ -1,5 +1,6 @@
 import type { Vector3Tuple } from 'three'
 import { pitch } from './pitch.config'
+import { stadium } from './stadium.config'
 
 type CameraPreset = {
   name: string
@@ -21,6 +22,33 @@ export const cameras: CameraPreset[] = [
   { name: 'Player Preview', position: [0, 0.73, 1.82], target: [0, 0.5, 0], fov: 35 },
   { name: 'Team Preview', position: [0, 0, 1], target: [0, 0, 0], fov: 32 },
 ]
+
+export const testCameras = {
+  Broadcast: { ...cameras[0], target: [0, 0, 0], fov: 36 },
+  Tactical: cameras[1],
+  'Full stadium': { name: 'Full stadium', position: [0, 218, 70], target: [0, 15, 0], fov: 65 },
+  'Pitch level': {
+    name: 'Pitch level',
+    position: [0, 1.45, pitch.length * 0.05],
+    target: [0, 1, 0],
+    fov: 70,
+  },
+  Free: cameras[4],
+  Character: { ...cameras[5], name: 'Character' },
+  'All 22': { name: 'All 22', position: [0, 34, 43], target: [0, 0, 0], fov: 50 },
+} satisfies Record<string, CameraPreset>
+export type TestCamera = keyof typeof testCameras
+export const testCameraNames = Object.keys(testCameras) as TestCamera[]
+
+// Половины габаритов для расчёта угла обзора с учётом пропорций окна.
+export const testBounds = {
+  'Full stadium': [
+    stadium.centerX + stadium.outerRadius + 1,
+    stadium.wallHeight + 8,
+    stadium.centerZ + stadium.outerRadius + 1,
+  ],
+  'All 22': [end, 2.25, side * 0.83],
+}
 
 export const optics = {
   near: 0.09,

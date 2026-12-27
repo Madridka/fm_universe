@@ -11,7 +11,7 @@ import type { PlayerConfig, PlayerAccessories } from '../player.config'
 import { paintUV } from '../materials/KitTexture'
 import { atlasSize, neutralUV, sockUV } from '../kit/layout'
 import { addArm } from './ArmGeometry'
-import { armEquipment } from './ArmEquipment'
+import { armEquipment, type EquipmentLayers } from './ArmEquipment'
 import { createBootsGeometry } from './BootsGeometry'
 import { addCollar } from './CollarGeometry'
 import { addShirt, addShorts } from './KitGeometry'
@@ -89,7 +89,9 @@ function addLeg(
   const skin =
     height === 'standard' ? [[0.428, 0.056, 0.052, 0.069, 0.78], ...leg] : profile.slice(edge)
   surface.rings(profile.slice(0, edge + 1), 12, (r, a) => section(r, a, true))
+  surface.finishPart('clothing')
   surface.rings(skin, 12, (r, a) => section(r, a))
+  surface.finishPart('body')
 }
 
 // Индексы костей и опоры стоп одинаковы для всех комплекций. Одну заготовку
@@ -117,7 +119,7 @@ function boots(rig: PlayerRig) {
   return geometry
 }
 
-export function bodyGeometryKey({ kit, appearance }: PlayerConfig) {
+export function bodyGeometryKey({ kit, appearance }: PlayerConfig, layers?: EquipmentLayers) {
   const { height, bodyType, weight, shoulders, accessories } = appearance
   return JSON.stringify([
     height,
@@ -127,19 +129,20 @@ export function bodyGeometryKey({ kit, appearance }: PlayerConfig) {
     shoulders.slope,
     shoulders.deltoid,
     shoulders.sleeveAllowance,
-    armEquipment({ kit, appearance }, 1),
-    armEquipment({ kit, appearance }, -1),
+    armEquipment({ kit, appearance }, 1, layers),
+    armEquipment({ kit, appearance }, -1, layers),
     accessories.sockHeight,
     kit.design.jersey.collar.type,
     kit.design.jersey.collar.thickness,
   ])
 }
 
-export function createBodyGeometry(rig: PlayerRig, config: PlayerConfig) {
+export function createBodyGeometry(rig: PlayerRig, config: PlayerConfig, layers?: EquipmentLayers) {
   const surface = new Surface()
   // Воротник всегда в начале буферов. Все три фасона имеют одинаковое
   // число вершин, UV и веса, поэтому их можно заменить на месте.
   addCollar(surface, rig, config.kit.design.jersey.collar)
+  surface.finishPart('clothing')
   surface.rings(
     [
       [1.485, 0.089, 0.084, 0.73],
@@ -164,13 +167,20 @@ export function createBodyGeometry(rig: PlayerRig, config: PlayerConfig) {
       }
     },
   )
+  surface.finishPart('body')
   for (const limb of rig.sides) {
-    const equipment = armEquipment(config, limb.sign)
+    const equipment = armEquipment(config, limb.sign, layers)
     addShirt(surface, rig, limb, config.appearance, equipment)
+    surface.finishPart('clothing')
     addArm(surface, rig, limb, equipment)
     addLeg(surface, rig, limb, config.appearance.accessories.sockHeight)
   }
-  return mergeGeometries([surface.geometry(), boots(rig)])!
+  const shoes = boots(rig)
+  const result = mergeGeometries([surface.geometry(), shoes])!
+  surface.parts.clothing.vertices += shoes.attributes.position.count
+  surface.parts.clothing.triangles += shoes.index!.count / 3
+  result.userData.parts = surface.parts
+  return result
 }
 
 export function updateBodyCollar(body: BufferGeometry, rig: PlayerRig, config: PlayerConfig) {

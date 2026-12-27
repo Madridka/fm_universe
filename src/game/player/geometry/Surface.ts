@@ -27,6 +27,22 @@ export class Surface {
   private weights: number[] = []
   private indices: number[] = []
 
+  // Границы деталей в общей сетке. Не разбиваем SkinnedMesh на группы отрисовки.
+  readonly parts = {
+    body: { vertices: 0, triangles: 0 },
+    clothing: { vertices: 0, triangles: 0 },
+    accessories: { vertices: 0, triangles: 0 },
+  }
+  private lastVertex = 0
+  private lastIndex = 0
+
+  finishPart(part: keyof Surface['parts']) {
+    this.parts[part].vertices += this.positions.length / 3 - this.lastVertex
+    this.parts[part].triangles += (this.indices.length - this.lastIndex) / 3
+    this.lastVertex = this.positions.length / 3
+    this.lastIndex = this.indices.length
+  }
+
   vertex({
     x,
     y,

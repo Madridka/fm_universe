@@ -1,15 +1,17 @@
-import {
-  Matrix4,
-  Mesh,
-  MeshStandardMaterial,
-  SkinnedMesh,
-  type BufferGeometry,
-} from 'three'
+import { Matrix4, Mesh, MeshStandardMaterial, SkinnedMesh, type BufferGeometry } from 'three'
 import { createBeardGeometry } from './geometry/BeardGeometry'
+import { allEquipment, type EquipmentLayers } from './geometry/ArmEquipment'
 import { bodyGeometryKey, createBodyGeometry, updateBodyCollar } from './geometry/BodyGeometry'
 import { createHairGeometry } from './geometry/HairGeometry'
 import { createHeadGeometry, recolorHead } from './geometry/HeadGeometry'
-import { createKitTexture, inkKey, KitMaterial, kitTextureKey, updateKitColors, updatePrint } from './materials/KitTexture'
+import {
+  createKitTexture,
+  inkKey,
+  KitMaterial,
+  kitTextureKey,
+  updateKitColors,
+  updatePrint,
+} from './materials/KitTexture'
 import { createTeamTexture, teamTextureKey, updateTeamTexture } from './materials/TeamTexture'
 import { createRig } from './PlayerSkeleton'
 import type { PlayerResources } from './PlayerResources'
@@ -32,6 +34,8 @@ function faceColors({ skinTone, face, hair }: PlayerAppearance) {
 // Кости и изменяемые цвета лица принадлежат игроку. Буферы тела, волос,
 // бороды, атлас формы и совместимые материалы делятся между экземплярами.
 export class PlayerModel {
+  private equipment = allEquipment
+  private faceDetails = true
   readonly mesh: SkinnedMesh<BufferGeometry, MeshStandardMaterial>
   readonly head: Detail
   hair?: Detail
@@ -45,7 +49,10 @@ export class PlayerModel {
   private readonly print
   private wireframe = false
 
-  constructor(private config: PlayerConfig, resources: PlayerResources) {
+  constructor(
+    private config: PlayerConfig,
+    resources: PlayerResources,
+  ) {
     this.bodySlots = detailSlots(resources)
     this.hairSlots = detailSlots(resources)
     this.beardSlots = detailSlots(resources)
@@ -75,12 +82,29 @@ export class PlayerModel {
 
   private body(config: PlayerConfig, collarOnly = false) {
     return this.bodySlots.geometry.use(
-      'body/' + bodyGeometryKey(config),
-      () => createBodyGeometry(this.rig, config),
-      collarOnly
-        ? (body) => updateBodyCollar(body, this.rig, config)
-        : undefined,
+      'body/' + bodyGeometryKey(config, this.equipment),
+      () => createBodyGeometry(this.rig, config, this.equipment),
+      collarOnly ? (body) => updateBodyCollar(body, this.rig, config) : undefined,
     )
+  }
+
+  // Временные слои не попадают в конфигурацию редактора и в сохранённую форму.
+  setLayers({ accessories, extras, gloves, face }: EquipmentLayers & { face: boolean }) {
+    const previous = this.equipment
+    if (
+      previous.accessories !== accessories ||
+      previous.extras !== extras ||
+      previous.gloves !== gloves
+    ) {
+      this.equipment = { accessories, extras, gloves }
+      this.mesh.geometry = this.body(this.config)
+      this.mesh.boundingBox = null
+      this.mesh.boundingSphere = null
+    }
+    if (face !== this.faceDetails) {
+      this.faceDetails = face
+      recolorHead(this.head.geometry, this.config.appearance, face)
+    }
   }
 
   private cloth({ kit, appearance }: PlayerConfig) {
@@ -91,7 +115,8 @@ export class PlayerModel {
       (texture) => updateTeamTexture(texture, design),
     )
     const previous = this.config.kit
-    const samePrint = previous.shirtName === kit.shirtName &&
+    const samePrint =
+      previous.shirtName === kit.shirtName &&
       previous.shirtNumber === kit.shirtNumber &&
       previous.design.printing === kit.design.printing &&
       previous.design.branding === kit.design.branding
@@ -104,8 +129,11 @@ export class PlayerModel {
       },
     )
     const current = this.mesh?.material
-    const reuse = current instanceof KitMaterial && current.map === map &&
-      current.print === print && current.wireframe === this.wireframe
+    const reuse =
+      current instanceof KitMaterial &&
+      current.map === map &&
+      current.print === print &&
+      current.wireframe === this.wireframe
     return this.bodySlots.material.use(
       ['cloth', map.uuid, print.uuid, this.wireframe, inkKey(design)].join('/'),
       () => {
@@ -118,8 +146,14 @@ export class PlayerModel {
   }
 
   private faceMaterial() {
-    return this.headMaterial.use('face/' + this.wireframe, () =>
-      new MeshStandardMaterial({ vertexColors: true, roughness: 0.88, wireframe: this.wireframe }),
+    return this.headMaterial.use(
+      'face/' + this.wireframe,
+      () =>
+        new MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 0.88,
+          wireframe: this.wireframe,
+        }),
     )
   }
 
@@ -139,17 +173,19 @@ export class PlayerModel {
       return undefined
     }
     const geometry = slots.geometry.use(name + '/' + key, create)
-    const material = slots.material.use(`detail/${color}/${opacity}/${this.wireframe}`, () =>
-      new MeshStandardMaterial({
-        color,
-        vertexColors: true,
-        roughness: 0.88,
-        flatShading: true,
-        wireframe: this.wireframe,
-        opacity,
-        transparent: opacity < 1,
-        depthWrite: opacity === 1,
-      }),
+    const material = slots.material.use(
+      `detail/${color}/${opacity}/${this.wireframe}`,
+      () =>
+        new MeshStandardMaterial({
+          color,
+          vertexColors: true,
+          roughness: 0.88,
+          flatShading: true,
+          wireframe: this.wireframe,
+          opacity,
+          transparent: opacity < 1,
+          depthWrite: opacity === 1,
+        }),
     )
     if (!part) {
       part = new Mesh(geometry, material)
@@ -166,14 +202,20 @@ export class PlayerModel {
   private updateDetails(appearance: PlayerAppearance) {
     const { face, hair, beard } = appearance
     this.hair = this.updateDetail(
-      this.hair, this.hairSlots, 'Hair',
+      this.hair,
+      this.hairSlots,
+      'Hair',
       hair.style === 'bald' ? null : [face.shape, hair.style].join('/'),
-      () => createHairGeometry(appearance), hair.color,
+      () => createHairGeometry(appearance),
+      hair.color,
     )
     this.beard = this.updateDetail(
-      this.beard, this.beardSlots, 'Beard',
+      this.beard,
+      this.beardSlots,
+      'Beard',
       beard.style === 'clean' ? null : [face.shape, face.jaw, beard.style].join('/'),
-      () => createBeardGeometry(appearance), beard.color,
+      () => createBeardGeometry(appearance),
+      beard.color,
       beard.style === 'stubble' ? 0.24 : beard.style === 'heavyStubble' ? 0.5 : 1,
     )
   }
@@ -215,13 +257,18 @@ export class PlayerModel {
       const geometry = createHeadGeometry(next)
       this.head.geometry.dispose()
       this.head.geometry = geometry
+      if (!this.faceDetails) recolorHead(geometry, next, false)
     } else if (faceColors(before) !== faceColors(next)) {
-      recolorHead(this.head.geometry, next)
+      recolorHead(this.head.geometry, next, this.faceDetails)
     }
     this.updateDetails(next)
     this.config = config
-    return changedBody || changedFace ||
-      before.hair.style !== next.hair.style || before.beard.style !== next.beard.style
+    return (
+      changedBody ||
+      changedFace ||
+      before.hair.style !== next.hair.style ||
+      before.beard.style !== next.beard.style
+    )
   }
 
   toggleWireframe() {

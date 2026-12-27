@@ -1,6 +1,7 @@
 import { Vector3 } from 'three'
 import { CameraManager, type PreviewView } from '../camera/CameraManager'
-import { lighting } from '../config/lighting.config'
+import { testCameraNames } from '../config/camera.config'
+import { Diagnostics, type DiagnosticState, type LiveStats } from '../diagnostics/Diagnostics'
 import { PlayerGroup } from '../player/PlayerGroup'
 import { resolveAppearance, type PlayerData } from '../player/appearance'
 import type { FootballKitConfig } from '../player/kit/config'
@@ -8,15 +9,6 @@ import { randomKit, randomColors } from '../player/kit/presets'
 import { createRenderer } from './Renderer'
 import { createScene, disposeResources } from './Scene'
 import { ShortcutRegistry, type CommandHint, type Shortcut } from './Shortcuts'
-
-export type RenderOptions = {
-  audience: boolean
-  shadows: boolean
-  boards: boolean
-  stands: boolean
-  players: boolean
-  scale: 1 | 0.75 | 0.5
-}
 
 export type GameState = {
   kit: FootballKitConfig
@@ -29,7 +21,7 @@ export type GameState = {
   team: boolean
   editor: boolean
   debug: boolean
-  options: RenderOptions
+  diagnostics: DiagnosticState
 }
 
 export class Game {
@@ -42,27 +34,28 @@ export class Game {
     this.group.bounds,
   )
   private readonly observer = new ResizeObserver(() => this.resize())
-  private options: RenderOptions = {
-    audience: true,
-    shadows: true,
-    boards: true,
-    stands: true,
-    players: true,
-    scale: 1,
-  }
+  readonly diagnostics = new Diagnostics(
+    this.renderer,
+    this.world,
+    this.group,
+    this.cameras,
+    () => this.resize(),
+    () => this.announce(),
+  )
   private debug = false
   private editor = false
   private help = false
   private hidden = false
+  private beforeTest?: { debug: boolean; hidden: boolean }
+  private beforeRun?: { debug: boolean; hidden: boolean }
   private readonly commands = this.createCommands()
-  private frames = 0
   private lastSample = 0
   private lastFrame = 0
 
   constructor(
     private readonly container: HTMLElement,
     private readonly publish: (state: GameState) => void,
-    private readonly report: (info: string) => void,
+    private readonly report: (info: LiveStats | null) => void,
   ) {}
 
   start() {
@@ -70,15 +63,33 @@ export class Game {
     this.container.appendChild(canvas)
     this.resize()
     this.observer.observe(this.container)
+    document.addEventListener('visibilitychange', this.visibility)
+    window.addEventListener('resize', this.resizeWindow)
     window.addEventListener('keydown', this.handleKey)
     canvas.addEventListener('click', this.pick)
     canvas.addEventListener('webglcontextlost', this.releaseContext)
     canvas.addEventListener('webglcontextrestored', this.restore)
     this.announce()
+    this.renderer.info.autoReset = false
     this.renderer.setAnimationLoop(this.render)
   }
 
   private announce() {
+    if (this.diagnostics.testing && !this.beforeTest) {
+      this.beforeTest = { debug: this.debug, hidden: this.hidden }
+      this.debug = true
+      this.hidden = false
+    }
+    if (this.diagnostics.running) {
+      this.beforeRun ??= { debug: this.debug, hidden: this.hidden }
+    } else if (this.beforeRun) {
+      Object.assign(this, this.beforeRun)
+      this.beforeRun = undefined
+    }
+    if (!this.diagnostics.testing && this.beforeTest) {
+      Object.assign(this, this.beforeTest)
+      this.beforeTest = undefined
+    }
     const { players, selected, team, kit, otherKit } = this.group
     this.publish({
       players,
@@ -88,7 +99,7 @@ export class Game {
       otherKit,
       editor: this.editor,
       debug: this.debug,
-      options: this.options,
+      diagnostics: this.diagnostics.state(),
       hidden: this.hidden,
       help: this.help,
       hints: this.help ? this.commands.hints() : [],
@@ -96,19 +107,33 @@ export class Game {
   }
 
   private releaseContext = () => {
+    this.diagnostics.stop('Контекст WebGL потерян. Повторите тест после восстановления.')
+    this.diagnostics.squad.releaseContext()
     disposeResources(this.world.scene, this.group.releaseContext())
   }
 
   private restore = () => {
+    this.renderer.info.autoReset = false
+    this.diagnostics.monitor.restore()
+    this.diagnostics.invalidate()
     this.renderer.shadowMap.needsUpdate = true
     this.resize()
     this.restartSample()
   }
 
+  private visibility = () => {
+    this.diagnostics.visibility(document.hidden)
+    this.lastFrame = 0
+  }
+
+  private resizeWindow = () => this.resize()
+
   resize() {
+    this.diagnostics.resized()
     const { clientWidth: width, clientHeight: height } = this.container
     if (!width || !height) return
-    const ratio = Math.min(window.devicePixelRatio, lighting.pixelRatioLimit) * this.options.scale
+    const { scale, pixelRatioLimit } = this.diagnostics.options
+    const ratio = Math.min(window.devicePixelRatio, pixelRatioLimit) * scale
     if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio)
     const canvas = this.renderer.domElement
     if (
@@ -117,7 +142,9 @@ export class Game {
     ) {
       this.renderer.setSize(width, height, false)
     }
-    const panel = this.container.querySelector<HTMLElement>('.appearance-editor')
+    const panel = this.diagnostics.testing
+      ? null
+      : this.container.querySelector<HTMLElement>('.appearance-editor')
     const right = panel?.offsetWidth && width >= 660 ? width - panel.offsetLeft + 12 : 0
     const bottom =
       panel?.offsetHeight && width < 660 ? Math.min(height * 0.55, height - panel.offsetTop) : 0
@@ -125,6 +152,7 @@ export class Game {
   }
 
   toggleEditor() {
+    if (this.diagnostics.testing) return
     this.hidden = false
     this.editor = !this.editor
     this.announce()
@@ -136,6 +164,7 @@ export class Game {
   }
 
   private refresh(shadowChanged: boolean, follow = true) {
+    this.diagnostics.refreshLayers()
     if (shadowChanged) this.renderer.shadowMap.needsUpdate = true
     if (follow) this.cameras.follow(this.group.target, this.group.bounds)
     this.announce()
@@ -164,11 +193,13 @@ export class Game {
   }
 
   change(player: PlayerData) {
+    if (this.diagnostics.testing) return
     const previous = this.group.players[this.group.selected]
     this.refresh(this.group.change(player), previous.appearance.height !== player.appearance.height)
   }
 
   changeKit(kit: FootballKitConfig, goalkeeper = this.group.goalkeeper) {
+    if (this.diagnostics.testing) return
     this.refresh(this.group.changeKit(kit, goalkeeper), false)
   }
 
@@ -176,18 +207,10 @@ export class Game {
     this.refresh(this.group.generate(all))
   }
 
-  configure(options: RenderOptions) {
-    const previous = this.options
-    this.options = options
-    this.world.audience.visible = options.audience
-    this.world.stands.visible = options.stands
-    this.world.boards.visible = options.boards
-    // Меняется и состав теневых источников для уже скомпилированных материалов.
-    this.world.keyLight.castShadow = options.shadows
-    this.renderer.shadowMap.enabled = options.shadows
-    if (options.players !== previous.players) this.group.showPlayers(options.players)
-    if (options.scale !== previous.scale) this.resize()
-    this.renderer.shadowMap.needsUpdate = true
+  toggleMonitor() {
+    this.debug = this.help || this.hidden || !this.debug
+    this.help = false
+    this.hidden = false
     this.restartSample()
     this.announce()
   }
@@ -207,14 +230,17 @@ export class Game {
 
   private createCommands() {
     const group = this.group
+    const diagnostics = this.diagnostics
+    const editorMode = () => !diagnostics.testing
     const selected = () => group.players[group.selected]
     const playerVisible = () => !!group.current
-    const editing = () => this.editor && !this.hidden
+    const editing = () => editorMode() && this.editor && !this.hidden
     const orbit = () => ['Free', 'Player Preview'].includes(this.cameras.name)
     const move = (step: number) =>
       this.select((group.selected + step + group.players.length) % group.players.length)
     const pose = (type: 'bind' | 'test') => {
       group.current?.togglePose(type)
+      diagnostics.invalidate()
       this.renderer.shadowMap.needsUpdate = true
     }
     const cameras = [
@@ -227,10 +253,30 @@ export class Game {
       ['Team Preview', 'Команда в один ряд'],
     ].map(([label, description], i): Shortcut => ({
       code: 'Digit' + (i + 1),
-      label,
-      description,
+      get label() {
+        return diagnostics.testing ? testCameraNames[i] : label
+      },
+      get description() {
+        return diagnostics.testing
+          ? [
+              'Центр поля',
+              'Всё поле сверху',
+              'Стадион целиком',
+              'С уровня поля',
+              'Свободный осмотр',
+              'Первый игрок',
+              'Все 22 в кадре',
+            ][i]
+          : description
+      },
       category: 'Камера',
-      action: () => (i >= 5 ? this.mode(i === 6) : this.cameras.select(i)),
+      enabled: () =>
+        !diagnostics.running && !(diagnostics.testing && i === 5 && !diagnostics.squad.count),
+      action: () => {
+        if (diagnostics.testing) diagnostics.camera(testCameraNames[i])
+        else if (i >= 5) this.mode(i === 6)
+        else this.cameras.select(i)
+      },
     }))
 
     return new ShortcutRegistry([
@@ -257,6 +303,7 @@ export class Game {
         description: 'Скрыть или вернуть панели',
         action: () => {
           this.hidden = !this.hidden
+          if (this.debug) this.restartSample()
           this.announce()
         },
       },
@@ -265,7 +312,8 @@ export class Game {
         category: 'Общие',
         label: 'На весь экран',
         description: 'Войти или выйти из режима',
-        enabled: () => document.fullscreenEnabled || !!document.fullscreenElement,
+        enabled: () =>
+          !diagnostics.running && (document.fullscreenEnabled || !!document.fullscreenElement),
         action: () => {
           if (document.fullscreenElement) void document.exitFullscreen()
           else void this.container.requestFullscreen()
@@ -276,6 +324,7 @@ export class Game {
         code: 'KeyC',
         category: 'Камера',
         label: 'Лицо',
+        enabled: editorMode,
         description: 'Приблизить выбранного игрока',
         action: () => this.focusFace(),
       },
@@ -294,6 +343,7 @@ export class Game {
         code: 'KeyR',
         category: 'Камера',
         label: 'Сброс',
+        enabled: () => !diagnostics.running,
         description: 'Вернуть исходный ракурс камеры',
         action: () => this.cameras.reset(),
       },
@@ -329,6 +379,7 @@ export class Game {
         code: 'KeyE',
         category: 'Персонаж',
         label: 'Редактор',
+        enabled: editorMode,
         description: 'Внешность и экипировка',
         action: () => this.toggleEditor(),
       },
@@ -336,6 +387,7 @@ export class Game {
         code: 'ArrowLeft',
         category: 'Персонаж',
         label: 'Предыдущий',
+        enabled: editorMode,
         description: 'Выбрать игрока слева',
         action: () => move(-1),
       },
@@ -343,6 +395,7 @@ export class Game {
         code: 'ArrowRight',
         category: 'Персонаж',
         label: 'Следующий',
+        enabled: editorMode,
         description: 'Выбрать игрока справа',
         action: () => move(1),
       },
@@ -357,6 +410,7 @@ export class Game {
         code: 'KeyG',
         category: 'Персонаж',
         label: 'Случайный игрок',
+        enabled: editorMode,
         description: 'Обновить внешность выбранного',
         action: () => this.generate(false),
       },
@@ -365,6 +419,7 @@ export class Game {
         shift: true,
         category: 'Персонаж',
         label: 'Случайный состав',
+        enabled: editorMode,
         description: 'Обновить внешность всех',
         action: () => this.generate(true),
       },
@@ -372,6 +427,7 @@ export class Game {
         code: 'KeyK',
         category: 'Экипировка',
         label: 'Случайная форма',
+        enabled: editorMode,
         description: 'Сменить рисунок и цвета',
         action: () => this.changeKit(randomKit(group.kit, group.otherKit, group.goalkeeper)),
       },
@@ -380,6 +436,7 @@ export class Game {
         shift: true,
         category: 'Экипировка',
         label: 'Случайные цвета',
+        enabled: editorMode,
         description: 'Сохранить текущий рисунок',
         action: () => this.changeKit(randomColors(group.kit, group.otherKit, group.goalkeeper)),
       },
@@ -387,6 +444,7 @@ export class Game {
         code: 'KeyO',
         category: 'Экипировка',
         label: 'Роль',
+        enabled: editorMode,
         description: 'Полевой игрок или вратарь',
         action: () =>
           this.change({ ...selected(), role: group.goalkeeper ? 'outfield' : 'goalkeeper' }),
@@ -395,6 +453,7 @@ export class Game {
         code: 'KeyL',
         category: 'Экипировка',
         label: 'Рукава',
+        enabled: editorMode,
         description: 'Короткие или длинные',
         action: () => {
           const player = selected()
@@ -427,12 +486,19 @@ export class Game {
         shift: true,
         category: 'Диагностика',
         label: 'Производительность',
-        description: 'Статистика и слои сцены',
+        description: 'Монитор, слои сцены и тесты',
+        context: 'global',
+        action: () => this.toggleMonitor(),
+      },
+      {
+        code: 'KeyM',
+        category: 'Диагностика',
+        label: 'Нагрузочная сцена',
+        description: 'Войти или вернуться в редактор',
+        enabled: () => !diagnostics.running,
         action: () => {
-          this.hidden = false
-          this.debug = !this.debug
-          this.restartSample()
-          this.announce()
+          if (diagnostics.testing) diagnostics.exit()
+          else diagnostics.show()
         },
       },
       {
@@ -441,7 +507,10 @@ export class Game {
         label: 'Скелет',
         description: 'Кости и суставы',
         enabled: playerVisible,
-        action: () => group.current?.toggleSkeleton(),
+        action: () => {
+          group.current?.toggleSkeleton()
+          diagnostics.invalidate()
+        },
       },
       {
         code: 'KeyV',
@@ -449,7 +518,10 @@ export class Game {
         label: 'Сетка',
         description: 'Каркас модели',
         enabled: playerVisible,
-        action: () => group.current?.toggleWireframe(),
+        action: () => {
+          group.current?.toggleWireframe()
+          diagnostics.invalidate()
+        },
       },
       {
         code: 'KeyT',
@@ -482,46 +554,57 @@ export class Game {
   }
 
   private restartSample() {
-    this.frames = 0
-    this.lastSample = performance.now()
-    this.report('')
+    if (!this.diagnostics.running) this.diagnostics.monitor.reset()
+    this.lastSample = 0
+    this.report(null)
   }
 
-  private render = (now: number) => {
-    this.group.update(Math.min((now - this.lastFrame) / 1000, 0.1))
+  private render = () => {
+    if (document.hidden) return
+    const now = performance.now()
+    const { diagnostics, renderer } = this
+    if (diagnostics.running) diagnostics.tick(now)
+    const measure = (this.debug && !this.hidden) || diagnostics.running
+    const start = measure ? performance.now() : 0
+    const delta = this.lastFrame ? Math.min((now - this.lastFrame) / 1000, 0.1) : 0
     this.lastFrame = now
+    if (diagnostics.options.players) {
+      if (diagnostics.testing) diagnostics.squad.update(delta)
+      else this.group.update(delta)
+    }
+    const afterPlayers = measure ? performance.now() : 0
     this.cameras.update()
-    this.renderer.render(this.world.scene, this.cameras.camera)
-    if (!this.debug) return
-    this.frames++
-    const dt = now - this.lastSample
-    if (dt < 350) return
-
-    const { render, memory } = this.renderer.info
-    const { x, y, z } = this.cameras.camera.position
-    const { width, height } = this.renderer.domElement
-    this.report(
-      [
-        `${this.cameras.name}  ·  ${Math.round((this.frames * 1000) / dt)} FPS  ·  ${(dt / this.frames).toFixed(1)} мс`,
-        `Draw calls ${render.calls}   △ ${render.triangles.toLocaleString('ru-RU')}`,
-        `Геометрии ${memory.geometries}   Текстуры ${memory.textures}`,
-        `${width} × ${height}   pixelRatio ${this.renderer.getPixelRatio().toFixed(2)}`,
-        `X ${x.toFixed(2)}   Y ${y.toFixed(2)}   Z ${z.toFixed(2)}`,
-        this.group.diagnostics,
-      ].join('\n'),
+    const afterUpdate = measure ? performance.now() : 0
+    // Один сброс перед всеми проходами кадра, включая теневую карту.
+    renderer.info.reset()
+    if (measure) diagnostics.monitor.beginRender()
+    const submit = measure ? performance.now() : 0
+    renderer.render(this.world.scene, this.cameras.camera)
+    if (!measure) return
+    diagnostics.monitor.endRender(
+      now,
+      afterUpdate - start,
+      afterPlayers - start,
+      afterUpdate - afterPlayers,
+      performance.now() - submit,
     )
-    this.frames = 0
+    if (now - this.lastSample < 250) return
     this.lastSample = now
+    if (diagnostics.running) this.announce()
+    else if (this.debug && !this.hidden) this.report(diagnostics.snapshot())
   }
 
   dispose() {
     this.renderer.setAnimationLoop(null)
     this.observer.disconnect()
+    document.removeEventListener('visibilitychange', this.visibility)
+    window.removeEventListener('resize', this.resizeWindow)
     window.removeEventListener('keydown', this.handleKey)
     this.renderer.domElement.removeEventListener('click', this.pick)
     this.renderer.domElement.removeEventListener('webglcontextlost', this.releaseContext)
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.restore)
     this.cameras.dispose()
+    this.diagnostics.dispose()
     this.group.dispose()
     disposeResources(this.world.scene)
     this.world.scene.clear()

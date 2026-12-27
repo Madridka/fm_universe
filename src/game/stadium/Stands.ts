@@ -200,7 +200,7 @@ export function createStands() {
   floor.rotation.x = -Math.PI / 2
   floor.position.y = stadium.ground
   floor.receiveShadow = true
-  group.add(floor)
+  floor.name = 'Stadium base'
 
   const stone = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide })
   const glow = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide })
@@ -212,5 +212,5 @@ export function createStands() {
   }
   const { seating, audience } = createCrowd(seats)
   group.add(signs.mesh(), seating)
-  return { stands: group, audience }
+  return { stands: group, audience, floor }
 }

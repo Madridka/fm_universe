@@ -3,6 +3,7 @@ import { setStance, type Pose } from './animations/Poses'
 import { PlayerModel } from './PlayerModel'
 import type { PlayerResources } from './PlayerResources'
 import type { PlayerConfig } from './player.config'
+import type { EquipmentLayers } from './geometry/ArmEquipment'
 
 export class FootballPlayer {
   // Начало координат — на газоне между стопами, взгляд вдоль локальной +Z.
@@ -54,6 +55,17 @@ export class FootballPlayer {
   }
   get height() {
     return this.model.height
+  }
+
+  setLayers(
+    options: EquipmentLayers & { face: boolean; hair: boolean; beard: boolean },
+    shadows: boolean,
+  ) {
+    this.model.setLayers(options)
+    if (this.model.hair) this.model.hair.visible = options.hair
+    if (this.model.beard) this.model.beard.visible = options.beard
+    // У стоп есть собственный флаг visible, зависящий от позы.
+    this.footprints.material.visible = shadows
   }
 
   update(delta: number) {

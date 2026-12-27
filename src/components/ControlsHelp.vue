@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import type { CommandHint } from '../game/core/Shortcuts'
 
 const props = defineProps<{ hints: CommandHint[] }>()
-defineEmits<{ close: [] }>()
+defineEmits<{ close: []; monitor: [] }>()
 const dialog = ref<HTMLDialogElement>()
 const columns = computed(() => {
   const groups = new Map<string, CommandHint[]>()
@@ -29,6 +29,7 @@ onMounted(() => dialog.value?.showModal())
     <article>
       <header>
         <h2 id="controls-title">Управление</h2>
+        <button class="monitor" @click="$emit('monitor')">Performance Monitor</button>
         <button aria-label="Закрыть справку" @click="$emit('close')">×</button>
       </header>
       <div class="columns">
@@ -97,6 +98,14 @@ button:focus-visible {
   border-color: #54edd7;
   outline: none;
 }
+.monitor {
+  width: auto;
+  margin: 0 8px 0 auto;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 13px;
+  color: #54edd7;
+}
 .columns {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -155,6 +164,16 @@ kbd {
   }
 }
 @media (width < 680px) {
+  header {
+    padding: 10px;
+  }
+  h2 {
+    font-size: 16px;
+  }
+  .monitor {
+    font-size: 11px;
+    padding: 0 5px;
+  }
   .columns {
     grid-template-columns: 1fr;
     padding: 0 16px 18px;

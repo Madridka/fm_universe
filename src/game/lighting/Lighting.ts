@@ -42,6 +42,7 @@ export function addLighting(scene: Scene) {
     }),
   )
   dome.frustumCulled = false
+  dome.name = 'Sky'
   const main = new DirectionalLight(key.color, key.intensity)
   main.position.set(key.x, key.y, key.z)
   main.castShadow = true
@@ -61,6 +62,7 @@ export function addLighting(scene: Scene) {
 
   const rim = new DirectionalLight(fill.color, fill.intensity)
   rim.position.set(fill.x, fill.y, fill.z)
-  scene.add(dome, new HemisphereLight(ambient.sky, ambient.ground, ambient.intensity), main, rim)
-  return main
+  const hemisphere = new HemisphereLight(ambient.sky, ambient.ground, ambient.intensity)
+  scene.add(dome, hemisphere, main, rim)
+  return { keyLight: main, dome, hemisphere, rim }
 }

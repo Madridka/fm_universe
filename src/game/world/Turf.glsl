@@ -1,6 +1,7 @@
 uniform vec3 lightGrass, darkGrass, dryGrass;
 uniform vec2 mowingAxis;
 uniform float stripeWidth;
+uniform bool showGrass, grassDetail, showMarkings;
 
 // Вблизи камеры прослеживаем луч сквозь сантиметровый слой ворса.
 // Каждая выборка описывает срез травы на своей высоте, верхушки тоньше оснований.
@@ -24,6 +25,13 @@ float pile(vec2 p) {
 // Каждый канал локальной текстуры хранит независимый слой.
 // Разные масштабы и поворот скрывают повторение даже на плане сверху.
 vec3 turf(vec2 p) {
+  // Однотонный газон и самостоятельная разметка обходятся без выборок травы.
+  if (!showGrass || !grassDetail) {
+    float line = showMarkings ? paint(p) : 0.0;
+    if (!showGrass && line <= 0.0) discard;
+    vec3 base = showGrass ? mix(darkGrass, lightGrass, 0.5) : vec3(0.0);
+    return mix(base, vec3(1.03, 1.04, 1.07), line);
+  }
   vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;
   float large = texture2D(map, q / 246.0).r - 0.5;
   float patchiness = texture2D(map, p / 73.1).r - 0.5;
@@ -49,7 +57,7 @@ vec3 turf(vec2 p) {
   vec2 border = abs(p) / halfPitch;
   float spill = 1.0 - smoothstep(0.72, 1.25, max(border.x, border.y));
   grass *= 0.64 + 0.36 * spill;
-  float line = paint(p + 0.008 * fine.rg + 0.009 * vec2(blades, tips));
+  float line = showMarkings ? paint(p + 0.008 * fine.rg + 0.009 * vec2(blades, tips)) : 0.0;
   float chalk = 0.98 + 0.20 * tuft + 0.36 * fine.r + 0.46 * blades + 0.63 * tips;
   vec3 surface = mix(grass, vec3(1.03, 1.04, 1.07) * chalk, line);
   return surface * pile(p);

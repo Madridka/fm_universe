@@ -123,12 +123,16 @@ export function addArm(
       handUV,
       true,
     )
+  const handPart = gloves === 'field' ? 'accessories' : 'body'
+  surface.finishPart(handPart)
   if (!keeper || !long) {
     const forearm = profile.filter(([d]) => d <= reach && (!long || d >= 0.514 - cuffInset))
     skin(forearm, thermal ? paintUV.thermal : paintUV.skin)
+    surface.finishPart(thermal ? 'accessories' : 'body')
   }
   if (keeper) {
     addGoalkeeperGlove(surface, sign, gloves, point, long ? armScaleAt(rig, 0.56) : 0)
+    surface.finishPart('accessories')
     return
   }
 
@@ -159,6 +163,7 @@ export function addArm(
   }
 
   // Полусогнутые пальцы с разной длиной фаланг. Кончики повернуты к бедру.
+  surface.finishPart('accessories')
   for (let i = 0; i < 4; i++) {
     const z = 0.031 - i * 0.02
     const length = [0.073, 0.081, 0.075, 0.059][i]
@@ -198,4 +203,5 @@ export function addArm(
     sign < 0,
     true,
   )
+  surface.finishPart(handPart)
 }

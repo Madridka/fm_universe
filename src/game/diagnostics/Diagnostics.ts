@@ -1,0 +1,319 @@
+import type { WebGLRenderer } from 'three'
+import type { CameraManager } from '../camera/CameraManager'
+import type { TestCamera } from '../config/camera.config'
+import type { createScene } from '../core/Scene'
+import type { PlayerGroup } from '../player/PlayerGroup'
+import { Benchmark, difference, type Plan, type Result, type Scenario } from './Benchmark'
+import { MemoryTest, type MemoryMode, type MemorySample } from './MemoryTest'
+import { heap, Monitor } from './Monitor'
+import {
+  applySceneOptions,
+  defaultOptions,
+  inventory,
+  type Inventory,
+  type RenderOptions,
+} from './SceneDiagnostics'
+import { TestSquad } from './TestSquad'
+
+export type Report = {
+  date: string
+  plan: Plan
+  results: Result[]
+  complete: boolean
+  skipped?: Scenario[]
+}
+export type MemoryReport = { mode: MemoryMode; samples: MemorySample[]; complete: boolean }
+export type DiagnosticState = ReturnType<Diagnostics['state']>
+export type LiveStats = ReturnType<Diagnostics['snapshot']>
+
+// Управляет только временной сценой. В редакторе сохраняются те же модели,
+// фазы Idle, данные формы и общие ресурсы, даже при отмене серии.
+export class Diagnostics {
+  readonly squad = new TestSquad()
+  readonly monitor: Monitor
+  options: RenderOptions = defaultOptions
+  private manual = { seed: 231, count: 22, camera: 'Broadcast' as TestCamera }
+  private restoreEditor?: () => void
+  private restoreScene?: () => void
+  private run?: Benchmark | MemoryTest
+  private report?: Report
+  private memory?: MemoryReport
+  private issue = ''
+  private structure?: Inventory
+  private textureCount = 0
+  private size?: string
+  private started = ''
+
+  constructor(
+    private readonly renderer: WebGLRenderer,
+    private readonly world: ReturnType<typeof createScene>,
+    private readonly group: PlayerGroup,
+    private readonly cameras: CameraManager,
+    private readonly resize: () => void,
+    private readonly announce: () => void,
+  ) {
+    this.monitor = new Monitor(renderer, world.keyLight)
+  }
+
+  get testing() {
+    return !!this.restoreEditor || this.running
+  }
+
+  get running() {
+    return !!this.run
+  }
+
+  state() {
+    return {
+      options: this.options,
+      manual: this.manual,
+      testing: this.testing,
+      progress: this.run?.progress,
+      report: this.report,
+      memory: this.memory,
+      issue: this.issue,
+    }
+  }
+
+  snapshot() {
+    const players = this.testing ? this.squad : this.group
+    const { x, y, z } = this.cameras.camera.position
+    // У ранее невидимого скелета Three.js может создать boneTexture
+    // при первом попадании в кадр после смены камеры.
+    const { textures } = this.renderer.info.memory
+    if (!this.structure || textures !== this.textureCount) {
+      this.structure = inventory(this.world.scene, players.first?.group)
+      this.textureCount = textures
+    }
+    return {
+      snapshot: this.monitor.snapshot(this.options.scale),
+      inventory: this.structure,
+      players: this.options.players ? players.count : 0,
+      camera: this.cameras.name,
+      position: [x, y, z].map((n) => n.toFixed(2)).join(' · '),
+      diagnostics: this.testing ? undefined : this.group.diagnostics,
+      generationMs: players.generation.groupMs,
+      singleMs: players.generation.singleMs,
+    }
+  }
+
+  invalidate() {
+    this.structure = undefined
+  }
+
+  refreshLayers() {
+    this.invalidate()
+    const { shadows, grass, stadium } = this.options
+    const players = this.testing ? this.squad : this.group
+    for (const player of players.activePlayers)
+      player.setLayers(this.options, shadows && (grass || stadium))
+  }
+
+  private apply(options: RenderOptions) {
+    const previous = this.options
+    this.options = options
+    this.squad.root.visible = options.players
+    if (
+      !this.testing &&
+      (options.players !== previous.players || !!this.group.current !== options.players)
+    ) {
+      this.group.showPlayers(options.players)
+    }
+    applySceneOptions(this.world, this.renderer, options)
+    this.refreshLayers()
+    if (options.scale !== previous.scale || options.pixelRatioLimit !== previous.pixelRatioLimit)
+      this.resize()
+    this.renderer.shadowMap.needsUpdate = true
+    this.monitor.reset()
+  }
+
+  configure(options: RenderOptions) {
+    if (this.running) return
+    this.apply(options)
+    this.announce()
+  }
+
+  private save() {
+    const options = this.options
+    const restoreCamera = this.cameras.saveView()
+    const manual = this.testing
+    if (!manual) {
+      this.group.showPlayers(false)
+      this.world.scene.add(this.squad.root)
+    }
+    return () => {
+      if (manual) this.squad.generate(this.manual.count, this.manual.seed)
+      else this.squad.dispose()
+      this.apply(options)
+      restoreCamera()
+      this.resize()
+    }
+  }
+
+  show(count = this.manual.count, seed = this.manual.seed, camera = this.manual.camera) {
+    if (this.running) return
+    this.issue = ''
+    this.restoreEditor ??= this.save()
+    try {
+      this.squad.generate(count, seed)
+      if (!count && camera === 'Character') camera = 'Broadcast'
+      this.manual = { count, seed, camera }
+      this.apply({ ...this.options, players: true })
+      this.cameras.test(camera, this.squad.first)
+      this.resize()
+      this.announce()
+    } catch (error) {
+      this.issue = String(error)
+      this.exit()
+    }
+  }
+
+  camera(camera: TestCamera) {
+    if (this.running || (camera === 'Character' && !this.manual.count)) return
+    if (!this.testing) return this.show(undefined, undefined, camera)
+    this.manual = { ...this.manual, camera }
+    this.cameras.test(camera, this.squad.first)
+    this.monitor.reset()
+    this.announce()
+  }
+
+  exit() {
+    if (this.running || !this.restoreEditor) return
+    const restore = this.restoreEditor
+    this.restoreEditor = undefined
+    restore()
+    this.announce()
+  }
+
+  private begin(run: Benchmark | MemoryTest) {
+    this.issue = ''
+    this.restoreScene = this.save()
+    this.run = run
+    this.started = new Date().toISOString()
+    this.size = this.viewport()
+    this.resize()
+    this.announce()
+  }
+
+  benchmark(plan: Plan) {
+    if (this.running || !plan.groups.length) return
+    const { seed, scale, pixelRatioLimit } = plan
+    const run = new Benchmark(
+      plan,
+      this.monitor,
+      (scenario) => {
+        this.squad.generate(scenario.players, seed)
+        this.apply({ ...defaultOptions, scale, pixelRatioLimit, ...scenario.changes })
+        this.cameras.test(scenario.camera, this.squad.first)
+      },
+      (scenario, sample): Result => {
+        const environment = this.monitor.environment(this.options.scale)
+        return {
+          ...scenario,
+          ...sample,
+          ...this.squad.generation,
+          environment,
+          options: this.options,
+          scale: this.options.scale,
+          resolution: environment.resolution,
+          ...difference(run.results, scenario, sample.frameMs),
+        }
+      },
+      ({ changes }) => {
+        const { audience, stands, boards, keyLight, canopy } = this.world
+        if (changes.audience === false && !audience.children.length) return false
+        if (changes.stands === false && !stands.children.length) return false
+        if (changes.boards === false && !boards.children.length) return false
+        if (changes.shadows === false && !keyLight.shadow) return false
+        if (changes.stadium === false && !canopy.children.length && !stands.children.length)
+          return false
+        return true
+      },
+    )
+    this.begin(run)
+  }
+
+  memoryTest(mode: MemoryMode) {
+    if (this.running) return
+    const { scale, pixelRatioLimit } = this.options
+    const options = { ...defaultOptions, scale, pixelRatioLimit }
+    this.begin(
+      new MemoryTest(
+        mode,
+        (count) => {
+          this.squad.generate(count, this.manual.seed)
+          this.apply(options)
+          this.cameras.test('Tactical')
+        },
+        (cycle) => {
+          this.squad.changeAppearanceAndKit(cycle)
+          this.apply(options)
+        },
+        () => {
+          const { memory, programs } = this.renderer.info
+          return {
+            geometries: memory.geometries,
+            textures: memory.textures,
+            programs: programs?.length ?? null,
+            materials: inventory(this.world.scene).materials,
+            heap: heap()?.used ?? null,
+          }
+        },
+      ),
+    )
+  }
+
+  private viewport() {
+    return [window.innerWidth, window.innerHeight, window.devicePixelRatio].join('/')
+  }
+
+  resized() {
+    if (this.running && this.size !== this.viewport())
+      this.stop('Изменилось окно или DPR. Запустите серию повторно.')
+  }
+
+  visibility(hidden: boolean) {
+    this.monitor.reset()
+    this.run?.visibility(hidden)
+    this.announce()
+  }
+
+  tick(now: number) {
+    if (!this.run) return
+    try {
+      if (this.run.tick(now)) this.stop('', true)
+    } catch (e) {
+      this.stop(String(e))
+    }
+  }
+
+  stop(issue = '', complete = false) {
+    if (!this.run) return
+    this.monitor.cancelMeasurement()
+    this.issue = issue
+    if (this.run instanceof Benchmark) {
+      const { plan, results, skipped } = this.run
+      this.report = { date: this.started, plan, complete, results, skipped }
+    } else {
+      const { mode, samples } = this.run
+      this.memory = { mode, samples, complete }
+    }
+    this.run = undefined
+    this.restoreScene?.()
+    this.restoreScene = undefined
+    this.announce()
+  }
+
+  clear() {
+    if (this.running) return
+    this.report = undefined
+    this.memory = undefined
+    this.issue = ''
+    this.announce()
+  }
+
+  dispose() {
+    this.monitor.dispose()
+    this.squad.dispose()
+  }
+}

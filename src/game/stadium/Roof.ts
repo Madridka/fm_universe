@@ -104,6 +104,9 @@ export function createRoof() {
     }
   }
   const material = new MeshLambertMaterial({ side: DoubleSide, vertexColors: true })
-  group.add(new Mesh(panels.geometry(), material), trusses.mesh(), createFloodlights(banks))
-  return group
+  const supports = trusses.mesh()
+  supports.name = 'Roof supports'
+  group.name = 'Roof'
+  group.add(new Mesh(panels.geometry(), material), createFloodlights(banks))
+  return { canopy: group, supports }
 }

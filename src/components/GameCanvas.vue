@@ -1,18 +1,19 @@
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { Game, type GameState } from '../game/core/Game'
+import type { LiveStats } from '../game/diagnostics/Diagnostics'
 import AppearanceEditor from './AppearanceEditor.vue'
 import ControlsHelp from './ControlsHelp.vue'
 import PerformancePanel from './PerformancePanel.vue'
 
 const container = ref<HTMLDivElement>()
 const state = shallowRef<GameState>()
-const debug = ref('')
+const debug = shallowRef<LiveStats | null>(null)
 const error = ref('')
 let game: Game | undefined
 
 watch(
-  [() => state.value?.editor, () => state.value?.hidden],
+  [() => state.value?.editor, () => state.value?.hidden, () => state.value?.diagnostics.testing],
   (_, __, onCleanup) => {
     game?.resize()
     const panel = container.value?.querySelector('.appearance-editor')
@@ -50,15 +51,16 @@ onBeforeUnmount(() => game?.dispose())
 <template>
   <main ref="container" class="stadium">
     <PerformancePanel
-      v-if="state?.debug"
-      v-show="!state.hidden"
-      :options="state.options"
+      v-if="state && game"
+      :opened="state.debug && !state.hidden"
+      :state="state.diagnostics"
+      :tools="game.diagnostics"
       :info="debug"
-      @change="game?.configure($event)"
+      @toggle="game?.toggleMonitor()"
     />
     <AppearanceEditor
       v-if="state?.editor"
-      v-show="!state.hidden"
+      v-show="!state.hidden && !state.diagnostics.testing"
       :players="state.players"
       :selected="state.selected"
       :team="state.team"
@@ -81,7 +83,12 @@ onBeforeUnmount(() => game?.dispose())
     >
       <kbd>H</kbd> Управление
     </button>
-    <ControlsHelp v-if="state?.help" :hints="state.hints" @close="game?.toggleHelp()" />
+    <ControlsHelp
+      v-if="state?.help"
+      :hints="state.hints"
+      @close="game?.toggleHelp()"
+      @monitor="game?.toggleMonitor()"
+    />
     <p v-if="error" role="alert">{{ error }}</p>
   </main>
 </template>

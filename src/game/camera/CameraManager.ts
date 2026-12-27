@@ -1,6 +1,6 @@
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { cameras, optics } from '../config/camera.config'
+import { cameras, optics, testBounds, testCameras, type TestCamera } from '../config/camera.config'
 import { pitch } from '../config/pitch.config'
 
 type PreviewTarget = { position: Vector3; height: number; yaw: number }
@@ -25,6 +25,8 @@ export class CameraManager {
   readonly camera = new PerspectiveCamera(40, 1, optics.near, optics.far)
   private readonly controls: OrbitControls
   private active = 0
+  private testView?: TestCamera
+  private character?: PreviewTarget
   private width = 1
   private height = 1
   private inset = 0
@@ -43,7 +45,38 @@ export class CameraManager {
   }
 
   get name() {
-    return cameras[this.active].name
+    return this.preset.name
+  }
+
+  private get preset() {
+    return this.testView ? testCameras[this.testView] : cameras[this.active]
+  }
+
+  test(view: TestCamera, player?: PreviewTarget) {
+    this.testView = view
+    this.character = player
+      ? { position: player.position.clone(), height: player.height, yaw: player.yaw }
+      : undefined
+    this.reset()
+  }
+
+  // Возвращаем и точку вращения, и смещённый центр крупного плана.
+  saveView() {
+    const { active, testView, character, controls, camera } = this
+    const position = camera.position.clone()
+    const target = controls.target.clone()
+    const cursor = controls.cursor.clone()
+    return () => {
+      this.active = active
+      this.testView = testView
+      this.character = character
+      this.reset()
+      if (!controls.enabled) return
+      camera.position.copy(position)
+      controls.target.copy(target)
+      controls.cursor.copy(cursor)
+      controls.update()
+    }
   }
 
   update() {
@@ -52,6 +85,8 @@ export class CameraManager {
 
   select(index: number) {
     if (!cameras[index]) return
+    this.testView = undefined
+    this.character = undefined
     this.active = index
     this.reset()
   }
@@ -130,14 +165,14 @@ export class CameraManager {
 
   reset() {
     if (this.controls.enabled) this.settle()
-    const preset = cameras[this.active]
+    const preset = this.preset
     const preview = preset.name === 'Player Preview'
     const { camera, controls } = this
     controls.enabled = preset.name === 'Free' || preview
     camera.position.fromArray(preset.position)
     controls.target.fromArray(preset.target)
-    if (preview) {
-      const { position, height, yaw } = this.player
+    if (preview || this.testView === 'Character') {
+      const { position, height, yaw } = this.character ?? this.player
       camera.position.multiplyScalar(height).applyAxisAngle(camera.up, yaw).add(position)
       controls.target.multiplyScalar(height).applyAxisAngle(camera.up, yaw).add(position)
     }
@@ -188,9 +223,23 @@ export class CameraManager {
     const camera = this.camera
     camera.clearViewOffset()
     camera.aspect = aspect
-    const baseFov = cameras[this.active].fov
+    const baseFov = this.preset.fov
     const tan = Math.tan(MathUtils.degToRad(baseFov / 2))
-    if (this.name === 'Tactical') {
+    if (this.testView === 'Full stadium' || this.testView === 'All 22') {
+      const [x, height, depth] = testBounds[this.testView]
+      camera.updateMatrixWorld()
+      let needed = 0
+      for (const y of [0, height]) {
+        for (const z of [-depth, depth]) {
+          const point = camera.worldToLocal(new Vector3(x, y, z))
+          needed = Math.max(needed, Math.max(Math.abs(point.y), point.x / aspect) / -point.z)
+        }
+      }
+      camera.fov = MathUtils.radToDeg(2 * Math.atan(needed * 1.055))
+    } else if (this.testView === 'Pitch level') {
+      // Два центральных нападающих стоят на одинаковом удалении от середины поля.
+      camera.fov = MathUtils.radToDeg(2 * Math.atan(Math.max(tan, 1.25 / aspect)))
+    } else if (this.name === 'Tactical') {
       // Для перспективы ближние углы ограничивают ширину кадра сильнее дальних.
       camera.updateMatrixWorld()
       let needed = 0
@@ -202,7 +251,7 @@ export class CameraManager {
     } else if (this.name === 'Team Preview') {
       this.fitTeam()
     } else {
-      const preview = this.name === 'Player Preview'
+      const preview = this.name === 'Player Preview' || this.testView === 'Character'
       const minAspect = preview ? optics.preview.minAspect : 16 / 9
       const scale = preview
         ? Math.max(height / (height - bottom), (minAspect * height) / (width - inset))

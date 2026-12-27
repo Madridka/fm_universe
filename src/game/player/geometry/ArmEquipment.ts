@@ -8,9 +8,12 @@ interface WristLayer {
 
 export type GloveType = PlayerAccessories['gloveDesign'] | 'field' | 'none'
 
+export const allEquipment = { accessories: true, gloves: true, extras: true }
+export type EquipmentLayers = typeof allEquipment
+
 // И ключ кеша, и построение сетки используют один расчёт видимых деталей.
 // Расстояния отсчитываются от плеча в метрах выкройки эталонной модели.
-export function armEquipment(config: PlayerConfig, sign: number) {
+export function armEquipment(config: PlayerConfig, sign: number, enabled = allEquipment) {
   const { accessories: a } = config.appearance
   const keeper = config.kit.goalkeeper
   const sleeveType = sleeveTypeFor(config)
@@ -23,21 +26,26 @@ export function armEquipment(config: PlayerConfig, sign: number) {
     layers.push({ start, end, zone })
     end = start - 0.002
   }
-  if (!keeper) {
+  if (!keeper && enabled.accessories) {
     if ((left ? a.wristbandLeft : a.wristbandRight) !== 'none') layer(a.wristbandWidth, side)
     if (left && a.tapeLeft) layer(a.tapeLeftWidth, 'tapeLeft')
     if (!left && a.tapeRight) layer(a.tapeRightWidth, 'tapeRight')
   }
-  const gloves: GloveType = keeper ? a.gloveDesign : a.fieldGloves ? 'field' : 'none'
-  const cuffInset = sleeveType === 'short' ? 0 : keeper ? 0.01 : Math.max(0, 0.57 - end)
+  const keeperGloves = keeper && enabled.gloves
+  const gloves: GloveType = keeperGloves
+    ? a.gloveDesign
+    : !keeper && enabled.extras && a.fieldGloves
+      ? 'field'
+      : 'none'
+  const cuffInset = sleeveType === 'short' ? 0 : keeperGloves ? 0.01 : Math.max(0, 0.57 - end)
   return {
     sleeveType,
     layers,
     cuffInset,
     gloves,
-    thermal: sleeveType === 'short' && a.thermal,
-    captain: a.captain && a.captainSide === side,
-    otherCaptain: a.captain && a.captainSide !== side,
+    thermal: enabled.extras && sleeveType === 'short' && a.thermal,
+    captain: enabled.accessories && a.captain && a.captainSide === side,
+    otherCaptain: enabled.accessories && a.captain && a.captainSide !== side,
   }
 }
 

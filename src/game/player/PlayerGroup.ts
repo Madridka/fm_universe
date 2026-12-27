@@ -44,6 +44,10 @@ export class PlayerGroup {
   )
   selected = this.original
   team = false
+  generation: { singleMs: number | null; groupMs: number | null } = {
+    singleMs: null,
+    groupMs: null,
+  }
   private visible = true
   private readonly resources = new PlayerResources()
   private readonly models = new Map<
@@ -68,6 +72,18 @@ export class PlayerGroup {
 
   get current() {
     return this.active.get(this.selected)
+  }
+
+  get count() {
+    return this.active.size
+  }
+
+  get activePlayers() {
+    return this.active.values()
+  }
+
+  get first() {
+    return this.current
   }
 
   get goalkeeper() {
@@ -141,10 +157,14 @@ export class PlayerGroup {
     }
     this.marker.removeFromParent()
     if (!this.visible) return shadowChanged
+    // Время последней сборки новых моделей, без повторного показа из кеша.
+    let singleMs: number | null = null
+    let groupMs = 0
     for (const [index, data] of this.players.entries()) {
       if (!this.team && this.selected !== index) continue
       let entry = this.models.get(index)
       if (!entry) {
+        const started = performance.now()
         const kit = this.designFor(data)
         entry = {
           data,
@@ -155,6 +175,9 @@ export class PlayerGroup {
         // Разные фазы дыхания без изменения исходной стойки седьмого игрока.
         if (index !== this.original) entry.player.update((index + 1) * 1.37)
         this.models.set(index, entry)
+        const elapsed = performance.now() - started
+        singleMs ??= elapsed
+        groupMs += elapsed
       }
       const { player } = entry
       if (this.updateModel(index, data)) shadowChanged = true
@@ -165,6 +188,7 @@ export class PlayerGroup {
       }
       player.position.copy(this.position(index))
     }
+    if (singleMs !== null) this.generation = { singleMs, groupMs }
     if (this.team) this.current?.group.add(this.marker)
     return shadowChanged
   }

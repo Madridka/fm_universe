@@ -55,8 +55,14 @@ export function createPitch() {
   const length = pitch.length + 2 * pitch.runoff.x
   const material = new MeshLambertMaterial({ map: createGrassTexture() })
   const { penaltyArea, goalArea } = pitch
+  const layers = {
+    showGrass: { value: true },
+    grassDetail: { value: true },
+    showMarkings: { value: true },
+  }
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
+      ...layers,
       fieldSize: { value: new Vector2(length, width) },
       halfPitch: { value: new Vector2(pitch.length, pitch.width).multiplyScalar(0.5) },
       penaltyArea: { value: new Vector2(penaltyArea.depth, penaltyArea.width / 2) },
@@ -81,7 +87,8 @@ export function createPitch() {
       )
   }
   const mesh = new Mesh(new PlaneGeometry(length, width), material)
+  mesh.name = 'Pitch'
   mesh.rotation.x = -Math.PI / 2
   mesh.receiveShadow = true
-  return mesh
+  return { mesh, layers }
 }
