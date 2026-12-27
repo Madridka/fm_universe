@@ -253,37 +253,40 @@ function nose(
   bridge: number[],
   shape: NoseShape,
 ) {
-  const base = face.color.clone().multiplyScalar(0.8)
-  const dark = base.clone().multiplyScalar(0.14)
+  const dark = face.color.clone().multiplyScalar(0.16)
   const tip = face.color.clone().multiply(new Color('#fff6ef'))
-  function section(points: Point[], color = face.color) {
+  function section(points: Point[], projection = 6) {
     const width = { standard: 1, narrow: 0.81, wide: 1.14, long: 0.97 }[shape]
     return face.row(
       points.map(([x, y, z, tint]) => {
         const length = shape === 'long' ? (42 - y) / 25 : 0
-        return [x * width, y - 3.2 * length, z + 6 * length * (1 - x / 24), tint]
+        return [x * width, y - 3.2 * length, z + projection * length * (1 - x / 24), tint]
       }),
-      color,
     )
   }
-  const underside = section(
+  // Кожа над губой следует ширине и высоте носа, но не его выступу.
+  // Поворот поверхности вниз начинается у самой кромки ноздрей.
+  const philtrum = section(
     [
-      [0, 17, 94],
-      [5.5, 18.5, 94.5],
-      [12.5, 19, 92.5],
-      [17, 20.5, 89],
+      [0, 16.5, 86.4],
+      [5.5, 18, 87.6],
+      [12.5, 18.5, 86],
+      [17, 20, 85],
     ],
-    base,
+    0,
   )
-  const nostril = section(
-    [
-      [0, 21, 102.5],
-      [7, 21.5, 100.5],
-      [13.5, 21, 96.5],
-      [18.5, 23, 91.5],
-    ],
-    base,
-  )
+  const underside = section([
+    [0, 17.5, 95],
+    [5.5, 18.5, 94.5],
+    [12.5, 19, 92.5],
+    [17, 20.5, 90.5],
+  ])
+  const nostril = section([
+    [0, 21, 103.8],
+    [7, 21.5, 100.5],
+    [13.5, 21, 96.5],
+    [18.5, 23, 91.5],
+  ])
   const wings = section([
     [0, 24.5, 106.5, tip],
     [7, 24.5, 104.5, tip],
@@ -302,7 +305,8 @@ function nose(
     [12, 35, 94.5],
     [17, 35, 89],
   ])
-  face.join(lip.slice(0, 4), underside)
+  face.join(lip.slice(0, 4), philtrum)
+  face.join(philtrum, underside)
   face.join(underside.slice(0, 2), nostril.slice(0, 2))
   face.join(face.tint(underside.slice(1, 3), dark), face.tint(nostril.slice(1, 3), dark))
   face.join(underside.slice(2), nostril.slice(2))
@@ -312,11 +316,13 @@ function nose(
   face.join(ridge, bridge.slice(0, 4))
   // Складка у крыла носа постепенно переходит в плоскость щеки.
   const [crease] = face.row([[22, 20, 85]])
-  face.join([lip[3], lip[4]], [underside[3], crease])
+  face.join([lip[3], lip[4]], [philtrum[3], crease], 'outward')
+  face.join([philtrum[3], crease], [underside[3], crease])
   face.join([underside[3], crease, lip[4]], [nostril[3], middle[0], middle[1]])
   face.join([nostril[3], middle[0]], [wings[3], middle[0]])
   face.join([wings[3], middle[0]], [point[3], middle[0]])
   face.join([point[3], middle[0]], [ridge[3], bridge[3]])
+  face.soften(philtrum, 0.38)
   face.soften([crease, ...wings, ...point], 0.42)
   face.soften(ridge, 0.34)
 }

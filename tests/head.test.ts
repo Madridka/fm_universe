@@ -1,5 +1,13 @@
 import { expect, test } from 'bun:test'
-import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3, type BufferGeometry } from 'three'
+import {
+  Color,
+  DoubleSide,
+  Mesh,
+  MeshBasicMaterial,
+  Raycaster,
+  Vector3,
+  type BufferGeometry,
+} from 'three'
 import {
   baseAppearance,
   beardStyles,
@@ -104,6 +112,33 @@ test('Нос и брови независимо изменяют геометр�
     }
   }
   expect(shapes.size).toBe(noseShapes.length * eyebrowStyles.length)
+})
+
+test('Кожа над губой обращена вперёд, тёмные ноздри разделены перегородкой', () => {
+  const ray = new Raycaster(new Vector3(), new Vector3(0, 0, -1))
+  const skin = new Color(baseAppearance.skinTone)
+  for (const nose of noseShapes) {
+    const head = createHeadGeometry({ ...baseAppearance, face: { ...baseAppearance.face, nose } })
+    const mesh = new Mesh(head)
+    function sample(x: number, y: number) {
+      ray.ray.origin.set(x / 1000, y / 1000, 0.15)
+      const [hit] = ray.intersectObject(mesh, false)
+      const { a, b, c, normal } = hit.face!
+      const { color } = head.attributes
+      const red = new Vector3(color.getX(a), color.getX(b), color.getX(c))
+      return { normal, shade: red.dot(hit.barycoord!) / skin.r }
+    }
+    const y = nose === 'long' ? 17 : 20
+    for (const sign of [-1, 1]) {
+      for (const x of [3, 9, 15]) {
+        const lip = sample(sign * x, 13)
+        expect(lip.normal.z).toBeGreaterThan(0.85)
+        expect(lip.shade).toBeCloseTo(1, 5)
+      }
+      expect(sample(sign * 9, y).shade).toBeLessThan(0.3)
+      expect(sample(sign * 2, y).shade).toBeGreaterThan(0.8)
+    }
+  }
 })
 
 test('Смена контура сохраняет размеры глаз, губ и ушей', () => {

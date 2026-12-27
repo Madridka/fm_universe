@@ -46,6 +46,32 @@ test('Рост меняет длины сегментов при неизмен�
   }
 })
 
+test('В нейтральной стойке корпус почти вертикален, колени слегка согнуты, взгляд горизонтален', () => {
+  for (const bodyType of bodyTypes) {
+    for (const height of [1.6, bindHeight, 2.05]) {
+      const rig = createRig(specimen(height, bodyType, 'short').appearance)
+      for (const time of [0, 0.89, 2.68]) {
+        setStance(rig, time)
+        const head = rig.head.getWorldPosition(new Vector3())
+        expect(rig.head.getWorldDirection(new Vector3()).y).toBeCloseTo(0, 3)
+        for (const { upperArm, upperLeg, lowerLeg, foot } of rig.sides) {
+          const shoulder = upperArm.getWorldPosition(new Vector3())
+          const hip = upperLeg.getWorldPosition(new Vector3())
+          const knee = lowerLeg.getWorldPosition(new Vector3())
+          const ankle = foot.getWorldPosition(new Vector3())
+          const tilt = Math.atan2(shoulder.z - hip.z, shoulder.y - hip.y)
+          expect(tilt).toBeGreaterThanOrEqual(0)
+          expect(tilt).toBeLessThan((3.5 * Math.PI) / 180)
+          expect(Math.abs(head.z - shoulder.z)).toBeLessThan(0.03)
+          expect(Math.abs(hip.z - ankle.z)).toBeLessThan(0.01)
+          expect(knee.z).toBeGreaterThan(Math.max(hip.z, ankle.z))
+          expect(knee.z - ankle.z).toBeLessThan(0.025)
+        }
+      }
+    }
+  }
+})
+
 test('Шипы опорных стоп остаются на газоне при крайних ростах и разных комплекциях', () => {
   for (const bodyType of bodyTypes) {
     for (const height of [1.6, 2.05]) {

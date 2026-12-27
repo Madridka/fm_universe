@@ -10,16 +10,25 @@ const wristExtension = MathUtils.degToRad(athleticBody.wristExtension)
 
 export function setStance(rig: PlayerRig, time: number, test = false) {
   const breath = Math.sin(time * 1.76)
-  const flex = 0.13
+  const flex = test ? 0.13 : 0.035
   const clavicleAngle = 0.034
   const { hipHeight, thighLength, upperAngle, elbowFlexion, carry } = rig.size
   // Равные длины бедра и голени. Встречные повороты и понижение таза
   // сохраняют положение и ориентацию опорной стопы в точности.
   rig.hips.position.y = hipHeight - 2 * thighLength * (1 - Math.cos(flex))
-  rig.spine.rotation.x = 0.079
-  rig.chest.rotation.set(0.029 - 0.008 * breath, 0.046, 0.016)
-  rig.neck.rotation.x = -0.079
-  rig.head.rotation.set(-0.022 + 0.006 * breath, test ? 0.68 : -0.046, -0.016)
+  if (test) {
+    rig.spine.rotation.x = 0.079
+    rig.chest.rotation.set(0.029 - 0.008 * breath, 0.046, 0.016)
+    rig.neck.rotation.x = -0.079
+    rig.head.rotation.set(-0.022 + 0.006 * breath, 0.68, -0.016)
+  } else {
+    // В привязке плечи уже немного впереди таза. При дыхании двигается
+    // грудная клетка, а направление взгляда остаётся горизонтальным.
+    rig.spine.rotation.x = 0
+    rig.chest.rotation.set(-0.008 * breath, 0, 0)
+    rig.neck.rotation.x = 0
+    rig.head.rotation.set(-rig.chest.rotation.x, 0, 0)
+  }
   for (const limb of rig.sides) {
     const { sign, shoulder, upperArm, foreArm, hand, upperLeg, lowerLeg, foot } = limb
     shoulder.rotation.z = sign * (-clavicleAngle + 0.009 * breath)
