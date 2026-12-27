@@ -1,10 +1,13 @@
-import { CameraManager } from '../camera/CameraManager'
+import { Vector3 } from 'three'
+import { CameraManager, type PreviewView } from '../camera/CameraManager'
 import { lighting } from '../config/lighting.config'
 import { PlayerGroup } from '../player/PlayerGroup'
-import type { PlayerData } from '../player/appearance'
+import { resolveAppearance, type PlayerData } from '../player/appearance'
 import type { FootballKitConfig } from '../player/kit/config'
+import { randomKit, randomColors } from '../player/kit/presets'
 import { createRenderer } from './Renderer'
 import { createScene, disposeResources } from './Scene'
+import { ShortcutRegistry, type CommandHint, type Shortcut } from './Shortcuts'
 
 export type RenderOptions = {
   audience: boolean
@@ -17,6 +20,10 @@ export type RenderOptions = {
 
 export type GameState = {
   kit: FootballKitConfig
+  otherKit: FootballKitConfig
+  help: boolean
+  hidden: boolean
+  hints: CommandHint[]
   players: PlayerData[]
   selected: number
   team: boolean
@@ -36,10 +43,18 @@ export class Game {
   )
   private readonly observer = new ResizeObserver(() => this.resize())
   private options: RenderOptions = {
-    audience: true, shadows: true, boards: true, stands: true, players: true, scale: 1,
+    audience: true,
+    shadows: true,
+    boards: true,
+    stands: true,
+    players: true,
+    scale: 1,
   }
   private debug = false
   private editor = false
+  private help = false
+  private hidden = false
+  private readonly commands = this.createCommands()
   private frames = 0
   private lastSample = 0
   private lastFrame = 0
@@ -64,8 +79,20 @@ export class Game {
   }
 
   private announce() {
-    const { players, selected, team, kit } = this.group
-    this.publish({ players, selected, team, kit, editor: this.editor, debug: this.debug, options: this.options })
+    const { players, selected, team, kit, otherKit } = this.group
+    this.publish({
+      players,
+      selected,
+      team,
+      kit,
+      otherKit,
+      editor: this.editor,
+      debug: this.debug,
+      options: this.options,
+      hidden: this.hidden,
+      help: this.help,
+      hints: this.help ? this.commands.hints() : [],
+    })
   }
 
   private releaseContext = () => {
@@ -84,17 +111,27 @@ export class Game {
     const ratio = Math.min(window.devicePixelRatio, lighting.pixelRatioLimit) * this.options.scale
     if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio)
     const canvas = this.renderer.domElement
-    if (canvas.width !== Math.floor(width * ratio) || canvas.height !== Math.floor(height * ratio)) {
+    if (
+      canvas.width !== Math.floor(width * ratio) ||
+      canvas.height !== Math.floor(height * ratio)
+    ) {
       this.renderer.setSize(width, height, false)
     }
     const panel = this.container.querySelector<HTMLElement>('.appearance-editor')
-    const right = panel && width >= 660 ? width - panel.offsetLeft + 12 : 0
-    const bottom = panel && width < 660 ? Math.min(height * 0.55, height - panel.offsetTop) : 0
+    const right = panel?.offsetWidth && width >= 660 ? width - panel.offsetLeft + 12 : 0
+    const bottom =
+      panel?.offsetHeight && width < 660 ? Math.min(height * 0.55, height - panel.offsetTop) : 0
     this.cameras.resize(width, height, right, bottom)
   }
 
   toggleEditor() {
+    this.hidden = false
     this.editor = !this.editor
+    this.announce()
+  }
+
+  toggleHelp() {
+    this.help = !this.help
     this.announce()
   }
 
@@ -116,6 +153,12 @@ export class Game {
     this.cameras.focusFace()
   }
 
+  inspect(view: PreviewView) {
+    if (this.cameras.name !== 'Player Preview') this.mode(false)
+    const hand = this.group.current?.model.rig.sides[0].hand
+    this.cameras.inspect(view, hand?.getWorldPosition(new Vector3()))
+  }
+
   select(index: number) {
     this.refresh(this.group.select(index))
   }
@@ -125,8 +168,8 @@ export class Game {
     this.refresh(this.group.change(player), previous.appearance.height !== player.appearance.height)
   }
 
-  changeKit(kit: FootballKitConfig) {
-    this.refresh(this.group.changeKit(kit), false)
+  changeKit(kit: FootballKitConfig, goalkeeper = this.group.goalkeeper) {
+    this.refresh(this.group.changeKit(kit, goalkeeper), false)
   }
 
   generate(all: boolean) {
@@ -160,65 +203,282 @@ export class Game {
     if (index !== undefined) this.select(index)
   }
 
-  private handleKey = (event: KeyboardEvent) => {
-    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return
-    if (
-      event.target instanceof HTMLElement &&
-      (event.target.isContentEditable ||
-        event.target.closest('input:not([type=checkbox]), textarea, select'))
-    ) return
-    const player = this.group.current
-    switch (event.code) {
-      case 'KeyE':
-        this.toggleEditor()
-        break
-      case 'KeyC':
-        this.focusFace()
-        break
-      case 'KeyG':
-        this.generate(event.shiftKey)
-        break
-      case 'ArrowLeft':
-      case 'ArrowRight': {
-        event.preventDefault()
-        const { selected, players } = this.group
-        const step = event.code === 'ArrowLeft' ? -1 : 1
-        this.select((selected + step + players.length) % players.length)
-        break
-      }
-      case 'KeyB':
-        player?.toggleSkeleton()
-        break
-      case 'KeyV':
-        player?.toggleWireframe()
-        break
-      case 'KeyT':
-      case 'KeyJ':
-        player?.togglePose(event.code === 'KeyT' ? 'bind' : 'test')
-        this.renderer.shadowMap.needsUpdate = true
-        break
-      case 'KeyP':
-        if (player) player.paused = !player.paused
-        break
-      case 'KeyR':
-        this.cameras.reset()
-        break
-      case 'KeyH':
-        this.debug = !this.debug
-        this.restartSample()
-        this.announce()
-        break
-      case 'KeyF':
-        if (document.fullscreenElement) void document.exitFullscreen()
-        else if (document.fullscreenEnabled) void this.container.requestFullscreen()
-        break
-      default:
-        if (/^(Digit|Numpad)[1-7]$/.test(event.code)) {
-          const number = Number(event.code.at(-1))
-          if (number >= 6) this.mode(number === 7)
-          else this.cameras.select(number - 1)
-        }
+  private handleKey = (event: KeyboardEvent) => this.commands.dispatch(event, this.help)
+
+  private createCommands() {
+    const group = this.group
+    const selected = () => group.players[group.selected]
+    const playerVisible = () => !!group.current
+    const editing = () => this.editor && !this.hidden
+    const orbit = () => ['Free', 'Player Preview'].includes(this.cameras.name)
+    const move = (step: number) =>
+      this.select((group.selected + step + group.players.length) % group.players.length)
+    const pose = (type: 'bind' | 'test') => {
+      group.current?.togglePose(type)
+      this.renderer.shadowMap.needsUpdate = true
     }
+    const cameras = [
+      ['Broadcast', 'Телевизионный план'],
+      ['Tactical', 'Всё поле сверху'],
+      ['Behind Goal', 'Из-за ворот'],
+      ['Corner', 'От углового флажка'],
+      ['Free', 'Свободный осмотр'],
+      ['Player Preview', 'Игрок в полный рост'],
+      ['Team Preview', 'Команда в один ряд'],
+    ].map(([label, description], i): Shortcut => ({
+      code: 'Digit' + (i + 1),
+      label,
+      description,
+      category: 'Камера',
+      action: () => (i >= 5 ? this.mode(i === 6) : this.cameras.select(i)),
+    }))
+
+    return new ShortcutRegistry([
+      {
+        code: 'KeyH',
+        category: 'Общие',
+        label: 'Управление',
+        description: 'Показать или скрыть справку',
+        context: 'global',
+        action: () => this.toggleHelp(),
+      },
+      {
+        code: 'Escape',
+        category: 'Общие',
+        label: 'Закрыть справку',
+        description: 'Вернуться к сцене',
+        context: 'help',
+        action: () => this.toggleHelp(),
+      },
+      {
+        code: 'KeyU',
+        category: 'Общие',
+        label: 'Интерфейс',
+        description: 'Скрыть или вернуть панели',
+        action: () => {
+          this.hidden = !this.hidden
+          this.announce()
+        },
+      },
+      {
+        code: 'KeyF',
+        category: 'Общие',
+        label: 'На весь экран',
+        description: 'Войти или выйти из режима',
+        enabled: () => document.fullscreenEnabled || !!document.fullscreenElement,
+        action: () => {
+          if (document.fullscreenElement) void document.exitFullscreen()
+          else void this.container.requestFullscreen()
+        },
+      },
+      ...cameras,
+      {
+        code: 'KeyC',
+        category: 'Камера',
+        label: 'Лицо',
+        description: 'Приблизить выбранного игрока',
+        action: () => this.focusFace(),
+      },
+      {
+        code: 'KeyX',
+        category: 'Персонаж',
+        label: 'Разворот',
+        description: 'Повернуть игрока на 180°',
+        enabled: playerVisible,
+        action: () => {
+          this.group.turnAround()
+          this.refresh(true)
+        },
+      },
+      {
+        code: 'KeyR',
+        category: 'Камера',
+        label: 'Сброс',
+        description: 'Вернуть исходный ракурс камеры',
+        action: () => this.cameras.reset(),
+      },
+      {
+        gesture: 'ЛКМ',
+        category: 'Камера',
+        label: 'Вращение',
+        description: 'Тяните мышью или одним пальцем',
+        enabled: orbit,
+      },
+      {
+        gesture: 'ПКМ',
+        category: 'Камера',
+        label: 'Перенос',
+        description: 'Сместить центр обзора',
+        enabled: orbit,
+      },
+      {
+        gesture: 'Колесо',
+        category: 'Камера',
+        label: 'Масштаб',
+        description: 'Приблизить или отдалить',
+        enabled: orbit,
+      },
+      {
+        gesture: '2 пальца',
+        category: 'Камера',
+        label: 'Жесты',
+        description: 'Масштаб и перенос',
+        enabled: orbit,
+      },
+      {
+        code: 'KeyE',
+        category: 'Персонаж',
+        label: 'Редактор',
+        description: 'Внешность и экипировка',
+        action: () => this.toggleEditor(),
+      },
+      {
+        code: 'ArrowLeft',
+        category: 'Персонаж',
+        label: 'Предыдущий',
+        description: 'Выбрать игрока слева',
+        action: () => move(-1),
+      },
+      {
+        code: 'ArrowRight',
+        category: 'Персонаж',
+        label: 'Следующий',
+        description: 'Выбрать игрока справа',
+        action: () => move(1),
+      },
+      {
+        gesture: 'ЛКМ',
+        category: 'Персонаж',
+        label: 'Выбор игрока',
+        description: 'Нажмите на фигуру в ряду',
+        enabled: () => this.cameras.name === 'Team Preview' && playerVisible(),
+      },
+      {
+        code: 'KeyG',
+        category: 'Персонаж',
+        label: 'Случайный игрок',
+        description: 'Обновить внешность выбранного',
+        action: () => this.generate(false),
+      },
+      {
+        code: 'KeyG',
+        shift: true,
+        category: 'Персонаж',
+        label: 'Случайный состав',
+        description: 'Обновить внешность всех',
+        action: () => this.generate(true),
+      },
+      {
+        code: 'KeyK',
+        category: 'Экипировка',
+        label: 'Случайная форма',
+        description: 'Сменить рисунок и цвета',
+        action: () => this.changeKit(randomKit(group.kit, group.otherKit, group.goalkeeper)),
+      },
+      {
+        code: 'KeyK',
+        shift: true,
+        category: 'Экипировка',
+        label: 'Случайные цвета',
+        description: 'Сохранить текущий рисунок',
+        action: () => this.changeKit(randomColors(group.kit, group.otherKit, group.goalkeeper)),
+      },
+      {
+        code: 'KeyO',
+        category: 'Экипировка',
+        label: 'Роль',
+        description: 'Полевой игрок или вратарь',
+        action: () =>
+          this.change({ ...selected(), role: group.goalkeeper ? 'outfield' : 'goalkeeper' }),
+      },
+      {
+        code: 'KeyL',
+        category: 'Экипировка',
+        label: 'Рукава',
+        description: 'Короткие или длинные',
+        action: () => {
+          const player = selected()
+          const key = group.goalkeeper ? 'goalkeeperSleeveType' : 'sleeveType'
+          const next = player.appearance.accessories[key] === 'long' ? 'short' : 'long'
+          const appearance = resolveAppearance({ accessories: { [key]: next } }, player.appearance)
+          this.change({ ...player, appearance })
+        },
+      },
+      {
+        code: 'Enter',
+        category: 'Редактор',
+        label: 'Завершить ввод',
+        description: 'В однострочном поле',
+        enabled: editing,
+        context: 'editor',
+        action: (event) => (event.target as HTMLInputElement).blur(),
+      },
+      {
+        code: 'Escape',
+        category: 'Редактор',
+        label: 'Закрыть редактор',
+        description: 'Когда фокус внутри панели',
+        enabled: editing,
+        context: 'editor',
+        action: () => this.toggleEditor(),
+      },
+      {
+        code: 'KeyH',
+        shift: true,
+        category: 'Диагностика',
+        label: 'Производительность',
+        description: 'Статистика и слои сцены',
+        action: () => {
+          this.hidden = false
+          this.debug = !this.debug
+          this.restartSample()
+          this.announce()
+        },
+      },
+      {
+        code: 'KeyB',
+        category: 'Диагностика',
+        label: 'Скелет',
+        description: 'Кости и суставы',
+        enabled: playerVisible,
+        action: () => group.current?.toggleSkeleton(),
+      },
+      {
+        code: 'KeyV',
+        category: 'Диагностика',
+        label: 'Сетка',
+        description: 'Каркас модели',
+        enabled: playerVisible,
+        action: () => group.current?.toggleWireframe(),
+      },
+      {
+        code: 'KeyT',
+        category: 'Диагностика',
+        label: 'Привязка',
+        description: 'Исходная поза скелета',
+        enabled: playerVisible,
+        action: () => pose('bind'),
+      },
+      {
+        code: 'KeyJ',
+        category: 'Диагностика',
+        label: 'Суставы',
+        description: 'Проверочная поза',
+        enabled: playerVisible,
+        action: () => pose('test'),
+      },
+      {
+        code: 'KeyP',
+        category: 'Диагностика',
+        label: 'Дыхание',
+        description: 'Пауза или продолжение',
+        enabled: playerVisible,
+        action: () => {
+          const player = group.current
+          if (player) player.paused = !player.paused
+        },
+      },
+    ])
   }
 
   private restartSample() {

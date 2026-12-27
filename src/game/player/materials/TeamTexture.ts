@@ -1,4 +1,5 @@
 import { CanvasTexture, SRGBColorSpace } from 'three'
+import { brandSurface, drawBranding } from '../kit/branding'
 import {
   resolveColor,
   supportsSleevePattern,
@@ -9,8 +10,7 @@ import {
 } from '../kit/config'
 import {
   atlasSize,
-  jerseyMargin,
-  jerseyWidth,
+  rightSleeveOffset,
   sleeveLayout,
   sleevePatternHeight,
   sleevePatternTop,
@@ -185,27 +185,17 @@ function socks(ctx: Context, { socks, colors }: FootballKitConfig) {
   }
 }
 
-function badge(ctx: Context, kit: FootballKitConfig) {
-  ctx.save()
-  ctx.translate(jerseyMargin, 0)
-  ctx.scale(jerseyWidth / 512, 1)
-  ctx.fillStyle = resolveColor(kit.colors, kit.badgeColor)
-  const base = resolveColor(kit.colors, kit.jersey.color)
-  ctx.strokeStyle = base
-  ctx.lineWidth = 3
-  const shield = new Path2D('M319 119 H358 L356 149 L339 161 L321 149 Z')
-  ctx.stroke(shield)
-  ctx.fill(shield)
-  ctx.fillStyle = base
-  ctx.fill(new Path2D('M325 129 L339 139 L352 129 L351 138 L339 147 L326 138 Z'))
-  ctx.restore()
-}
-
 // Отдельные ключи участков позволяют перекрасить, например, только гетры.
 // Ключи принадлежат самой текстуре и исчезают при освобождении слота.
-function regions({ colors, jersey, shorts, socks, badgeColor }: FootballKitConfig) {
+function regions({ colors, jersey, shorts, socks, badgeColor, branding }: FootballKitConfig) {
   const { color, pattern, back, side, collar, sleeves, shoulder } = jersey
   const repeat = sleeves.repeat && supportsSleevePattern(pattern.type)
+  const marks = (region: ReturnType<typeof brandSurface>) => {
+    const active = branding.filter((item) => item.enabled && brandSurface(item) === region)
+    return active.some((item) => item.assetId === 'demo:shield')
+      ? [active, badgeColor, color]
+      : active
+  }
   // В ключ попадают только те цвета палитры, на которые ссылается участок.
   function key(...fields: unknown[]) {
     return JSON.stringify(fields, (_, value: unknown) =>
@@ -213,10 +203,15 @@ function regions({ colors, jersey, shorts, socks, badgeColor }: FootballKitConfi
     )
   }
   return {
-    jersey: key(color, pattern, back, side, badgeColor),
+    jersey: key(color, pattern, back, side, marks('jersey')),
     collar: key(collar.color, collar.trim && collar.trimColor),
-    sleeves: key(sleeves.cuff, shoulder, repeat ? [color, pattern] : sleeves.color),
-    shorts: key(shorts),
+    sleeves: key(
+      sleeves.cuff,
+      shoulder,
+      repeat ? [color, pattern] : sleeves.color,
+      marks('sleeves'),
+    ),
+    shorts: key(shorts, marks('shorts')),
     socks: key(socks),
   }
 }
@@ -246,20 +241,38 @@ export function updateTeamTexture(texture: CanvasTexture, kit: FootballKitConfig
   const next = regions(kit)
   if (before?.jersey !== next.jersey) {
     drawJersey(ctx, kit)
-    badge(ctx, kit)
+    drawBranding(ctx, kit, 'jersey')
   }
   if (before?.collar !== next.collar) {
     const { collar } = kit.jersey
     ctx.fillStyle = resolveColor(kit.colors, collar.color)
     ctx.fillRect(844, 1260, 180, 120)
     ctx.fillStyle = resolveColor(kit.colors, collar.trim ? collar.trimColor : collar.color)
-    ctx.fillRect(844, 1380, 180, 140)
+    ctx.fillRect(844, 1380, 180, 120)
   }
   if (before?.sleeves !== next.sleeves) {
     sleeves(ctx, kit, 'long')
     sleeves(ctx, kit, 'short')
+    // Дублируем готовую ткань до нанесения отдельных нашивок.
+    for (const { x, length } of Object.values(sleeveLayout)) {
+      ctx.drawImage(
+        ctx.canvas,
+        x - 12,
+        sleeveTop - 12,
+        sleeveWidth + 24,
+        length + 24,
+        x - 12,
+        sleeveTop + rightSleeveOffset - 12,
+        sleeveWidth + 24,
+        length + 24,
+      )
+    }
+    drawBranding(ctx, kit, 'sleeves')
   }
-  if (before?.shorts !== next.shorts) shorts(ctx, kit)
+  if (before?.shorts !== next.shorts) {
+    shorts(ctx, kit)
+    drawBranding(ctx, kit, 'shorts')
+  }
   if (before?.socks !== next.socks) socks(ctx, kit)
   texture.userData.regions = next
   texture.needsUpdate = true

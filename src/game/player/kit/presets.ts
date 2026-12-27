@@ -132,6 +132,61 @@ export const kitPresets: FootballKitConfig[] = [
   }),
 ]
 
+export const goalkeeperPresets = [
+  sample('Lime Keeper', 'chevron', '#6ee72c', black, white, {
+    jersey: {
+      back: 'solid',
+      pattern: { width: 6, offsetY: 12, depth: 8 },
+      sleeves: { cuff: { color: 'secondary' } },
+    },
+    shorts: { color: 'secondary', side: { color: 'primary' } },
+    shortsNumberColor: 'primary',
+  }),
+  sample('Tangerine', 'contrast', '#ff7218', black, white, {
+    jersey: {
+      collar: { type: 'v', color: 'secondary' },
+      side: { type: 'stripe', color: 'secondary' },
+    },
+    shorts: { side: { type: 'double' } },
+    socks: { type: 'double' },
+  }),
+  sample('Volt', 'solid', '#ffe337', '#172039', '#ff8723', {
+    jersey: {
+      shoulder: { type: 'triple', color: 'secondary' },
+      sleeves: { cuff: { type: 'double' } },
+    },
+    shorts: { color: 'secondary', side: { color: 'primary' } },
+    shortsNumberColor: 'primary',
+    socks: { type: 'top', topColor: 'secondary' },
+  }),
+  sample('Violet', 'pinstripes', '#7336c6', white, '#cdaaff', {
+    jersey: { back: 'patch', pattern: { color: 'accent' }, collar: { type: 'polo' } },
+    socks: { type: 'triple' },
+  }),
+  sample('Glacier', 'gradient', '#64dafa', '#0a2856', white, {
+    jersey: { back: 'solid', pattern: { start: 47 }, sleeves: { repeat: true } },
+    shorts: { color: 'secondary', side: { color: 'primary' } },
+    shortsNumberColor: 'primary',
+    socks: { type: 'double' },
+  }),
+  sample('Night Watch', 'solid', '#151822', '#c4ff31', '#d2e7dc', {
+    jersey: {
+      collar: { type: 'v' },
+      side: { type: 'panel', color: 'secondary' },
+      shoulder: { type: 'single', color: 'secondary' },
+      sleeves: { cuff: { color: 'secondary', type: 'wide' } },
+    },
+    shorts: { hem: { type: 'single', color: 'secondary' } },
+  }),
+]
+
+// Смена выкройки не должна убирать загруженные логотипы или сбрасывать шрифты.
+export function withMarkings(preset: FootballKitConfig, current: FootballKitConfig) {
+  const { branding, printing } = current
+  if (preset.branding === branding && preset.printing === printing) return preset
+  return { ...preset, branding, printing }
+}
+
 function choose<T>(values: readonly T[]): T {
   return values[Math.floor(Math.random() * values.length)]
 }
@@ -172,8 +227,29 @@ const palettes = [
   { primary: '#5caeec', secondary: '#101932', accent: '#fcf2d9' },
 ].filter((p) => contrast(p.primary, p.secondary) >= 3)
 
-export function randomColors(kit: FootballKitConfig) {
-  const colors = choose(palettes.filter((p) => p.primary !== kit.colors.primary))
+function colorDistance(first: string, second: string) {
+  const channels = [1, 3, 5].map(
+    (i) => parseInt(first.slice(i, i + 2), 16) - parseInt(second.slice(i, i + 2), 16),
+  )
+  return Math.hypot(...channels)
+}
+
+export function randomColors(kit: FootballKitConfig, other?: FootballKitConfig, keeper = false) {
+  const source = keeper ? goalkeeperPresets.map((p) => p.colors) : palettes
+  const choices = source.filter((p) => p.primary !== kit.colors.primary)
+  let candidates = choices
+  if (other) {
+    const shirt = resolveColor(other.colors, other.jersey.color)
+    const pattern = resolveColor(other.colors, other.jersey.pattern.color)
+    const distance = (p: KitColors) =>
+      Math.min(
+        colorDistance(shirt, p.primary),
+        other.jersey.pattern.type === 'solid' ? Infinity : colorDistance(pattern, p.primary),
+      )
+    const threshold = Math.min(150, Math.max(...choices.map(distance)))
+    candidates = choices.filter((p) => distance(p) >= threshold)
+  }
+  const colors = choose(candidates)
   return updateKit(kit, { colors })
 }
 
@@ -188,7 +264,7 @@ export function randomDesign(kit: FootballKitConfig) {
   const activeColor = resolveColor(colors, base)
   const patternColor = contrast(activeColor, colors.secondary) >= 2.5 ? 'secondary' : bodyInk
   const stripes = ['vertical', 'horizontal', 'pinstripes'].includes(pattern.type)
-  return updateKit(source, {
+  return updateKit(withMarkings(source, kit), {
     id: 'random',
     name: 'Случайная форма',
     colors,
@@ -208,6 +284,6 @@ export function randomDesign(kit: FootballKitConfig) {
   })
 }
 
-export function randomKit(kit: FootballKitConfig) {
-  return randomDesign(randomColors(kit))
+export function randomKit(kit: FootballKitConfig, other?: FootballKitConfig, keeper = false) {
+  return randomDesign(randomColors(kit, other, keeper))
 }

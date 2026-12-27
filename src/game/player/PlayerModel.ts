@@ -9,8 +9,7 @@ import { createBeardGeometry } from './geometry/BeardGeometry'
 import { bodyGeometryKey, createBodyGeometry, updateBodyCollar } from './geometry/BodyGeometry'
 import { createHairGeometry } from './geometry/HairGeometry'
 import { createHeadGeometry, recolorHead } from './geometry/HeadGeometry'
-import { resolveColor } from './kit/config'
-import { createKitTexture, KitMaterial, kitTextureKey, updateKitColors, updatePrint } from './materials/KitTexture'
+import { createKitTexture, inkKey, KitMaterial, kitTextureKey, updateKitColors, updatePrint } from './materials/KitTexture'
 import { createTeamTexture, teamTextureKey, updateTeamTexture } from './materials/TeamTexture'
 import { createRig } from './PlayerSkeleton'
 import type { PlayerResources } from './PlayerResources'
@@ -92,28 +91,29 @@ export class PlayerModel {
       (texture) => updateTeamTexture(texture, design),
     )
     const previous = this.config.kit
-    const samePrint = previous.shirtName === kit.shirtName && previous.shirtNumber === kit.shirtNumber
+    const samePrint = previous.shirtName === kit.shirtName &&
+      previous.shirtNumber === kit.shirtNumber &&
+      previous.design.printing === kit.design.printing &&
+      previous.design.branding === kit.design.branding
     const print = this.print.use(
       kitTextureKey(kit, appearance),
       () => createKitTexture(kit, appearance),
       (texture) => {
-        if (samePrint) updateKitColors(texture, appearance)
+        if (samePrint) updateKitColors(texture, appearance, kit)
         else updatePrint(texture, kit, appearance)
       },
     )
-    const shirt = resolveColor(design.colors, design.numberColor)
-    const shorts = resolveColor(design.colors, design.shortsNumberColor)
     const current = this.mesh?.material
     const reuse = current instanceof KitMaterial && current.map === map &&
       current.print === print && current.wireframe === this.wireframe
     return this.bodySlots.material.use(
-      ['cloth', map.uuid, print.uuid, this.wireframe, shirt, shorts].join('/'),
+      ['cloth', map.uuid, print.uuid, this.wireframe, inkKey(design)].join('/'),
       () => {
         const material = new KitMaterial(map, print, this.wireframe)
-        material.setInk(shirt, shorts)
+        material.setInk(design)
         return material
       },
-      reuse ? () => current.setInk(shirt, shorts) : undefined,
+      reuse ? () => current.setInk(design) : undefined,
     )
   }
 
@@ -197,7 +197,8 @@ export class PlayerModel {
     const oldCollar = this.config.kit.design.jersey.collar
     const collar = config.kit.design.jersey.collar
     const changedCollar = oldCollar.type !== collar.type || oldCollar.thickness !== collar.thickness
-    const body = this.body(config, changedCollar && before === next)
+    const sameRole = !!this.config.kit.goalkeeper === !!config.kit.goalkeeper
+    const body = this.body(config, changedCollar && before === next && sameRole)
     const changedBody = body !== this.mesh.geometry || changedCollar
     if (changedBody) {
       this.mesh.geometry = body

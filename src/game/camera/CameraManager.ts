@@ -6,6 +6,21 @@ import { pitch } from '../config/pitch.config'
 type PreviewTarget = { position: Vector3; height: number; yaw: number }
 type TeamBounds = PreviewTarget & { width: number }
 
+export const directions = {
+  front: 'Спереди',
+  back: 'Сзади',
+  left: 'Слева',
+  right: 'Справа',
+  angle: 'Под углом 45°',
+}
+export const closeUps = {
+  torso: 'Верх тела',
+  print: 'Спина',
+  hands: 'Кисть и перчатка',
+  feet: 'Ноги и бутсы',
+}
+export type PreviewView = keyof typeof directions | keyof typeof closeUps
+
 export class CameraManager {
   readonly camera = new PerspectiveCamera(40, 1, optics.near, optics.far)
   private readonly controls: OrbitControls
@@ -72,7 +87,49 @@ export class CameraManager {
     controls.update()
   }
 
+  // Координаты в системе игрока. Для крупного плана используем положение
+  // запястья в текущей позе, в том числе у игроков с нестандартными плечами.
+  inspect(view: PreviewView, hand?: Vector3) {
+    if (this.name !== 'Player Preview') return
+    this.settle()
+    const { camera, controls, player } = this
+    const { height, position, yaw } = player
+    const angle = Math.PI / 180
+    const views: Record<PreviewView, [number, number, number, number]> = {
+      front: [0, 0.5 * height, 1.82 * height, 0.12],
+      back: [180, 0.5 * height, 1.82 * height, 0.12],
+      left: [90, 0.5 * height, 1.82 * height, 0.12],
+      right: [-90, 0.5 * height, 1.82 * height, 0.12],
+      angle: [45, 0.5 * height, 1.82 * height, 0.12],
+      torso: [0, 0.705 * height, 0.86 * height, 0.095],
+      print: [180, 0.688 * height, 0.73 * height, 0.06],
+      hands: [68, 0.455 * height, 0.54, 0.1],
+      feet: [32, 0.155 * height, 0.68 * height, 0.24],
+    }
+    const [degrees, y, distance, elevation] = views[view]
+    controls.target.copy(position)
+    controls.target.y += y
+    if (view === 'hands' && hand) {
+      controls.target.copy(hand)
+      controls.target.y -= 0.052
+    }
+    const azimuth = yaw + degrees * angle
+    camera.position
+      .set(Math.sin(azimuth), elevation, Math.cos(azimuth))
+      .setLength(distance)
+      .add(controls.target)
+    controls.update()
+  }
+
+  private settle() {
+    // Завершаем инерцию предыдущего жеста перед установкой точного ракурса.
+    this.controls.enableDamping = false
+    this.controls.update()
+    this.controls.enableDamping = true
+  }
+
   reset() {
+    if (this.controls.enabled) this.settle()
     const preset = cameras[this.active]
     const preview = preset.name === 'Player Preview'
     const { camera, controls } = this
@@ -111,7 +168,7 @@ export class CameraManager {
     const base = Math.tan(MathUtils.degToRad(cameras[this.active].fov / 2))
     const tangent = Math.max(base, halfSpan / 28)
     const distance = 0.65 + halfSpan / tangent
-    this.camera.fov = MathUtils.radToDeg(2 * Math.atan(tangent * this.height / usable))
+    this.camera.fov = MathUtils.radToDeg(2 * Math.atan((tangent * this.height) / usable))
     this.camera.updateProjectionMatrix()
     this.controls.target.copy(position)
     this.controls.target.y += height / 2
@@ -148,7 +205,7 @@ export class CameraManager {
       const preview = this.name === 'Player Preview'
       const minAspect = preview ? optics.preview.minAspect : 16 / 9
       const scale = preview
-        ? Math.max(height / (height - bottom), minAspect * height / (width - inset))
+        ? Math.max(height / (height - bottom), (minAspect * height) / (width - inset))
         : Math.max(1, minAspect / aspect)
       camera.fov = Math.min(optics.portraitFovLimit, MathUtils.radToDeg(2 * Math.atan(tan * scale)))
     }

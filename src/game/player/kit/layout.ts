@@ -3,7 +3,9 @@ import { sleeveFit } from '../body.config'
 
 // Второй UV-канал — одна выкройка для всей команды. Перед и спина разделены
 // припусками под фильтрацию. Обе длины рукава одновременно лежат в атласе.
-export const atlasSize = { width: 1024, height: 1536 }
+// Отдельная пара выкроек под правый рукав нужна для независимых нашивок.
+export const rightSleeveOffset = 672
+export const atlasSize = { width: 1024, height: 1536 + rightSleeveOffset }
 export const neutralUV: [number, number] = [740, 1392]
 export const jerseyMargin = 12
 export const jerseyWidth = 512 - 2 * jerseyMargin
@@ -36,6 +38,12 @@ export function sleeveSeamV(y: number) {
   return (jerseyV(y) * sleevePatternHeight) / 512 - sleevePatternTop
 }
 
-export function sleeveUV(type: SleeveType, index: number, v: number): [number, number] {
-  return [sleeveLayout[type].x + (index * sleeveWidth) / 12, sleeveTop + v]
+export function sleeveUV(
+  type: SleeveType,
+  index: number,
+  v: number,
+  side: 'left' | 'right',
+): [number, number] {
+  const top = sleeveTop + (side === 'right' ? rightSleeveOffset : 0)
+  return [sleeveLayout[type].x + (index * sleeveWidth) / 12, top + v]
 }

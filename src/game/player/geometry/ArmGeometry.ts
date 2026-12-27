@@ -8,8 +8,9 @@ import {
   upperArmLength,
 } from '../body.config'
 import type { PlayerRig, Limb } from '../PlayerSkeleton'
-import type { PlayerAppearance } from '../player.config'
-import { paintUV } from '../materials/KitTexture'
+import { paintUV } from '../materials/PlayerPalette'
+import type { ArmEquipment } from './ArmEquipment'
+import { addGoalkeeperGlove } from './GloveGeometry'
 import type { Surface, Point } from './Surface'
 
 // На запястье размер сечения согласован с кистью для любой комплекции.
@@ -68,13 +69,14 @@ export function addArm(
   surface: Surface,
   rig: PlayerRig,
   limb: Limb,
-  { accessories }: PlayerAppearance,
+  { sleeveType, gloves, thermal, layers, cuffInset }: ArmEquipment,
 ) {
   const { sign } = limb
-  const long = accessories.sleeveType === 'long'
-  const band = sign > 0 ? accessories.wristbandLeft : accessories.wristbandRight
+  const long = sleeveType === 'long'
+  const keeper = gloves !== 'none' && gloves !== 'field'
+  const handUV = gloves === 'field' ? paintUV.glove : paintUV.skin
   function point(d: number, r: number, z: number, shade = 1): Point {
-    return { ...armPoint(rig, limb, d, r, z, shade), uv: paintUV.skin }
+    return { ...armPoint(rig, limb, d, r, z, shade), uv: handUV }
   }
   // Продольная координата, радиус, глубина спереди и сзади, рельеф
   // наружной стороны. Все сечения центрированы на оси соответствующей кости.
@@ -98,43 +100,58 @@ export function addArm(
     [bicepsLevel + 0.016, 0.049, 0.053, 0.055, 0, 0.9],
     [biceps, upperArmRadius, upperArmDepth, upperArmDepth, 0, 0.68],
   ]
-  surface.rings(
-    profile.filter(([d]) => !long || d >= 0.514),
-    12,
-    ([d, radius, front, back, relief = 0, shade = 1], a) => {
-      const scale = armScaleAt(rig, d)
-      const sin = Math.sin(a),
-        cos = Math.cos(a)
-      // Асимметрия контуров сохраняет центр тяжести кольца на оси кости.
-      const r = radius * sin + relief * (2 * sin * sin - 1)
-      const z = cos * (cos > 0 ? front : back) - (front - back) / Math.PI
-      return point(d, r * scale, z * scale, shade)
-    },
-    sign < 0,
-    true,
-  )
+  function skin(rows: number[][], uv: [number, number], close = false) {
+    surface.rings(
+      rows,
+      12,
+      ([d, radius, front, back, relief = 0, shade = 1], a) => {
+        const scale = armScaleAt(rig, d)
+        const sin = Math.sin(a),
+          cos = Math.cos(a)
+        // Асимметрия контуров сохраняет центр тяжести кольца на оси кости.
+        const r = radius * sin + relief * (2 * sin * sin - 1)
+        const z = cos * (cos > 0 ? front : back) - (front - back) / Math.PI
+        return { ...armPoint(rig, limb, d, r * scale, z * scale, shade), uv }
+      },
+      sign < 0,
+      close,
+    )
+  }
+  if (!keeper)
+    skin(
+      profile.filter(([d]) => d >= reach),
+      handUV,
+      true,
+    )
+  if (!keeper || !long) {
+    const forearm = profile.filter(([d]) => d <= reach && (!long || d >= 0.514 - cuffInset))
+    skin(forearm, thermal ? paintUV.thermal : paintUV.skin)
+  }
+  if (keeper) {
+    addGoalkeeperGlove(surface, sign, gloves, point, long ? armScaleAt(rig, 0.56) : 0)
+    return
+  }
 
-  if (band !== 'none') {
-    // Завёрнутые края обхватывают запястье, на длинном рукаве добавляется
-    // толщина ткани. Цвет каждой руки выбирается независимо в атласе.
+  for (const { start, end, zone } of layers) {
+    const thickness = zone === 'left' || zone === 'right' ? 0.007 : 0.003
+    // У каждого слоя отдельное место между кистью и манжетой.
     surface.rings(
       [
-        [0.58, 0.023, 0.029, 0.54],
-        [0.587, 0.036, 0.042, 0.78],
-        [0.582, 0.037, 0.044, 0.96],
-        [0.548, 0.039, 0.046, 1],
-        [0.533, 0.04, 0.048, 0.95],
-        [0.528, 0.04, 0.047, 0.78],
-        [0.53, 0.03, 0.034, 0.58],
+        [end - 0.002, -0.006, 0.54],
+        [end, thickness - 0.001, 0.78],
+        [end - 0.003, thickness, 1],
+        [start + 0.003, thickness, 0.98],
+        [start, thickness - 0.001, 0.78],
+        [start + 0.002, -0.006, 0.58],
       ],
       12,
-      ([d, rx, rz, shade], a) => {
-        const extra = long ? 0.009 * (1 - MathUtils.smoothstep(d, 0.55, 0.585)) : 0
-        const r = (rx + extra) * Math.sin(a)
-        const z = (rz + extra) * Math.cos(a)
+      ([d, offset, shade], a) => {
+        const radius = (0.027 + (reach - d) * 0.119) * armScaleAt(rig, d) + offset
+        const r = radius * Math.sin(a)
+        const z = (radius + 0.007) * Math.cos(a)
         return {
           ...armPoint(rig, limb, d, r, z, shade),
-          uv: sign > 0 ? paintUV.left : paintUV.right,
+          uv: paintUV[zone],
         }
       },
       sign < 0,

@@ -1,8 +1,16 @@
 import { Mesh, MeshBasicMaterial, Raycaster, RingGeometry, Vector2, Vector3 } from 'three'
 import type { Camera, Scene } from 'three'
-import { createDemoTeam, generatePlayerAppearance, randomSeed, type PlayerData } from './appearance'
+import {
+  createDemoTeam,
+  generatePlayerAppearance,
+  isGoalkeeper,
+  randomSeed,
+  type PlayerData,
+} from './appearance'
 import { FootballPlayer } from './FootballPlayer'
 import type { FootballKitConfig } from './kit/config'
+import { goalkeeperPresets } from './kit/presets'
+import { retainAssets } from './kit/assets'
 import { playerConfig, playerStart } from './player.config'
 import { PlayerResources } from './PlayerResources'
 
@@ -10,10 +18,15 @@ const spacing = 1.55
 const center = new Vector3(playerStart.x, 0, playerStart.z)
 const across = new Vector3(Math.cos(playerStart.yaw), 0, -Math.sin(playerStart.yaw))
 
-function configuration({ appearance, surname, number }: PlayerData, design: FootballKitConfig) {
+function configuration(data: PlayerData, design: FootballKitConfig) {
   return {
-    appearance,
-    kit: { design, shirtName: surname, shirtNumber: number },
+    appearance: data.appearance,
+    kit: {
+      design,
+      goalkeeper: isGoalkeeper(data),
+      shirtName: data.shirtName.trim() || data.surname,
+      shirtNumber: data.number,
+    },
   }
 }
 
@@ -24,17 +37,23 @@ function randomize(player: PlayerData): PlayerData {
 
 export class PlayerGroup {
   players = createDemoTeam()
-  kit = playerConfig.kit.design
-  private readonly original = this.players.findIndex((p) => p.number === playerConfig.kit.shirtNumber)
+  private fieldKit = playerConfig.kit.design
+  private keeperKit = goalkeeperPresets[0]
+  private readonly original = this.players.findIndex(
+    (p) => p.number === playerConfig.kit.shirtNumber,
+  )
   selected = this.original
   team = false
   private visible = true
   private readonly resources = new PlayerResources()
-  private readonly models = new Map<number, {
-    data: PlayerData
-    player: FootballPlayer
-    kit: FootballKitConfig
-  }>()
+  private readonly models = new Map<
+    number,
+    {
+      data: PlayerData
+      player: FootballPlayer
+      kit: FootballKitConfig
+    }
+  >()
   private readonly active = new Map<number, FootballPlayer>()
   private readonly marker = new Mesh(
     new RingGeometry(0.39, 0.428, 48),
@@ -51,11 +70,27 @@ export class PlayerGroup {
     return this.active.get(this.selected)
   }
 
+  get goalkeeper() {
+    return isGoalkeeper(this.players[this.selected])
+  }
+
+  private designFor(player: PlayerData) {
+    return isGoalkeeper(player) ? this.keeperKit : this.fieldKit
+  }
+
+  get kit() {
+    return this.designFor(this.players[this.selected])
+  }
+
+  get otherKit() {
+    return this.goalkeeper ? this.fieldKit : this.keeperKit
+  }
+
   get target() {
     return {
       position: this.current?.position.clone() ?? this.position(this.selected),
       height: this.players[this.selected].appearance.height,
-      yaw: playerStart.yaw,
+      yaw: this.current?.yaw ?? playerStart.yaw,
     }
   }
 
@@ -76,18 +111,22 @@ export class PlayerGroup {
   private updateModel(index: number, data: PlayerData) {
     const entry = this.models.get(index)
     if (!entry) return false
-    const sameKit = entry.kit === this.kit
+    const kit = this.designFor(data)
+    const sameKit = entry.kit === kit
     if (entry.data === data && sameKit) return false
     const previous = entry.data
     entry.data = data
-    entry.kit = this.kit
+    entry.kit = kit
     if (
       sameKit &&
       previous.appearance === data.appearance &&
+      isGoalkeeper(previous) === isGoalkeeper(data) &&
+      previous.shirtName === data.shirtName &&
       previous.surname === data.surname &&
       previous.number === data.number
-    ) return false
-    return entry.player.apply(configuration(data, this.kit))
+    )
+      return false
+    return entry.player.apply(configuration(data, kit))
   }
 
   // Данные всей команды существуют сразу. Модели создаются только при показе,
@@ -106,10 +145,13 @@ export class PlayerGroup {
       if (!this.team && this.selected !== index) continue
       let entry = this.models.get(index)
       if (!entry) {
+        const kit = this.designFor(data)
         entry = {
-          data, kit: this.kit,
-          player: new FootballPlayer(configuration(data, this.kit), this.resources),
+          data,
+          kit,
+          player: new FootballPlayer(configuration(data, kit), this.resources),
         }
+        entry.player.group.rotation.y = playerStart.yaw
         // Разные фазы дыхания без изменения исходной стойки седьмого игрока.
         if (index !== this.original) entry.player.update((index + 1) * 1.37)
         this.models.set(index, entry)
@@ -122,7 +164,6 @@ export class PlayerGroup {
         shadowChanged = true
       }
       player.position.copy(this.position(index))
-      player.group.rotation.y = playerStart.yaw
     }
     if (this.team) this.current?.group.add(this.marker)
     return shadowChanged
@@ -131,6 +172,13 @@ export class PlayerGroup {
   showTeam(team: boolean) {
     this.team = team
     this.synchronize()
+  }
+
+  turnAround() {
+    const player = this.current
+    if (!player) return
+    player.group.rotation.y =
+      player.yaw === playerStart.yaw ? playerStart.yaw + Math.PI : playerStart.yaw
   }
 
   showPlayers(visible: boolean) {
@@ -176,8 +224,17 @@ export class PlayerGroup {
     return this.replace(players)
   }
 
-  changeKit(kit: FootballKitConfig) {
-    this.kit = kit
+  changeKit(kit: FootballKitConfig, goalkeeper = this.goalkeeper) {
+    if (goalkeeper) this.keeperKit = kit
+    else this.fieldKit = kit
+    retainAssets(this.fieldKit, this.keeperKit)
+    // При загрузке формы другой роли применяем её сразу без промежуточного кадра.
+    if (this.goalkeeper !== goalkeeper) {
+      return this.change({
+        ...this.players[this.selected],
+        role: goalkeeper ? 'goalkeeper' : 'outfield',
+      })
+    }
     // У скрытых игроков новый комплект применится при следующем показе.
     return this.replace(this.players)
   }
@@ -201,7 +258,9 @@ export class PlayerGroup {
     return [
       `Игроки ${this.active.size}   Скелеты ${skeletons}   Меши ${meshes}`,
       this.current?.diagnostics,
-    ].filter(Boolean).join('\n')
+    ]
+      .filter(Boolean)
+      .join('\n')
   }
 
   releaseContext() {
@@ -219,5 +278,6 @@ export class PlayerGroup {
     this.active.clear()
     this.models.clear()
     this.resources.dispose()
+    retainAssets()
   }
 }

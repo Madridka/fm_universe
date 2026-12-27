@@ -1,3 +1,10 @@
+import {
+  defaultBranding,
+  defaultPrinting,
+  type KitBrandingElement,
+  type KitPrinting,
+} from './markings'
+
 export interface KitColors {
   primary: string
   secondary: string
@@ -130,6 +137,8 @@ export interface FootballKitConfig {
   numberColor: KitColorSource
   shortsNumberColor: KitColorSource
   badgeColor: KitColorSource
+  printing: KitPrinting
+  branding: KitBrandingElement[]
 }
 
 export function patternDefaults(type: PatternType): JerseyPatternConfig {
@@ -205,9 +214,11 @@ export const defaultKit: FootballKitConfig = {
   numberColor: 'secondary',
   shortsNumberColor: 'secondary',
   badgeColor: 'accent',
+  printing: defaultPrinting,
+  branding: defaultBranding,
 }
 
-type Patch<T> = T extends { custom: string }
+type Patch<T> = T extends { custom: string } | unknown[]
   ? T
   : T extends object
     ? { [K in keyof T]?: Patch<T[K]> }
@@ -220,9 +231,18 @@ export function updateKit(kit: FootballKitConfig, changes: KitPatch): FootballKi
   const { jersey, shorts, socks } = kit
   const j = changes.jersey
   const s = changes.shorts
+  const p = changes.printing
   return {
     ...kit,
     ...changes,
+    printing: p
+      ? {
+          back: { ...kit.printing.back, ...p.back },
+          chest: { ...kit.printing.chest, ...p.chest },
+          shorts: { ...kit.printing.shorts, ...p.shorts },
+          name: { ...kit.printing.name, ...p.name },
+        }
+      : kit.printing,
     colors: changes.colors ? { ...kit.colors, ...changes.colors } : kit.colors,
     jersey: j
       ? {

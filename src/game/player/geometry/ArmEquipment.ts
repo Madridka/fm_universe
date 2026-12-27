@@ -1,0 +1,44 @@
+import { sleeveTypeFor, type PlayerConfig, type PlayerAccessories } from '../player.config'
+
+interface WristLayer {
+  start: number
+  end: number
+  zone: 'left' | 'right' | 'tapeLeft' | 'tapeRight'
+}
+
+export type GloveType = PlayerAccessories['gloveDesign'] | 'field' | 'none'
+
+// И ключ кеша, и построение сетки используют один расчёт видимых деталей.
+// Расстояния отсчитываются от плеча в метрах выкройки эталонной модели.
+export function armEquipment(config: PlayerConfig, sign: number) {
+  const { accessories: a } = config.appearance
+  const keeper = config.kit.goalkeeper
+  const sleeveType = sleeveTypeFor(config)
+  const left = sign > 0
+  const side = left ? 'left' : 'right'
+  const layers: WristLayer[] = []
+  let end = 0.588
+  function layer(width: number, zone: WristLayer['zone']) {
+    const start = end - width / 1000
+    layers.push({ start, end, zone })
+    end = start - 0.002
+  }
+  if (!keeper) {
+    if ((left ? a.wristbandLeft : a.wristbandRight) !== 'none') layer(a.wristbandWidth, side)
+    if (left && a.tapeLeft) layer(a.tapeLeftWidth, 'tapeLeft')
+    if (!left && a.tapeRight) layer(a.tapeRightWidth, 'tapeRight')
+  }
+  const gloves: GloveType = keeper ? a.gloveDesign : a.fieldGloves ? 'field' : 'none'
+  const cuffInset = sleeveType === 'short' ? 0 : keeper ? 0.01 : Math.max(0, 0.57 - end)
+  return {
+    sleeveType,
+    layers,
+    cuffInset,
+    gloves,
+    thermal: sleeveType === 'short' && a.thermal,
+    captain: a.captain && a.captainSide === side,
+    otherCaptain: a.captain && a.captainSide !== side,
+  }
+}
+
+export type ArmEquipment = ReturnType<typeof armEquipment>

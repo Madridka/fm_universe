@@ -40,13 +40,12 @@ function profile([z, x, w, base, top, crown]: Section, side: number): Vector3Tup
   ]
 }
 
-type Finish = Color | 'leather' | 'trim' | 'panel'
+type Finish = Color | 'leather' | 'trim' | 'panel' | 'sole' | 'laces' | 'laceShadow'
 
 export function createBootsGeometry(): BufferGeometry {
   const white = new Color(0xffffff)
   const rubber = new Color(0x111117)
-  const cord = new Color(0x70727c)
-  const cordShadow = new Color(0x191919).lerp(new Color(0x8992a2), 0.25)
+  const cordShadow = new Color(0.42, 0.42, 0.42)
   const stud = new Color(0x898778)
   const positions: number[] = []
   const colors: number[] = []
@@ -63,8 +62,9 @@ export function createBootsGeometry(): BufferGeometry {
         y / 1000,
         (z * cos - x * sin - 55) / 1000,
       )
-      const color = finish instanceof Color ? finish : white
-      const [u, v] = paintUV[finish instanceof Color ? 'white' : finish]
+      const color = finish instanceof Color ? finish : finish === 'laceShadow' ? cordShadow : white
+      const [u, v] =
+        paintUV[finish instanceof Color ? 'white' : finish === 'laceShadow' ? 'laces' : finish]
       colors.push(color.r, color.g, color.b)
       uv.push(u / 1024, 1 - v / 1024)
       return index
@@ -84,8 +84,8 @@ export function createBootsGeometry(): BufferGeometry {
         for (let i = 1; i < halves.length; i++) {
           const [z] = sections[i]
           let color: Finish = 'leather'
-          if (j < 2) color = rubber
-          else if (j === 2 || z <= -53 || (j === 5 && z <= 132)) color = 'trim'
+          if (j <= 2) color = 'sole'
+          else if (z <= -53 || (j === 5 && z <= 132)) color = 'trim'
           else if (j === 6 && z <= 132) color = rubber
           else if (j >= 3 && j <= 4 && z === 52) color = 'panel'
           if (color !== prev) {
@@ -114,7 +114,7 @@ export function createBootsGeometry(): BufferGeometry {
         const [z2, x2, , , y2, w2] = sections[over > 0 ? i + 1 : i]
         const rows = [-2.4, 2.4].map((offset) => {
           const dy = (offset * (y2 - y)) / (z2 - z)
-          const light = offset > 0 ? cord : cordShadow
+          const light = offset > 0 ? 'laces' : 'laceShadow'
           return [
             vertex([x - w - 3, y - 8 + dy + over * 0.4, z + offset], light),
             vertex([x - w + 1, y - 1 + dy + over * 0.8, z + offset], light),

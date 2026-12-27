@@ -5,6 +5,8 @@ import type { PlayerAppearance } from '../player.config'
 import { jerseyUV, jerseyV, sleeveLayout, sleeveOffset, sleeveSeamV, sleeveUV } from '../kit/layout'
 import { neckline } from './CollarGeometry'
 import { armPoint, armScaleAt } from './ArmGeometry'
+import type { ArmEquipment } from './ArmEquipment'
+import { captainUV, paintUV } from '../materials/PlayerPalette'
 import { Surface, type Point } from './Surface'
 
 // Y, половина ширины, глубина спереди и сзади, Z оси, амплитуда складок,
@@ -109,7 +111,8 @@ export function addShirt(
   surface: Surface,
   rig: PlayerRig,
   side: Limb,
-  { accessories, shoulders }: PlayerAppearance,
+  { shoulders }: PlayerAppearance,
+  { sleeveType, cuffInset, captain, otherCaptain }: ArmEquipment,
 ) {
   const { sign, shoulder } = side
   const { hips, spine, chest, size } = rig
@@ -199,30 +202,34 @@ export function addShirt(
     pit[3],
     breast[3],
   ]
-  const sleeve = (points: Point[], v: number, depth: (index: number) => number, start = 0) =>
+  const sleeve = (points: Point[], v: number, depth: (index: number) => number, start = 0, d = 0) =>
     points.map((p, i) =>
       surface.vertex({
         ...p,
-        uv: [215 + 45 * (i + start), v],
-        kitUV: sleeveUV(sleeveType, i + start, depth(i + start)),
+        uv: captain
+          ? captainUV(i + start, d, sign)
+          : otherCaptain
+            ? paintUV.white
+            : [215 + 45 * (i + start), v],
+        kitUV: sleeveUV(sleeveType, i + start, depth(i + start), sign > 0 ? 'left' : 'right'),
       }),
     )
   const { upperArm } = side
-  const { sleeveType, wristbandLeft, wristbandRight } = accessories
-  const band = sign > 0 ? wristbandLeft : wristbandRight
-  const cuffInset = sleeveType === 'long' && band !== 'none' ? 0.024 : 0
   let previous: number[] | undefined
   let ring: Point[] = []
   // Внутренний подгиб, манжета, объём дельтовидной мышцы и покатая линия плеча.
   for (const [level, rx, rz, v, shade] of sleeves[sleeveType]) {
-    // Убираем край длинной манжеты под напульсник, сохраняя перекрытие.
-    const d = level - cuffInset * MathUtils.smoothstep(level, 0.513, 0.57)
+    // Собираем ткань до верхнего края фиксатора, тейпа или напульсника.
+    // Чем выше манжета, тем шире охват предплечья.
+    const inset = cuffInset * MathUtils.smoothstep(level, 0.395, 0.57)
+    const d = level - inset
+    const ease = Math.max(0, inset - 0.014) * 0.145
     const { width, depth, innerWidth, support, slope, capScale } = sleeveSection(
       rig,
       shoulders,
       d,
-      rx,
-      rz,
+      rx + ease,
+      rz + ease,
     )
     ring = Array.from({ length: 12 }, (_, i): Point => {
       const a = (Math.PI * i) / 6
@@ -246,16 +253,21 @@ export function addShirt(
       }
       return armPoint(rig, side, d, r, front * depth, shade, distance * capScale, clavicle)
     })
-    const current = sleeve([...ring, ring[0]], v, (i) => {
-      const end = sleeveLayout[sleeveType].length
-      if (v === 996) return end + 4
-      // На внутренней стороне окат заметно короче. У запястья доводим
-      // манжету до видимой кромки перед напульсником.
-      const inner = Math.max(0, -Math.sin((i * Math.PI) / 6))
-      const extra = inner * Math.max(0, (0.18 - d) * 675)
-      const inset = cuffInset ? 42 * MathUtils.smoothstep(d, 0.4, 0.51) : 0
-      return Math.min(end + 4, sleeveOffset + d * 1000 + extra + inset)
-    })
+    const current = sleeve(
+      [...ring, ring[0]],
+      v,
+      (i) => {
+        const end = sleeveLayout[sleeveType].length
+        if (v === 996) return end + 4
+        // На внутренней стороне окат заметно короче. У запястья доводим
+        // манжету до видимой кромки перед напульсником.
+        const inner = Math.max(0, -Math.sin((i * Math.PI) / 6))
+        const extra = inner * Math.max(0, (0.18 - d) * 675)
+        return Math.min(end + 4, sleeveOffset + level * 1000 + extra)
+      },
+      0,
+      d,
+    )
     if (previous) surface.join(previous, current, mirror)
     previous = current
   }

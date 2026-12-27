@@ -46,7 +46,7 @@ function toggle(key: keyof typeof layers) {
   top: 16px;
   box-sizing: border-box;
   width: min(330px, calc(100% - 32px));
-  max-height: calc(100% - 32px);
+  max-height: calc(100% - 84px);
   overflow: auto;
   padding: 12px 14px;
   background: #070e26ed;

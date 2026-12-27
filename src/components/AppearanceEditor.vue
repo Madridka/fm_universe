@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import {
   generatePlayerAppearance,
+  isGoalkeeper,
   maxSeed,
   parsePlayerJSON,
   randomSeed,
@@ -12,7 +13,7 @@ import {
 } from '../game/player/appearance'
 import {
   baseAppearance,
-  bootsColors,
+  sleeveTypes,
   eyeColors,
   hairColors,
   shoulderFields,
@@ -21,30 +22,39 @@ import {
   type BodyType,
   type HairStyle,
   type PlayerAppearance,
-  type WristbandType,
 } from '../game/player/player.config'
+import { closeUps, directions, type PreviewView } from '../game/camera/CameraManager'
 import type { FootballKitConfig } from '../game/player/kit/config'
+import PlayerIdentity from './PlayerIdentity.vue'
 import ColorPalette from './ColorPalette.vue'
-import KitEditor from './kit/KitEditor.vue'
+import KitEditor, { type KitSection } from './kit/KitEditor.vue'
 
 const props = defineProps<{
   players: PlayerData[]
   selected: number
   team: boolean
   kit: FootballKitConfig
+  otherKit: FootballKitConfig
 }>()
 const emit = defineEmits<{
   change: [player: PlayerData]
-  kit: [kit: FootballKitConfig]
+  kit: [kit: FootballKitConfig, goalkeeper: boolean]
   select: [index: number]
   mode: [team: boolean]
   focusFace: []
+  inspect: [view: PreviewView]
   generateAll: []
   close: []
 }>()
 const player = computed(() => props.players[props.selected])
 const a = computed(() => player.value.appearance)
 const editingKit = ref(false)
+const section = ref<KitSection>('design')
+const sleeveKey = computed(() => goalkeeper.value ? 'goalkeeperSleeveType' : 'sleeveType')
+function openSection(key: KitSection) {
+  section.value = key
+  editingKit.value = true
+}
 
 const buildLabels: Record<BodyType, string> = {
   slim: 'Худощавое',
@@ -107,19 +117,18 @@ const beardLabels: Record<BeardStyle, string> = {
   mustache: 'Усы',
   mustacheGoatee: 'Усы и бородка',
 }
-const bandLabels: Record<WristbandType, string> = {
-  none: 'Нет', white: 'Белый', black: 'Чёрный', colored: 'Цветной',
+const goalkeeper = computed(() => isGoalkeeper(player.value))
+
+function inspect(event: Event) {
+  const selector = event.target as HTMLSelectElement
+  emit('inspect', selector.value as PreviewView)
+  selector.selectedIndex = 0
 }
-const hands = { wristbandLeft: 'Левый', wristbandRight: 'Правый' } as const
 const hairNames = [
   'Чёрный', 'Тёмно-коричневый', 'Коричневый', 'Светло-коричневый', 'Тёмно-русый',
   'Русый', 'Блонд', 'Платиновый блонд', 'Рыжий', 'Седой',
 ]
 const eyeNames = ['Тёмно-карие', 'Карие', 'Светло-карие', 'Голубые', 'Зелёные', 'Серые']
-const bootNames = [
-  'Чёрные', 'Белые', 'Красные', 'Синие', 'Жёлтые',
-  'Оранжевые', 'Зелёные', 'Розовые', 'Золотистые', 'Серебристые',
-]
 
 const draft = ref('')
 const importing = ref(false)
@@ -146,9 +155,6 @@ function releasePicker(event: Event) {
   ) field.blur()
 }
 
-function finishEntry(event: KeyboardEvent) {
-  if (!event.isComposing && event.target instanceof HTMLInputElement) event.target.blur()
-}
 
 function update(changes: Partial<PlayerData>) {
   message.value = ''
@@ -159,7 +165,7 @@ function patch(changes: AppearanceOverrides) {
   update({ appearance: resolveAppearance(changes, a.value) })
 }
 
-function changeNumber(key: 'seed' | 'number' | 'height' | 'weight', event: Event) {
+function changeNumber(key: 'seed' | 'height' | 'weight', event: Event) {
   const field = event.target as HTMLInputElement
   const value = field.valueAsNumber
   const physical = key === 'height' || key === 'weight'
@@ -212,8 +218,6 @@ function importJSON() {
     class="appearance-editor"
     aria-label="Редактор футболиста"
     @change="releasePicker"
-    @keydown.enter="finishEntry"
-    @keydown.esc="emit('close')"
   >
     <header>
       <div class="row heading">
@@ -252,7 +256,7 @@ function importJSON() {
           @change="emit('select', Number(text($event)))"
         >
           <option v-for="(item, index) in players" :key="index" :value="index">
-            №{{ item.number }} · {{ item.firstName }} {{ item.surname }}
+            №{{ item.number }} · {{ item.firstName }} {{ item.surname }}{{ isGoalkeeper(item) ? ' · ВР' : '' }}
           </option>
         </select>
         <button
@@ -261,44 +265,37 @@ function importJSON() {
           @click="emit('select', (selected + 1) % players.length)"
         >›</button>
       </div>
+      <div class="row views">
+        <select aria-label="Ракурс" @change="inspect">
+          <option value="" disabled selected>Ракурс</option>
+          <option v-for="(label, key) in directions" :key="key" :value="key">{{ label }}</option>
+        </select>
+        <select aria-label="Крупный план" @change="inspect">
+          <option value="" disabled selected>Крупный план</option>
+          <option v-for="(label, key) in closeUps" :key="key" :value="key">{{ label }}</option>
+        </select>
+      </div>
     </header>
 
     <KitEditor
       v-if="editingKit"
       class="scroll"
+      v-model:section="section"
       :kit="kit"
-      :sleeve-type="a.accessories.sleeveType"
-      @change="emit('kit', $event)"
-      @sleeve="patch({ accessories: { sleeveType: $event } })"
+      :other-kit="otherKit"
+      :player="player"
+      :goalkeeper="goalkeeper"
+      :sleeve-type="a.accessories[sleeveKey]"
+      @change="(kit, role = goalkeeper) => emit('kit', kit, role)"
+      @player="update"
+      @sleeve="patch({ accessories: { [sleeveKey]: $event } })"
     />
     <div v-show="!editingKit" class="scroll">
       <details open>
         <summary>Общие параметры</summary>
         <div class="fields">
-          <div class="row identity">
-            <label>
-              Имя
-              <input
-                :value="player.firstName"
-                maxlength="32"
-                @input="update({ firstName: text($event) })"
-              />
-            </label>
-            <label>
-              Фамилия
-              <input
-                :value="player.surname"
-                maxlength="32"
-                @input="update({ surname: text($event) })"
-              />
-            </label>
-            <label>
-              Номер
-              <input
-                type="number" min="1" max="99" :value="player.number"
-                @change="changeNumber('number', $event)"
-              />
-            </label>
+          <div v-if="!editingKit" class="player-fields">
+            <PlayerIdentity :player="player" @change="update" />
           </div>
           <div class="row seed">
             <label>
@@ -427,37 +424,14 @@ function importJSON() {
           <div class="line">
             Рукава
             <div class="row modes">
-              <button
-                :aria-pressed="a.accessories.sleeveType === 'short'"
-                @click="patch({ accessories: { sleeveType: 'short' } })"
-              >Короткие</button>
-              <button
-                :aria-pressed="a.accessories.sleeveType === 'long'"
-                @click="patch({ accessories: { sleeveType: 'long' } })"
-              >Длинные</button>
+              <button v-for="length in sleeveTypes" :key="length"
+                :aria-pressed="a.accessories[sleeveKey] === length"
+                @click="patch({ accessories: { [sleeveKey]: length } })"
+              >{{ length === 'short' ? 'Короткие' : 'Длинные' }}</button>
             </div>
           </div>
-          <ColorPalette
-            label="Цвет бутс" :colors="bootsColors" :names="bootNames" :value="a.accessories.bootsColor"
-            @change="patch({ accessories: { bootsColor: $event } })"
-          />
-          <span>Напульсники</span>
-          <div class="row">
-            <label v-for="(hand, key) in hands" :key="key">
-              {{ hand }}
-              <select
-                :value="a.accessories[key]"
-                @change="patch({ accessories: { [key]: text($event) } })"
-              >
-                <option v-for="(label, id) in bandLabels" :key="id" :value="id">{{ label }}</option>
-              </select>
-            </label>
-          </div>
-          <ColorPalette
-            v-if="a.accessories.wristbandLeft === 'colored' || a.accessories.wristbandRight === 'colored'"
-            label="Цвет напульсников" :colors="bootsColors" :value="a.accessories.wristbandColor"
-            @change="patch({ accessories: { wristbandColor: $event } })"
-          />
+          <button @click="openSection('boots')">Настроить бутсы</button>
+          <button @click="openSection('accessories')">Настроить аксессуары</button>
         </div>
       </details>
 
@@ -513,7 +487,7 @@ function importJSON() {
 }
 .appearance-editor,
 .appearance-editor *,
-:deep(.kit-editor *) {
+:deep(:where(.kit-editor, .player-fields) *) {
   box-sizing: border-box;
   min-width: 0;
 }
@@ -556,7 +530,7 @@ button,
 select,
 input,
 textarea,
-:deep(:where(.kit-editor) :is(button, select, input)) {
+:deep(:where(.kit-editor, .player-fields) :is(button, select, input)) {
   font: inherit;
   color: white;
   border: 1px solid var(--line);
@@ -587,7 +561,7 @@ input:focus-visible,
 textarea:focus-visible,
 select:focus-visible,
 summary:focus-visible,
-:deep(.kit-editor :focus-visible) {
+:deep(:is(.kit-editor, .player-fields) :focus-visible) {
   outline: 2px solid var(--teal);
   outline-offset: -2px;
 }
@@ -670,8 +644,12 @@ p {
   padding: 0 14px 15px;
   color: #cdd8e7;
 }
+.player-fields {
+  display: grid;
+  gap: inherit;
+}
 label,
-:deep(:where(.kit-editor) label) {
+:deep(:where(.kit-editor, .player-fields) label) {
   display: grid;
   gap: 4px;
 }
@@ -683,9 +661,6 @@ label,
   grid-template-columns: 39% 1fr;
   align-items: center;
   gap: 5px;
-}
-.identity label:last-child {
-  flex: 0 0 55px;
 }
 .height {
   display: flex;

@@ -7,17 +7,24 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { athleticBody } from '../body.config'
 import type { PlayerRig, Limb } from '../PlayerSkeleton'
-import type { PlayerConfig } from '../player.config'
+import type { PlayerConfig, PlayerAccessories } from '../player.config'
 import { paintUV } from '../materials/KitTexture'
 import { atlasSize, neutralUV, sockUV } from '../kit/layout'
 import { addArm } from './ArmGeometry'
+import { armEquipment } from './ArmEquipment'
 import { createBootsGeometry } from './BootsGeometry'
 import { addCollar } from './CollarGeometry'
 import { addShirt, addShorts } from './KitGeometry'
 import { Surface, type Point } from './Surface'
 
-function addLeg(surface: Surface, rig: PlayerRig, limb: Limb) {
+function addLeg(
+  surface: Surface,
+  rig: PlayerRig,
+  limb: Limb,
+  height: PlayerAccessories['sockHeight'],
+) {
   const { sign, upperLeg, lowerLeg, foot } = limb
+  const top = { low: 0.359, standard: 0.446, high: 0.498 }[height]
   const profileRadius = 0.088
   const reduction = profileRadius - athleticBody.thighRadius
   // Задняя часть икры объёмнее передней. На колене профиль выступает вперёд.
@@ -43,7 +50,7 @@ function addLeg(surface: Surface, rig: PlayerRig, limb: Limb) {
       z: -0.055 + cos * (cos > 0 ? front - taper : back) * build,
       skin,
       uv: sock ? paintUV.white : paintUV.skin,
-      kitUV: sock ? sockUV(y) : undefined,
+      kitUV: sock ? sockUV(0.446 - ((top - y) * (0.446 - 0.059)) / (top - 0.059)) : undefined,
       shade: shade * (0.96 + 0.04 * outer),
     }
   }
@@ -60,31 +67,29 @@ function addLeg(surface: Surface, rig: PlayerRig, limb: Limb) {
     [0.359, athleticBody.calfRadius, 0.056, 0.091],
     [0.39, 0.064, 0.057, 0.086],
     [0.408, 0.065, 0.059, 0.084],
+    [0.423, 0.064, 0.058, 0.081],
+    [0.441, 0.062, 0.058, 0.078],
+    [0.446, 0.057, 0.054, 0.072, 0.77],
   ]
-  surface.rings(sockProfile, 12, (r, a) => section(r, a, true))
-  const edge = [0.423, 0.064, 0.058, 0.081]
-  surface.rings([sockProfile.at(-1)!, edge], 12, (r, a) => section(r, a, true))
-  surface.rings(
-    [edge, [0.441, 0.062, 0.058, 0.078], [0.446, 0.057, 0.054, 0.072, 0.77]],
-    12,
-    (r, a) => section(r, a, true),
-  )
-  surface.rings(
-    [
-      [0.428, 0.056, 0.052, 0.069, 0.78],
-      [0.465, 0.056, 0.057, 0.066],
-      [0.498, 0.057, 0.062, 0.062],
-      [0.525, 0.061, 0.071, 0.061],
-      [0.551, 0.061, 0.069, 0.064],
-      [0.584, 0.064, 0.067, 0.069],
-      [0.616, 0.071, 0.075, 0.078],
-      [0.672, 0.082, 0.091, 0.092],
-      [0.712, profileRadius, 0.097, 0.097, 0.85],
-      thighTop,
-    ],
-    12,
-    (r, a) => section(r, a),
-  )
+  const leg = [
+    [0.465, 0.056, 0.057, 0.066],
+    [0.498, 0.057, 0.062, 0.062],
+    [0.525, 0.061, 0.071, 0.061],
+    [0.551, 0.061, 0.069, 0.064],
+    [0.584, 0.064, 0.067, 0.069],
+    [0.616, 0.071, 0.075, 0.078],
+    [0.672, 0.082, 0.091, 0.092],
+    [0.712, profileRadius, 0.097, 0.097, 0.85],
+    thighTop,
+  ]
+  // Граница по существующим кольцам икры или колена. Дублируются только
+  // вершины шва, чтобы два канала UV не смешивали кожу и ткань.
+  const profile = [...sockProfile, ...leg]
+  const edge = profile.findIndex(([y]) => y === top)
+  const skin =
+    height === 'standard' ? [[0.428, 0.056, 0.052, 0.069, 0.78], ...leg] : profile.slice(edge)
+  surface.rings(profile.slice(0, edge + 1), 12, (r, a) => section(r, a, true))
+  surface.rings(skin, 12, (r, a) => section(r, a))
 }
 
 // Индексы костей и опоры стоп одинаковы для всех комплекций. Одну заготовку
@@ -122,9 +127,9 @@ export function bodyGeometryKey({ kit, appearance }: PlayerConfig) {
     shoulders.slope,
     shoulders.deltoid,
     shoulders.sleeveAllowance,
-    accessories.sleeveType,
-    accessories.wristbandLeft !== 'none',
-    accessories.wristbandRight !== 'none',
+    armEquipment({ kit, appearance }, 1),
+    armEquipment({ kit, appearance }, -1),
+    accessories.sockHeight,
     kit.design.jersey.collar.type,
     kit.design.jersey.collar.thickness,
   ])
@@ -160,9 +165,10 @@ export function createBodyGeometry(rig: PlayerRig, config: PlayerConfig) {
     },
   )
   for (const limb of rig.sides) {
-    addShirt(surface, rig, limb, config.appearance)
-    addArm(surface, rig, limb, config.appearance)
-    addLeg(surface, rig, limb)
+    const equipment = armEquipment(config, limb.sign)
+    addShirt(surface, rig, limb, config.appearance, equipment)
+    addArm(surface, rig, limb, equipment)
+    addLeg(surface, rig, limb, config.appearance.accessories.sockHeight)
   }
   return mergeGeometries([surface.geometry(), boots(rig)])!
 }

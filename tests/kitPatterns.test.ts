@@ -3,6 +3,7 @@ import { createBodyGeometry } from '../src/game/player/geometry/BodyGeometry'
 import {
   atlasSize,
   jerseyMargin,
+  rightSleeveOffset,
   sleeveLayout,
   sleevePatternHeight,
   sleevePatternTop,
@@ -70,7 +71,8 @@ test('Высота полос на окате и на груди совпада�
         if ((1 - uv.getY(i)) * 1024 !== 842) continue
         const v = torso.get(location(i))
         if (v === undefined) continue // Середина шва примыкает к воротнику.
-        const sleeveV = ((patternV(i) - sleeveTop + sleevePatternTop) * 512) / sleevePatternHeight
+        const top = sleeveTop + (position.getX(i) < 0 ? rightSleeveOffset : 0)
+        const sleeveV = ((patternV(i) - top + sleevePatternTop) * 512) / sleevePatternHeight
         expect(sleeveV).toBeCloseTo(v, 3)
         matches++
       }
@@ -110,7 +112,8 @@ test('Треугольники не пересекают припуски, пе�
       if (printV === 995) {
         expect(u).toBeGreaterThanOrEqual(x)
         expect(u).toBeLessThanOrEqual(x + sleeveWidth)
-        expect(v).toBeCloseTo(sleeveTop + length, 3)
+        const top = sleeveTop + (position.getX(i) < 0 ? rightSleeveOffset : 0)
+        expect(v).toBeCloseTo(top + length, 3)
         hems++
       }
     }

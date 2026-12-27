@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { Vector3 } from 'three'
-import { CameraManager } from '../src/game/camera/CameraManager'
+import { CameraManager, closeUps, directions, type PreviewView } from '../src/game/camera/CameraManager'
 
 // OrbitControls регистрирует слушатели, но расчёт проекции не требует WebGL.
 function preview() {
@@ -13,6 +13,29 @@ function preview() {
   const manager = new CameraManager(canvas, player, team)
   return { manager, player, team }
 }
+
+test('Быстрые ракурсы и два разворота сохраняют выбранный масштаб и точку осмотра', () => {
+  const { manager, player, team } = preview()
+  manager.resize(1440, 900, 354)
+  manager.select(5)
+  const wrist = player.position.clone().add(new Vector3(0.26, 0.9, 0.07))
+  for (const view of Object.keys({ ...directions, ...closeUps }) as PreviewView[]) {
+    manager.inspect(view, wrist)
+    const position = manager.camera.position.clone()
+    const direction = manager.camera.getWorldDirection(new Vector3())
+    manager.follow({ ...player, yaw: player.yaw + Math.PI }, team)
+    expect(manager.camera.position.distanceTo(position)).toBeLessThan(1e-6)
+    manager.follow(player, team)
+    expect(manager.camera.position.distanceTo(position)).toBeLessThan(1e-6)
+    expect(manager.camera.getWorldDirection(new Vector3()).distanceTo(direction)).toBeLessThan(1e-6)
+  }
+  manager.inspect('front')
+  const front = manager.camera.position.clone()
+  manager.follow({ ...player, yaw: player.yaw + Math.PI }, team)
+  manager.inspect('back')
+  expect(manager.camera.position.distanceTo(front)).toBeLessThan(1e-6)
+  manager.dispose()
+})
 
 test('В Team Preview крайние фигуры остаются в свободной от редактора части экрана', () => {
   const { manager, team } = preview()

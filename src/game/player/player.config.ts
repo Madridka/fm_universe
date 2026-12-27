@@ -37,6 +37,9 @@ export const beardStyles = [
 ] as const
 export const sleeveTypes = ['short', 'long'] as const
 export const wristbandTypes = ['none', 'white', 'black', 'colored'] as const
+export const gloveDesigns = ['classic', 'modern', 'minimal'] as const
+export const sockHeights = ['low', 'standard', 'high'] as const
+export const armSides = ['left', 'right'] as const
 
 export type BodyType = (typeof bodyTypes)[number]
 export type FaceShape = (typeof faceShapes)[number]
@@ -71,6 +74,46 @@ export const shoulderFields = {
   sleeveAllowance: { title: 'Объём рукавов', limit: 4, unit: 'мм' },
 } as const
 
+// Индивидуальные настройки храним в прежнем поле accessories.
+// Смена командного дизайна или роли не меняет ни одно из этих значений.
+export interface PlayerAccessories {
+  sleeveType: SleeveType
+  goalkeeperSleeveType: SleeveType
+  bootsColor: string
+  bootsSecondary: string
+  bootsSole: string
+  bootsLaces: string
+  bootsDetail: string
+  wristbandLeft: WristbandType
+  wristbandRight: WristbandType
+  wristbandColor: string
+  wristbandWidth: number
+  tapeLeft: boolean
+  tapeRight: boolean
+  tapeLeftColor: string
+  tapeRightColor: string
+  tapeLeftWidth: number
+  tapeRightWidth: number
+  captain: boolean
+  captainSide: (typeof armSides)[number]
+  captainColor: string
+  captainSecondary: string
+  captainLetter: boolean
+  captainInk: string
+  thermal: boolean
+  thermalLinked: boolean
+  thermalColor: string
+  fieldGloves: boolean
+  fieldGloveColor: string
+  gloveDesign: (typeof gloveDesigns)[number]
+  glovePrimary: string
+  gloveSecondary: string
+  glovePalm: string
+  gloveStrap: string
+  gloveDetail: string
+  sockHeight: (typeof sockHeights)[number]
+}
+
 export interface PlayerAppearance {
   height: number
   weight: number
@@ -86,24 +129,23 @@ export interface PlayerAppearance {
   }
   hair: { style: HairStyle; color: string }
   beard: { style: BeardStyle; color: string }
-  accessories: {
-    sleeveType: SleeveType
-    bootsColor: string
-    wristbandLeft: WristbandType
-    wristbandRight: WristbandType
-    wristbandColor: string
-  }
+  accessories: PlayerAccessories
 }
 
 export interface PlayerKit {
   design: FootballKitConfig
   shirtNumber: number
   shirtName: string
+  goalkeeper?: boolean
 }
 
 export interface PlayerConfig {
   appearance: PlayerAppearance
   kit: PlayerKit
+}
+
+export function sleeveTypeFor({ appearance: { accessories }, kit }: PlayerConfig): SleeveType {
+  return kit.goalkeeper ? accessories.goalkeeperSleeveType : accessories.sleeveType
 }
 
 export const baseAppearance: PlayerAppearance = {
@@ -123,10 +165,40 @@ export const baseAppearance: PlayerAppearance = {
   beard: { style: 'clean', color: '#241b17' },
   accessories: {
     sleeveType: 'short',
+    goalkeeperSleeveType: 'long',
     bootsColor: '#191919',
+    bootsSecondary: '#323439',
+    bootsSole: '#111117',
+    bootsLaces: '#70727c',
+    bootsDetail: '#4b4f58',
     wristbandLeft: 'none',
     wristbandRight: 'none',
     wristbandColor: '#21b4aa',
+    wristbandWidth: 55,
+    tapeLeft: false,
+    tapeRight: false,
+    tapeLeftColor: '#f5f5f5',
+    tapeRightColor: '#f5f5f5',
+    tapeLeftWidth: 23,
+    tapeRightWidth: 23,
+    captain: false,
+    captainSide: 'left',
+    captainColor: '#ffd22e',
+    captainSecondary: '#191919',
+    captainLetter: true,
+    captainInk: '#191919',
+    thermal: false,
+    thermalLinked: true,
+    thermalColor: '#161616',
+    fieldGloves: false,
+    fieldGloveColor: '#1b1b20',
+    gloveDesign: 'modern',
+    glovePrimary: '#f4f4f2',
+    gloveSecondary: '#233249',
+    glovePalm: '#e5e3d6',
+    gloveStrap: '#111928',
+    gloveDetail: '#d3fc31',
+    sockHeight: 'standard',
   },
 }
 

@@ -1,11 +1,13 @@
 import {
   baseAppearance,
+  armSides,
   beardStyles,
   bodyTypes,
   bootsColors,
   eyebrowStyles,
   eyeColors,
   faceShapes,
+  gloveDesigns,
   hairColors,
   hairStyles,
   jawShapes,
@@ -14,20 +16,39 @@ import {
   shoulderFields,
   skinTones,
   sleeveTypes,
+  sockHeights,
   wristbandTypes,
   type BeardStyle,
   type BodyType,
   type HairStyle,
   type PlayerAppearance,
+  type PlayerAccessories,
   type WristbandType,
 } from './player.config'
 
-export interface PlayerData {
+export const shirtNumbers = { min: 1, max: 99 }
+export const roles = ['auto', 'outfield', 'goalkeeper'] as const
+export const positions = ['auto', 'goalkeeper', 'defender', 'midfielder', 'forward'] as const
+export interface PlayerIdentity {
   firstName: string
   surname: string
+  shirtName: string
   number: number
+  role: (typeof roles)[number]
+  position: (typeof positions)[number]
+}
+
+export interface PlayerData extends PlayerIdentity {
   seed: number
   appearance: PlayerAppearance
+}
+
+const identityDefaults = { role: 'auto', position: 'auto', shirtName: '' } as const
+
+export function isGoalkeeper({ role, position, number }: PlayerIdentity) {
+  if (role !== 'auto') return role === 'goalkeeper'
+  if (position !== 'auto') return position === 'goalkeeper'
+  return number === 1
 }
 
 export type AppearanceOverrides = {
@@ -74,6 +95,53 @@ function variant<T extends string>(allowed: readonly T[], value: unknown, name: 
   return choice
 }
 
+function readAccessories(input: unknown, base: PlayerAccessories): PlayerAccessories {
+  const data = record(input)
+  const get = (key: keyof PlayerAccessories) => data[key] === undefined ? base[key] : data[key]
+  function flag(key: keyof PlayerAccessories) {
+    const value = get(key)
+    if (typeof value !== 'boolean') throw new Error(`Укажите true или false для «${key}».`)
+    return value
+  }
+  return {
+    sleeveType: variant(sleeveTypes, get('sleeveType'), 'Рукава'),
+    goalkeeperSleeveType: variant(sleeveTypes, get('goalkeeperSleeveType'), 'Рукава вратаря'),
+    bootsColor: color(get('bootsColor')),
+    bootsSecondary: color(get('bootsSecondary')),
+    bootsSole: color(get('bootsSole')),
+    bootsLaces: color(get('bootsLaces')),
+    bootsDetail: color(get('bootsDetail')),
+    wristbandLeft: variant(wristbandTypes, get('wristbandLeft'), 'Левый напульсник'),
+    wristbandRight: variant(wristbandTypes, get('wristbandRight'), 'Правый напульсник'),
+    wristbandColor: color(get('wristbandColor')),
+    wristbandWidth: numeric(get('wristbandWidth'), 'Ширина напульсника', 20, 65),
+    tapeLeft: flag('tapeLeft'),
+    tapeRight: flag('tapeRight'),
+    tapeLeftColor: color(get('tapeLeftColor')),
+    tapeRightColor: color(get('tapeRightColor')),
+    tapeLeftWidth: numeric(get('tapeLeftWidth'), 'Ширина левого тейпа', 10, 35),
+    tapeRightWidth: numeric(get('tapeRightWidth'), 'Ширина правого тейпа', 10, 35),
+    captain: flag('captain'),
+    captainSide: variant(armSides, get('captainSide'), 'Рука с повязкой'),
+    captainColor: color(get('captainColor')),
+    captainSecondary: color(get('captainSecondary')),
+    captainLetter: flag('captainLetter'),
+    captainInk: color(get('captainInk')),
+    thermal: flag('thermal'),
+    thermalLinked: flag('thermalLinked'),
+    thermalColor: color(get('thermalColor')),
+    fieldGloves: flag('fieldGloves'),
+    fieldGloveColor: color(get('fieldGloveColor')),
+    gloveDesign: variant(gloveDesigns, get('gloveDesign'), 'Дизайн перчаток'),
+    glovePrimary: color(get('glovePrimary')),
+    gloveSecondary: color(get('gloveSecondary')),
+    glovePalm: color(get('glovePalm')),
+    gloveStrap: color(get('gloveStrap')),
+    gloveDetail: color(get('gloveDetail')),
+    sockHeight: variant(sockHeights, get('sockHeight'), 'Высота гетр'),
+  }
+}
+
 // Считываем только известные поля. Отсутствующие параметры получают значения
 // пресета, а явные null, некорректные типы и неизвестные варианты отклоняем.
 function readAppearance(input: unknown, base: PlayerAppearance): PlayerAppearance {
@@ -107,13 +175,6 @@ function readAppearance(input: unknown, base: PlayerAppearance): PlayerAppearanc
     style: growth = base.beard.style,
     color: beardColor = base.beard.color === base.hair.color ? hairColor : base.beard.color,
   } = record(beard)
-  const {
-    sleeveType = base.accessories.sleeveType,
-    bootsColor = base.accessories.bootsColor,
-    wristbandLeft = base.accessories.wristbandLeft,
-    wristbandRight = base.accessories.wristbandRight,
-    wristbandColor = base.accessories.wristbandColor,
-  } = record(accessories)
   return {
     height: numeric(height, 'Рост', 1.6, 2.05, 100),
     weight: numeric(weight, 'Вес', 45, 140),
@@ -134,13 +195,7 @@ function readAppearance(input: unknown, base: PlayerAppearance): PlayerAppearanc
     },
     hair: { style: variant(hairStyles, cut, 'Причёска'), color: color(hairColor) },
     beard: { style: variant(beardStyles, growth, 'Борода'), color: color(beardColor) },
-    accessories: {
-      sleeveType: variant(sleeveTypes, sleeveType, 'Рукава'),
-      bootsColor: color(bootsColor),
-      wristbandLeft: variant(wristbandTypes, wristbandLeft, 'Левый напульсник'),
-      wristbandRight: variant(wristbandTypes, wristbandRight, 'Правый напульсник'),
-      wristbandColor: color(wristbandColor),
-    },
+    accessories: readAccessories(accessories, base.accessories),
   }
 }
 
@@ -176,11 +231,15 @@ export function parsePlayerJSON(text: string, current: PlayerData = originalPlay
   if (!Object.keys(baseAppearance).some((key) => Object.hasOwn(appearance, key))) {
     throw new Error('Не найдены параметры внешности.')
   }
-  const { firstName, surname, number, seed } = full ? data : current
+  const { firstName, surname, number, seed, shirtName = '', role = 'auto', position = 'auto' } =
+    full ? data : current
   return {
     firstName: playerName(firstName, 'Имя'),
     surname: playerName(surname, 'Фамилия'),
-    number: numeric(number, 'Номер', 1, 99),
+    shirtName: playerName(shirtName, 'Имя на футболке'),
+    role: variant(roles, role, 'Роль'),
+    position: variant(positions, position, 'Позиция'),
+    number: numeric(number, 'Номер', shirtNumbers.min, shirtNumbers.max),
     seed: numeric(seed, 'Seed', 0, maxSeed),
     appearance: readAppearance(appearance, baseAppearance),
   }
@@ -252,6 +311,7 @@ export function generatePlayerAppearance(seed: number, overrides: AppearanceOver
     hair: { style: weighted(hairStyles, hairWeights), color: hairColor },
     beard: { style: weighted(beardStyles, beardWeights), color: hairColor },
     accessories: {
+      ...baseAppearance.accessories,
       sleeveType: random() < 0.75 ? 'short' : 'long',
       bootsColor: pick(bootsColors),
       wristbandLeft: weighted(wristbandTypes, bandWeights),
@@ -265,6 +325,7 @@ export function generatePlayerAppearance(seed: number, overrides: AppearanceOver
 
 function originalPlayer(): PlayerData {
   return {
+    ...identityDefaults,
     firstName: 'Алекс',
     surname: playerConfig.kit.shirtName,
     number: playerConfig.kit.shirtNumber,
@@ -327,6 +388,9 @@ export function createDemoTeam(): PlayerData[] {
     const number = index + 1
     if (number === playerConfig.kit.shirtNumber) return originalPlayer()
     const seed = 1100 + number
-    return { firstName, surname, number, seed, appearance: generatePlayerAppearance(seed, overrides) }
+    return {
+      ...identityDefaults, firstName, surname, number, seed,
+      appearance: generatePlayerAppearance(seed, overrides),
+    }
   })
 }
