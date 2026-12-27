@@ -2,6 +2,7 @@ import { Mesh, MeshBasicMaterial, Raycaster, RingGeometry, Vector2, Vector3 } fr
 import type { Camera, Scene } from 'three'
 import { createDemoTeam, generatePlayerAppearance, randomSeed, type PlayerData } from './appearance'
 import { FootballPlayer } from './FootballPlayer'
+import type { FootballKitConfig } from './kit/config'
 import { playerConfig, playerStart } from './player.config'
 import { PlayerResources } from './PlayerResources'
 
@@ -9,10 +10,10 @@ const spacing = 1.55
 const center = new Vector3(playerStart.x, 0, playerStart.z)
 const across = new Vector3(Math.cos(playerStart.yaw), 0, -Math.sin(playerStart.yaw))
 
-function configuration({ appearance, surname, number }: PlayerData) {
+function configuration({ appearance, surname, number }: PlayerData, design: FootballKitConfig) {
   return {
     appearance,
-    kit: { ...playerConfig.kit, shirtName: surname, shirtNumber: number },
+    kit: { design, shirtName: surname, shirtNumber: number },
   }
 }
 
@@ -23,12 +24,17 @@ function randomize(player: PlayerData): PlayerData {
 
 export class PlayerGroup {
   players = createDemoTeam()
+  kit = playerConfig.kit.design
   private readonly original = this.players.findIndex((p) => p.number === playerConfig.kit.shirtNumber)
   selected = this.original
   team = false
   private visible = true
   private readonly resources = new PlayerResources()
-  private readonly models = new Map<number, { data: PlayerData; player: FootballPlayer }>()
+  private readonly models = new Map<number, {
+    data: PlayerData
+    player: FootballPlayer
+    kit: FootballKitConfig
+  }>()
   private readonly active = new Map<number, FootballPlayer>()
   private readonly marker = new Mesh(
     new RingGeometry(0.39, 0.428, 48),
@@ -69,15 +75,19 @@ export class PlayerGroup {
 
   private updateModel(index: number, data: PlayerData) {
     const entry = this.models.get(index)
-    if (!entry || entry.data === data) return false
+    if (!entry) return false
+    const sameKit = entry.kit === this.kit
+    if (entry.data === data && sameKit) return false
     const previous = entry.data
     entry.data = data
+    entry.kit = this.kit
     if (
+      sameKit &&
       previous.appearance === data.appearance &&
       previous.surname === data.surname &&
       previous.number === data.number
     ) return false
-    return entry.player.apply(configuration(data))
+    return entry.player.apply(configuration(data, this.kit))
   }
 
   // Данные всей команды существуют сразу. Модели создаются только при показе,
@@ -96,7 +106,10 @@ export class PlayerGroup {
       if (!this.team && this.selected !== index) continue
       let entry = this.models.get(index)
       if (!entry) {
-        entry = { data, player: new FootballPlayer(configuration(data), this.resources) }
+        entry = {
+          data, kit: this.kit,
+          player: new FootballPlayer(configuration(data, this.kit), this.resources),
+        }
         // Разные фазы дыхания без изменения исходной стойки седьмого игрока.
         if (index !== this.original) entry.player.update((index + 1) * 1.37)
         this.models.set(index, entry)
@@ -161,6 +174,12 @@ export class PlayerGroup {
       return item
     })
     return this.replace(players)
+  }
+
+  changeKit(kit: FootballKitConfig) {
+    this.kit = kit
+    // У скрытых игроков новый комплект применится при следующем показе.
+    return this.replace(this.players)
   }
 
   generate(all: boolean) {

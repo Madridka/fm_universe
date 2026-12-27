@@ -23,11 +23,19 @@ import {
   type PlayerAppearance,
   type WristbandType,
 } from '../game/player/player.config'
+import type { FootballKitConfig } from '../game/player/kit/config'
 import ColorPalette from './ColorPalette.vue'
+import KitEditor from './kit/KitEditor.vue'
 
-const props = defineProps<{ players: PlayerData[]; selected: number; team: boolean }>()
+const props = defineProps<{
+  players: PlayerData[]
+  selected: number
+  team: boolean
+  kit: FootballKitConfig
+}>()
 const emit = defineEmits<{
   change: [player: PlayerData]
+  kit: [kit: FootballKitConfig]
   select: [index: number]
   mode: [team: boolean]
   focusFace: []
@@ -36,6 +44,7 @@ const emit = defineEmits<{
 }>()
 const player = computed(() => props.players[props.selected])
 const a = computed(() => player.value.appearance)
+const editingKit = ref(false)
 
 const buildLabels: Record<BodyType, string> = {
   slim: 'Худощавое',
@@ -201,14 +210,17 @@ function importJSON() {
 <template>
   <aside
     class="appearance-editor"
-    aria-label="Редактор внешности"
+    aria-label="Редактор футболиста"
     @change="releasePicker"
     @keydown.enter="finishEntry"
     @keydown.esc="emit('close')"
   >
     <header>
       <div class="row heading">
-        <h2>Внешность</h2>
+        <div class="row tabs" role="group" aria-label="Раздел редактора">
+          <button :aria-pressed="!editingKit" @click="editingKit = false">Внешность</button>
+          <button :aria-pressed="editingKit" @click="editingKit = true">Экипировка</button>
+        </div>
         <button class="icon close" title="Закрыть (E)" aria-label="Закрыть" @click="emit('close')">
           ×
         </button>
@@ -251,7 +263,15 @@ function importJSON() {
       </div>
     </header>
 
-    <div class="scroll">
+    <KitEditor
+      v-if="editingKit"
+      class="scroll"
+      :kit="kit"
+      :sleeve-type="a.accessories.sleeveType"
+      @change="emit('kit', $event)"
+      @sleeve="patch({ accessories: { sleeveType: $event } })"
+    />
+    <div v-show="!editingKit" class="scroll">
       <details open>
         <summary>Общие параметры</summary>
         <div class="fields">
@@ -402,7 +422,7 @@ function importJSON() {
       </details>
 
       <details>
-        <summary>Экипировка</summary>
+        <summary>Рукава и аксессуары</summary>
         <div class="fields">
           <div class="line">
             Рукава
@@ -463,7 +483,7 @@ function importJSON() {
         </template>
       </section>
     </div>
-    <p v-if="message" role="status">{{ message }}</p>
+    <p v-if="message && !editingKit" role="status">{{ message }}</p>
   </aside>
 </template>
 
@@ -492,7 +512,8 @@ function importJSON() {
   touch-action: pan-y;
 }
 .appearance-editor,
-.appearance-editor * {
+.appearance-editor *,
+:deep(.kit-editor *) {
   box-sizing: border-box;
   min-width: 0;
 }
@@ -508,7 +529,7 @@ header {
   scrollbar-width: thin;
   scrollbar-color: #50627d transparent;
 }
-.row {
+:deep(.row) {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -516,16 +537,26 @@ header {
 .heading {
   justify-content: space-between;
 }
-h2 {
-  margin: 0;
-  font-size: 17px;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
+.tabs {
+  flex: 1;
+}
+.tabs button {
+  padding: 4px;
+  font-size: 14px;
+  color: #abbdd5;
+  background: none;
+  border-color: transparent;
+}
+.tabs button[aria-pressed='true'] {
+  background: #24efda1c;
+  color: var(--teal);
+  border-color: #24efda70;
 }
 button,
 select,
 input,
-textarea {
+textarea,
+:deep(:where(.kit-editor) :is(button, select, input)) {
   font: inherit;
   color: white;
   border: 1px solid var(--line);
@@ -536,24 +567,27 @@ textarea {
   min-height: 31px;
   accent-color: var(--teal);
 }
-select,
-button,
-summary,
-input[type='range'] {
+:deep(select),
+:deep(button),
+:deep(summary),
+:deep(input[type='range']) {
   cursor: pointer;
 }
-button {
+button,
+:deep(:where(.kit-editor) button) {
   font-weight: 550;
 }
 button:hover,
-select:hover {
+:deep(select:hover),
+:deep(.kit-editor button:hover) {
   border-color: #54edd785;
 }
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible,
-summary:focus-visible {
+summary:focus-visible,
+:deep(.kit-editor :focus-visible) {
   outline: 2px solid var(--teal);
   outline-offset: -2px;
 }
@@ -567,14 +601,14 @@ summary:focus-visible {
   background: transparent;
   color: #d3deef;
 }
-.modes {
+:deep(.modes) {
   gap: 3px;
 }
-.modes button {
+:deep(.modes button) {
   color: #b7c8e1;
   padding-inline: 3px;
 }
-.modes button[aria-pressed='true'] {
+:deep(.modes button[aria-pressed='true']) {
   background: #24efda1c;
   border-color: #24efda70;
   color: var(--teal);
@@ -588,10 +622,10 @@ kbd {
   font: 10px Consolas, monospace;
   opacity: 0.75;
 }
-details {
+:deep(details) {
   border-bottom: 1px solid var(--line);
 }
-summary {
+:deep(summary) {
   list-style: none;
   padding: 12px 14px;
   display: flex;
@@ -600,10 +634,10 @@ summary {
   font-size: 13px;
   font-weight: 600;
 }
-summary::-webkit-details-marker {
+:deep(summary::-webkit-details-marker) {
   display: none;
 }
-summary::after {
+:deep(summary::after) {
   content: '';
   width: 6px;
   height: 6px;
@@ -612,38 +646,39 @@ summary::after {
   transform: rotate(45deg);
   margin: -3px 4px 0 auto;
 }
-summary:has(small)::after {
+:deep(summary:has(small)::after) {
   margin-left: 3px;
 }
-details[open] summary::after {
+:deep(details[open] summary::after) {
   transform: rotate(225deg);
   margin-top: 3px;
 }
-details[open] summary,
-summary:hover,
+:deep(details[open] summary),
+:deep(summary:hover),
 p {
   color: var(--teal);
 }
-small {
+:deep(small) {
   margin-left: auto;
   color: #abbdd5;
   font-size: 11px;
   font-weight: 400;
 }
-.fields {
+:deep(.fields) {
   display: grid;
   gap: 10px;
   padding: 0 14px 15px;
   color: #cdd8e7;
 }
-label {
+label,
+:deep(:where(.kit-editor) label) {
   display: grid;
   gap: 4px;
 }
 .row label {
   flex: 1;
 }
-.line {
+:deep(.line) {
   display: grid;
   grid-template-columns: 39% 1fr;
   align-items: center;
@@ -658,7 +693,7 @@ label {
   white-space: nowrap;
   gap: 10px;
 }
-input[type='range'] {
+:deep(input[type='range']) {
   margin: 0;
   padding: 0;
 }
@@ -678,11 +713,11 @@ input[type='range'] {
 .seed button {
   width: auto;
 }
-.primary {
+:deep(.primary) {
   background: var(--teal);
   color: #071627;
 }
-.primary:hover {
+:deep(.primary:hover) {
   background: #8af8e7;
 }
 .exchange {
@@ -709,23 +744,8 @@ p {
     max-height: calc(47% - 8px);
   }
   header {
-    grid-template-columns: 1fr 30px;
     padding: 8px 10px;
     gap: 6px;
-  }
-  .heading {
-    grid-column: 2;
-    grid-row: 1;
-  }
-  h2 {
-    display: none;
-  }
-  header .modes {
-    grid-column: 1;
-    grid-row: 1;
-  }
-  .selection {
-    grid-column: 1 / -1;
   }
 }
 @media (max-width: 360px) {

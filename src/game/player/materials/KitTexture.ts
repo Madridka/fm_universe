@@ -1,8 +1,8 @@
-import { CanvasTexture, Color, SRGBColorSpace } from 'three'
+import { CanvasTexture, Color, MeshStandardMaterial, SRGBColorSpace } from 'three'
 import type { PlayerAppearance, PlayerKit, WristbandType } from '../player.config'
 
-// Центры ячеек 64 × 64 в свободном углу атласа. Грани одной зоны читают
-// один цвет, поэтому тело и бутсы можно переиспользовать у разных игроков.
+// Персональный слой в исходных координатах 1024 × 1024. Верх занимает
+// маска печати, правый нижний угол — палитра кожи, бутс и напульсников.
 export const paintUV = {
   white: [928, 928],
   skin: [864, 864],
@@ -29,32 +29,42 @@ function paints({ skinTone, accessories }: PlayerAppearance) {
   }
 }
 
-export function kitTextureKey(kit: PlayerKit, appearance: PlayerAppearance) {
-  return JSON.stringify([kit, paints(appearance)])
+export function kitTextureKey({ shirtName, shirtNumber }: PlayerKit, appearance: PlayerAppearance) {
+  return JSON.stringify([shirtName, shirtNumber, paints(appearance)])
 }
 
-// Наносим печать на UV самой ткани. Верхняя половина атласа — перед и спина,
-// ниже — развёртки двух штанин и рукавов, справа от них — палитра.
 export function createKitTexture(kit: PlayerKit, appearance: PlayerAppearance) {
   const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 1024
-  const ctx = canvas.getContext('2d')!
-  const { shirtColor, shortsColor, accentColor, numberColor, shirtNumber } = kit
+  canvas.width = canvas.height = 768
+  canvas.getContext('2d')!.scale(0.75, 0.75)
+  const texture = new CanvasTexture(canvas)
+  texture.colorSpace = SRGBColorSpace
+  texture.anisotropy = 4
+  updatePrint(texture, kit, appearance)
+  return texture
+}
 
-  function rect(fill: string, x: number, y: number, w: number, h: number) {
-    ctx.fillStyle = fill
-    ctx.fillRect(x, y, w, h)
-  }
+export function updatePrint(
+  texture: CanvasTexture,
+  { shirtNumber, shirtName }: PlayerKit,
+  appearance: PlayerAppearance,
+) {
+  const ctx = texture.image.getContext('2d')!
+  ctx.clearRect(0, 0, 1024, 824)
+  ctx.strokeStyle = '#000'
+  ctx.fillStyle = '#fff'
+  ctx.lineJoin = 'round'
 
   function lettering(text: string, x: number, y: number, w: number, h: number) {
     ctx.save()
-    ctx.font = '160px Impact, "Arial Black", system-ui'
+    ctx.font = 'bold 160px Impact, "Arial Black", system-ui'
     ctx.letterSpacing = '9px'
-    ctx.fillStyle = numberColor
     ctx.textBaseline = 'alphabetic'
     const metrics = ctx.measureText(text)
     ctx.translate(x, y + h)
     ctx.scale(w / metrics.width, h / (metrics.actualBoundingBoxAscent || 116))
+    ctx.lineWidth = h < 50 ? 10 : 6
+    ctx.strokeText(text, -metrics.width / 2, 0)
     ctx.fillText(text, -metrics.width / 2, 0)
     ctx.restore()
   }
@@ -70,7 +80,7 @@ export function createKitTexture(kit: PlayerKit, appearance: PlayerAppearance) {
     ctx.save()
     ctx.translate(x - w / 2, y)
     ctx.scale(w, h)
-    ctx.fillStyle = numberColor
+    ctx.lineWidth = 0.046
     ctx.beginPath()
     ctx.moveTo(0, 0)
     ctx.lineTo(1, 0)
@@ -81,56 +91,21 @@ export function createKitTexture(kit: PlayerKit, appearance: PlayerAppearance) {
     ctx.lineTo(0.28, 0.17)
     ctx.lineTo(0.28, 0.26)
     ctx.lineTo(0, 0.26)
+    ctx.closePath()
+    ctx.stroke()
     ctx.fill()
     ctx.restore()
   }
 
-  rect('#fff', 0, 0, 1024, 1024)
-  rect(shirtColor, 0, 0, 1024, 512)
-  const name = kit.shirtName.trim().toUpperCase()
+  const name = shirtName.trim().toUpperCase()
   if (name) lettering(name, 768, 89, Math.min(246, name.length * 33), 41)
   number(768, 149, 232)
   number(256, 210, 136)
-
-  // Небольшой вымышленный щит с шевроном, без спонсорской графики.
-  ctx.fillStyle = accentColor
-  ctx.beginPath()
-  ctx.moveTo(319, 119)
-  ctx.lineTo(358, 119)
-  ctx.lineTo(356, 149)
-  ctx.lineTo(339, 161)
-  ctx.lineTo(321, 149)
-  ctx.fill()
-  ctx.fillStyle = shirtColor
-  ctx.beginPath()
-  ctx.moveTo(325, 129)
-  ctx.lineTo(339, 139)
-  ctx.lineTo(352, 129)
-  ctx.lineTo(351, 138)
-  ctx.lineTo(339, 147)
-  ctx.lineTo(326, 138)
-  ctx.fill()
-
-  rect(shortsColor, 0, 516, 1024, 308)
-  for (const x of [256, 768]) {
-    rect(accentColor, x - 14, 516, 10, 285)
-    rect(accentColor, x + 4, 516, 10, 285)
-  }
-  number(158, 707, 77)
-  rect(shirtColor, 0, 830, 806, 182)
-  rect(accentColor, 330, 830, 14, 146)
-  rect(accentColor, 356, 830, 14, 146)
-  rect(accentColor, 0, 981, 806, 4)
-  rect('rgba(10,14,32,.08)', 0, 988, 806, 10)
-
-  const texture = new CanvasTexture(canvas)
-  texture.colorSpace = SRGBColorSpace
-  texture.anisotropy = 4
+  // Даже широкая кромка заканчивается ниже печати на штанине.
+  number(158, 681, 77)
   updateKitColors(texture, appearance)
-  return texture
 }
 
-// Вызывается для отдельного атласа игрока или перед его помещением в кеш.
 export function updateKitColors(texture: CanvasTexture, appearance: PlayerAppearance) {
   const ctx = texture.image.getContext('2d')!
   const colors = paints(appearance)
@@ -146,4 +121,52 @@ export function updateKitColors(texture: CanvasTexture, appearance: PlayerAppear
     ctx.fillRect(u - 32, v - 32, 64, 64)
   }
   texture.needsUpdate = true
+}
+
+// Оба слоя смешиваются в линейном пространстве до расчёта освещения
+// и затенения складок. Белая часть маски — номер, чёрная — обводка.
+// Цвета печати передаются отдельно, без перерисовки масок всей команды.
+export class KitMaterial extends MeshStandardMaterial {
+  private shirtInk = new Color()
+  private shortsInk = new Color()
+
+  constructor(
+    map: CanvasTexture,
+    readonly print: CanvasTexture,
+    wireframe: boolean,
+  ) {
+    super({ map, vertexColors: true, roughness: 0.88, flatShading: true, wireframe })
+    this.defines = { ...this.defines, USE_UV: '' }
+  }
+
+  setInk(shirt: string, shorts: string) {
+    this.shirtInk.set(shirt)
+    this.shortsInk.set(shorts)
+  }
+
+  override onBeforeCompile(shader: Parameters<MeshStandardMaterial['onBeforeCompile']>[0]) {
+    shader.uniforms.playerPrint = { value: this.print }
+    shader.uniforms.shirtInk = { value: this.shirtInk }
+    shader.uniforms.shortsInk = { value: this.shortsInk }
+    shader.fragmentShader =
+      `
+      uniform sampler2D playerPrint;
+      uniform vec3 shirtInk;
+      uniform vec3 shortsInk;
+    ` +
+      shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `
+      #include <map_fragment>
+      vec4 layer = texture2D(playerPrint, vUv);
+      if (vUv.y > 0.19) {
+        vec3 ink = vUv.y > 0.5 ? shirtInk : shortsInk;
+        float lightness = dot(ink, vec3(0.2126, 0.7152, 0.0722));
+        vec3 edge = lightness > 0.18 ? vec3(0.006) : vec3(0.93);
+        layer.rgb = mix(edge, ink, layer.r);
+      }
+      diffuseColor.rgb = mix(diffuseColor.rgb, layer.rgb, layer.a);
+    `,
+      )
+  }
 }

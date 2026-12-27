@@ -6,10 +6,12 @@ import {
   type BufferGeometry,
 } from 'three'
 import { createBeardGeometry } from './geometry/BeardGeometry'
-import { bodyGeometryKey, createBodyGeometry } from './geometry/BodyGeometry'
+import { bodyGeometryKey, createBodyGeometry, updateBodyCollar } from './geometry/BodyGeometry'
 import { createHairGeometry } from './geometry/HairGeometry'
 import { createHeadGeometry, recolorHead } from './geometry/HeadGeometry'
-import { createKitTexture, kitTextureKey, updateKitColors } from './materials/KitTexture'
+import { resolveColor } from './kit/config'
+import { createKitTexture, KitMaterial, kitTextureKey, updateKitColors, updatePrint } from './materials/KitTexture'
+import { createTeamTexture, teamTextureKey, updateTeamTexture } from './materials/TeamTexture'
 import { createRig } from './PlayerSkeleton'
 import type { PlayerResources } from './PlayerResources'
 import type { PlayerAppearance, PlayerConfig } from './player.config'
@@ -41,6 +43,7 @@ export class PlayerModel {
   private readonly beardSlots
   private readonly headMaterial
   private readonly atlas
+  private readonly print
   private wireframe = false
 
   constructor(private config: PlayerConfig, resources: PlayerResources) {
@@ -49,6 +52,7 @@ export class PlayerModel {
     this.beardSlots = detailSlots(resources)
     this.headMaterial = resources.materials.slot()
     this.atlas = resources.textures.slot()
+    this.print = resources.textures.slot()
     this.rig = createRig(config.appearance)
     this.mesh = new SkinnedMesh(this.body(config), this.cloth(config))
     this.mesh.name = 'Body'
@@ -70,23 +74,46 @@ export class PlayerModel {
     if (this.beard) this.rig.head.add(this.beard)
   }
 
-  private body(config: PlayerConfig) {
-    return this.bodySlots.geometry.use('body/' + bodyGeometryKey(config), () =>
-      createBodyGeometry(this.rig, config),
+  private body(config: PlayerConfig, collarOnly = false) {
+    return this.bodySlots.geometry.use(
+      'body/' + bodyGeometryKey(config),
+      () => createBodyGeometry(this.rig, config),
+      collarOnly
+        ? (body) => updateBodyCollar(body, this.rig, config)
+        : undefined,
     )
   }
 
   private cloth({ kit, appearance }: PlayerConfig) {
-    const samePrint = JSON.stringify(this.config.kit) === JSON.stringify(kit)
+    const { design } = kit
     const map = this.atlas.use(
+      teamTextureKey(design),
+      () => createTeamTexture(design),
+      (texture) => updateTeamTexture(texture, design),
+    )
+    const previous = this.config.kit
+    const samePrint = previous.shirtName === kit.shirtName && previous.shirtNumber === kit.shirtNumber
+    const print = this.print.use(
       kitTextureKey(kit, appearance),
       () => createKitTexture(kit, appearance),
-      samePrint ? (texture) => updateKitColors(texture, appearance) : undefined,
+      (texture) => {
+        if (samePrint) updateKitColors(texture, appearance)
+        else updatePrint(texture, kit, appearance)
+      },
     )
-    return this.bodySlots.material.use(`cloth/${map.uuid}/${this.wireframe}`, () =>
-      new MeshStandardMaterial({
-        map, vertexColors: true, roughness: 0.88, flatShading: true, wireframe: this.wireframe,
-      }),
+    const shirt = resolveColor(design.colors, design.numberColor)
+    const shorts = resolveColor(design.colors, design.shortsNumberColor)
+    const current = this.mesh?.material
+    const reuse = current instanceof KitMaterial && current.map === map &&
+      current.print === print && current.wireframe === this.wireframe
+    return this.bodySlots.material.use(
+      ['cloth', map.uuid, print.uuid, this.wireframe, shirt, shorts].join('/'),
+      () => {
+        const material = new KitMaterial(map, print, this.wireframe)
+        material.setInk(shirt, shorts)
+        return material
+      },
+      reuse ? () => current.setInk(shirt, shorts) : undefined,
     )
   }
 
@@ -167,14 +194,21 @@ export class PlayerModel {
       this.bind()
     }
 
-    const body = this.body(config)
-    const changedBody = body !== this.mesh.geometry
+    const oldCollar = this.config.kit.design.jersey.collar
+    const collar = config.kit.design.jersey.collar
+    const changedCollar = oldCollar.type !== collar.type || oldCollar.thickness !== collar.thickness
+    const body = this.body(config, changedCollar && before === next)
+    const changedBody = body !== this.mesh.geometry || changedCollar
     if (changedBody) {
       this.mesh.geometry = body
       this.mesh.boundingSphere = null
       this.mesh.boundingBox = null
     }
     this.mesh.material = this.cloth(config)
+    if (before === next) {
+      this.config = config
+      return changedBody
+    }
     const changedFace = faceKey(before) !== faceKey(next)
     if (changedFace) {
       const geometry = createHeadGeometry(next)
@@ -222,5 +256,6 @@ export class PlayerModel {
       slots.material.clear()
     }
     this.atlas.clear()
+    this.print.clear()
   }
 }

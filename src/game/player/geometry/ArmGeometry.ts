@@ -1,0 +1,184 @@
+import { MathUtils } from 'three'
+import {
+  athleticBody,
+  bicepsLevel,
+  foreArmLength,
+  reach,
+  sleeveFit,
+  upperArmLength,
+} from '../body.config'
+import type { PlayerRig, Limb } from '../PlayerSkeleton'
+import type { PlayerAppearance } from '../player.config'
+import { paintUV } from '../materials/KitTexture'
+import type { Surface, Point } from './Surface'
+
+// На запястье размер сечения согласован с кистью для любой комплекции.
+export function armScaleAt({ size }: PlayerRig, d: number) {
+  return MathUtils.lerp(size.build.arms, 1, MathUtils.smoothstep(d, upperArmLength, reach))
+}
+
+function armBinding(
+  { shoulder, upperArm, foreArm, hand }: Limb,
+  d: number,
+  z: number,
+  clavicle: number,
+): Point['skin'] {
+  if (clavicle > 0) return [shoulder, upperArm, 1 - clavicle]
+  if (d >= 0.48) return [foreArm, hand, MathUtils.smoothstep(d, 0.551, 0.623)]
+
+  // На внутренней стороне локтя распределяем сгиб по более широкой полосе.
+  const span = Math.max(0.057, 1.9 * z)
+  return [upperArm, foreArm, MathUtils.smoothstep(d, upperArmLength - span, upperArmLength + span)]
+}
+
+// Расстояние d задано в профиле эталона. Интерполируем по суставам
+// исходной позы даже при смене формы на уже анимированном скелете.
+export function armPoint(
+  rig: PlayerRig,
+  limb: Limb,
+  d: number,
+  r: number,
+  z: number,
+  shade: number,
+  distance = d,
+  clavicle = 0,
+): Point {
+  const { sign, bindShoulder, bindElbow, bindWrist } = limb
+  const upper = d < upperArmLength
+  const start = upper ? bindShoulder : bindElbow
+  const end = upper ? bindElbow : bindWrist
+  const length = upper ? upperArmLength : foreArmLength
+  const dx = end.x - start.x
+  const dy = end.y - start.y
+  const axisLength = length * rig.size.armScale
+  // После запястья продолжаем ось на длину кисти без масштабирования.
+  const t =
+    d > reach ? 1 + (d - reach) / axisLength : (distance - (upper ? 0 : upperArmLength)) / length
+  const radial = (sign * r) / axisLength
+  return {
+    x: start.x + t * dx - radial * dy,
+    y: start.y + t * dy + radial * dx,
+    z: start.z + z,
+    skin: armBinding(limb, d, z / rig.size.armScale, clavicle),
+    shade,
+  }
+}
+
+export function addArm(
+  surface: Surface,
+  rig: PlayerRig,
+  limb: Limb,
+  { accessories }: PlayerAppearance,
+) {
+  const { sign } = limb
+  const long = accessories.sleeveType === 'long'
+  const band = sign > 0 ? accessories.wristbandLeft : accessories.wristbandRight
+  function point(d: number, r: number, z: number, shade = 1): Point {
+    return { ...armPoint(rig, limb, d, r, z, shade), uv: paintUV.skin }
+  }
+  // Продольная координата, радиус, глубина спереди и сзади, рельеф
+  // наружной стороны. Все сечения центрированы на оси соответствующей кости.
+  const { wristRadius, forearmRadius, forearmDepth, elbowRadius, upperArmRadius, upperArmDepth } =
+    athleticBody
+  // Оставляем одно перекрытие под подгибом. Под длинным рукавом
+  // скрытую часть руки вообще не строим.
+  const biceps = Math.min(bicepsLevel, sleeveFit.length - sleeveFit.trimWidth)
+  const profile = [
+    [0.678, 0.02, 0.039, 0.039, 0, 0.86],
+    [0.655, 0.026, 0.046, 0.046],
+    [0.623, 0.026, 0.043, 0.043],
+    [reach, wristRadius, 0.033, 0.033, 0, 0.94],
+    [0.558, 0.028, 0.034, 0.034],
+    [0.514, 0.033, 0.038, 0.039, -0.001],
+    [0.452, 0.043, 0.046, 0.048, 0.001],
+    [0.396, forearmRadius, forearmDepth, forearmDepth, 0.003],
+    [0.36, 0.048, 0.05, 0.049, 0.002],
+    [upperArmLength, elbowRadius, 0.044, 0.05, 0, 0.96],
+    [0.298, 0.046, 0.047, 0.05],
+    [bicepsLevel + 0.016, 0.049, 0.053, 0.055, 0, 0.9],
+    [biceps, upperArmRadius, upperArmDepth, upperArmDepth, 0, 0.68],
+  ]
+  surface.rings(
+    profile.filter(([d]) => !long || d >= 0.514),
+    12,
+    ([d, radius, front, back, relief = 0, shade = 1], a) => {
+      const scale = armScaleAt(rig, d)
+      const sin = Math.sin(a),
+        cos = Math.cos(a)
+      // Асимметрия контуров сохраняет центр тяжести кольца на оси кости.
+      const r = radius * sin + relief * (2 * sin * sin - 1)
+      const z = cos * (cos > 0 ? front : back) - (front - back) / Math.PI
+      return point(d, r * scale, z * scale, shade)
+    },
+    sign < 0,
+    true,
+  )
+
+  if (band !== 'none') {
+    // Завёрнутые края обхватывают запястье, на длинном рукаве добавляется
+    // толщина ткани. Цвет каждой руки выбирается независимо в атласе.
+    surface.rings(
+      [
+        [0.58, 0.023, 0.029, 0.54],
+        [0.587, 0.036, 0.042, 0.78],
+        [0.582, 0.037, 0.044, 0.96],
+        [0.548, 0.039, 0.046, 1],
+        [0.533, 0.04, 0.048, 0.95],
+        [0.528, 0.04, 0.047, 0.78],
+        [0.53, 0.03, 0.034, 0.58],
+      ],
+      12,
+      ([d, rx, rz, shade], a) => {
+        const extra = long ? 0.009 * (1 - MathUtils.smoothstep(d, 0.55, 0.585)) : 0
+        const r = (rx + extra) * Math.sin(a)
+        const z = (rz + extra) * Math.cos(a)
+        return {
+          ...armPoint(rig, limb, d, r, z, shade),
+          uv: sign > 0 ? paintUV.left : paintUV.right,
+        }
+      },
+      sign < 0,
+    )
+  }
+
+  // Полусогнутые пальцы с разной длиной фаланг. Кончики повернуты к бедру.
+  for (let i = 0; i < 4; i++) {
+    const z = 0.031 - i * 0.02
+    const length = [0.073, 0.081, 0.075, 0.059][i]
+    surface.rings(
+      [
+        [1, -0.035, 0.004],
+        [0.94, -0.031, 0.009],
+        [0.68, -0.01, 0.011],
+        [0.36, 0.004, 0.012],
+        [0, 0.005, 0.012],
+      ],
+      6,
+      ([f, r, radius], angle) => {
+        const curl = 0.025
+        const x = r + Math.sin(angle) * radius
+        return point(
+          0.659 + length * f * Math.cos(curl) - x * Math.sin(curl),
+          x * Math.cos(curl) + length * f * Math.sin(curl),
+          z * (1 - 0.09 * f) + Math.cos(angle) * radius,
+          0.88 + 0.12 * Math.sin(angle),
+        )
+      },
+      sign < 0,
+      true,
+    )
+  }
+  surface.rings(
+    [
+      [0.69, -0.036, 0.039, 0.004],
+      [0.683, -0.035, 0.04, 0.011],
+      [0.656, -0.026, 0.041, 0.016],
+      [0.641, -0.015, 0.034, 0.018],
+      [0.62, -0.003, 0.023, 0.011],
+    ],
+    7,
+    ([d, r, z, radius], a) => point(d, r + Math.sin(a) * radius, z + Math.cos(a) * radius),
+    sign < 0,
+    true,
+  )
+}

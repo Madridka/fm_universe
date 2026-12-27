@@ -1,4 +1,5 @@
 import { pitch } from '../config/pitch.config'
+import { defaultKit, type FootballKitConfig } from './kit/config'
 
 export const bodyTypes = ['slim', 'normal', 'athletic', 'strong', 'stocky'] as const
 export const faceShapes = ['oval', 'round', 'square', 'long', 'wide', 'narrow'] as const
@@ -95,11 +96,7 @@ export interface PlayerAppearance {
 }
 
 export interface PlayerKit {
-  shirtColor: string
-  shortsColor: string
-  socksColor: string
-  accentColor: string
-  numberColor: string
+  design: FootballKitConfig
   shirtNumber: number
   shirtName: string
 }
@@ -136,11 +133,7 @@ export const baseAppearance: PlayerAppearance = {
 export const playerConfig: PlayerConfig = {
   appearance: baseAppearance,
   kit: {
-    shirtColor: '#f5f5f5',
-    shortsColor: '#f5f5f5',
-    socksColor: '#f5f5f5',
-    accentColor: '#c6a15b',
-    numberColor: '#161616',
+    design: defaultKit,
     shirtNumber: 7,
     shirtName: 'PLAYER',
   },

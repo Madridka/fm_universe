@@ -48,6 +48,8 @@ onBeforeUnmount(() => game?.dispose())
       :players="state.players"
       :selected="state.selected"
       :team="state.team"
+      :kit="state.kit"
+      @kit="game?.changeKit($event)"
       @change="game?.change($event)"
       @select="game?.select($event)"
       @mode="game?.mode($event)"
@@ -67,7 +69,7 @@ onBeforeUnmount(() => game?.dispose())
   display: grid;
   place-items: center;
 }
-.stadium :deep(canvas) {
+.stadium > :deep(canvas) {
   display: block;
   width: 100%;
   height: 100%;

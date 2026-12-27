@@ -1,4 +1,12 @@
-import { Bone, Skeleton, Vector3 } from 'three'
+import { Bone, MathUtils, Skeleton, Vector3 } from 'three'
+import {
+  athleticBody,
+  bicepsLevel,
+  builds,
+  foreArmLength,
+  reach,
+  upperArmLength,
+} from './body.config'
 import type { PlayerAppearance } from './player.config'
 
 export const bindHeight = 1.85
@@ -6,64 +14,6 @@ export const armAngle = 0.64
 const ankle = 0.095
 const pelvis = 0.975
 const collar = 1.536
-const upperArmLength = 0.32
-const foreArmLength = 0.27
-const reach = upperArmLength + foreArmLength
-
-// Полуширина по центрам суставов, спуск от исходного уровня и припуск
-// ткани заданы в метрах. deltoid задаёт полноту верхней части руки.
-const builds = {
-  slim: {
-    shoulder: { width: 0.158, drop: 0.027, deltoid: 0.75, ease: 0.009 },
-    chestWidth: 0.89,
-    chestDepth: 0.87,
-    waist: 0.86,
-    hips: 0.91,
-    arms: 0.81,
-    legs: 0.84,
-    neck: 0.9,
-  },
-  normal: {
-    shoulder: { width: 0.176, drop: 0.025, deltoid: 0.8, ease: 0.01 },
-    chestWidth: 0.95,
-    chestDepth: 0.94,
-    waist: 0.95,
-    hips: 0.96,
-    arms: 0.92,
-    legs: 0.92,
-    neck: 0.95,
-  },
-  athletic: {
-    shoulder: { width: 0.191, drop: 0.023, deltoid: 0.85, ease: 0.01 },
-    chestWidth: 1,
-    chestDepth: 1,
-    waist: 1,
-    hips: 1,
-    arms: 1,
-    legs: 1,
-    neck: 1,
-  },
-  strong: {
-    shoulder: { width: 0.214, drop: 0.022, deltoid: 0.85, ease: 0.011 },
-    chestWidth: 1.11,
-    chestDepth: 1.14,
-    waist: 1.07,
-    hips: 1.08,
-    arms: 1.15,
-    legs: 1.11,
-    neck: 1.11,
-  },
-  stocky: {
-    shoulder: { width: 0.193, drop: 0.025, deltoid: 0.82, ease: 0.009 },
-    chestWidth: 1.06,
-    chestDepth: 1.09,
-    waist: 1.19,
-    hips: 1.11,
-    arms: 1.08,
-    legs: 1.13,
-    neck: 1.07,
-  },
-}
 
 function proportions({ height, weight, bodyType, shoulders }: PlayerAppearance) {
   const { shoulder, ...build } = builds[bodyType]
@@ -75,13 +25,20 @@ function proportions({ height, weight, bodyType, shoulders }: PlayerAppearance) 
   const delta = height - bindHeight
   const legScale = 1 + (0.6 * delta) / (pelvis - ankle)
   const torsoScale = 1 + (0.4 * delta) / (collar - pelvis)
-  const armScale = 1 + (0.39 * delta) / reach
+  // При изменении роста плечо и низ шорт расходятся на 53% прибавки.
+  // Кисть постоянного размера, поэтому вся прибавка приходится на две кости.
+  const armScale = 1 + (0.53 * delta) / reach
   const shoulderX = shoulder.width * mass + shoulders.width / 1000
   const drop = shoulder.drop + shoulders.slope / 1000
-  // В стойке локоть огибает талию, кисть — край шорт. При том же
-  // телосложении коротким рукам нужен чуть больший угол отведения.
-  const elbowX = 0.15 * build.waist + 0.03 * build.chestWidth + 0.063 * build.arms + 0.019
-  const wristX = Math.max(0.224 * build.hips + 0.054, elbowX + 0.02)
+  // В стойке локоть обходит бок, запястье располагается у бедра.
+  // Раздельные цели позволяют менять ширину талии независимо от бёдер.
+  const hipEdge = (athleticBody.hipWidth / 2) * build.hips
+  const lateral = upperArmLength * Math.sin(MathUtils.degToRad(athleticBody.shoulderAbduction))
+  const bicepsX = 0.18 * build.waist + (athleticBody.upperArmRadius + 0.011) * build.arms
+  const elbowX =
+    shoulderX +
+    Math.max(lateral * build.arms, ((bicepsX - shoulderX) * upperArmLength) / bicepsLevel)
+  const wristX = Math.max(hipEdge + 0.066, elbowX - 0.015)
   const upperAngle = Math.asin((elbowX - shoulderX) / (upperArmLength * armScale))
   const foreAngle = Math.asin((wristX - elbowX) / (foreArmLength * armScale))
   const thighLength = 0.44 * legScale
@@ -93,9 +50,6 @@ function proportions({ height, weight, bodyType, shoulders }: PlayerAppearance) 
     if (y < collar) return hipHeight + (y - pelvis) * torsoScale
     return y + delta
   }
-  function armDistance(d: number) {
-    return d + Math.min(d, reach) * (armScale - 1)
-  }
   function legCenter(y: number) {
     return 0.155 + ((y - ankle) * (hipX - 0.155)) / (pelvis - ankle)
   }
@@ -105,14 +59,14 @@ function proportions({ height, weight, bodyType, shoulders }: PlayerAppearance) 
     shoulderX,
     drop,
     upperAngle,
-    foreAngle,
+    carry: upperAngle - foreAngle,
+    elbowFlexion: MathUtils.degToRad(athleticBody.elbowFlexion),
     hipHeight,
     hipX,
     thighLength,
     torsoScale,
     armScale,
     level,
-    armDistance,
     legCenter,
   }
 }
@@ -147,7 +101,7 @@ export function createRig(appearance: PlayerAppearance) {
       side + 'UpperArm',
       shoulder,
       sign * size.shoulderX - clavicleX,
-      -(0.035 + size.drop) * torsoScale,
+      -(0.012 + size.drop) * torsoScale,
       0,
     )
     // Смена рукава во время анимации тоже использует исходную точку плеча.
@@ -156,12 +110,27 @@ export function createRig(appearance: PlayerAppearance) {
     const dy = -Math.cos(armAngle) * armScale
     const foreArm = joint(side + 'ForeArm', upperArm, dx * upperArmLength, dy * upperArmLength, 0)
     const hand = joint(side + 'Hand', foreArm, dx * foreArmLength, dy * foreArmLength, 0)
+    const bindElbow = bindShoulder.clone().add(foreArm.position)
+    const bindWrist = bindElbow.clone().add(hand.position)
     const step = (sign * (0.155 - hipX)) / 2
     const upperLeg = joint(side + 'UpperLeg', hips, sign * hipX, 0, 0)
     const lowerLeg = joint(side + 'LowerLeg', upperLeg, step, -thighLength, 0)
     const foot = joint(side + 'Foot', lowerLeg, step, -thighLength, 0)
     const toe = joint(side + 'Toe', foot, sign * 0.014, -0.062, 0.129)
-    return { sign, shoulder, bindShoulder, upperArm, foreArm, hand, upperLeg, lowerLeg, foot, toe }
+    return {
+      sign,
+      shoulder,
+      bindShoulder,
+      bindElbow,
+      bindWrist,
+      upperArm,
+      foreArm,
+      hand,
+      upperLeg,
+      lowerLeg,
+      foot,
+      toe,
+    }
   })
 
   root.updateMatrixWorld(true)

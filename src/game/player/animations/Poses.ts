@@ -1,12 +1,18 @@
+import { MathUtils } from 'three'
+import { athleticBody } from '../body.config'
 import { armAngle, type PlayerRig } from '../PlayerSkeleton'
 
 export type Pose = 'idle' | 'bind' | 'test'
+
+const extension = MathUtils.degToRad(athleticBody.shoulderExtension)
+const wristTurn = MathUtils.degToRad(athleticBody.wristRotation)
+const wristExtension = MathUtils.degToRad(athleticBody.wristExtension)
 
 export function setStance(rig: PlayerRig, time: number, test = false) {
   const breath = Math.sin(time * 1.76)
   const flex = 0.13
   const clavicleAngle = 0.034
-  const { hipHeight, thighLength, upperAngle, foreAngle } = rig.size
+  const { hipHeight, thighLength, upperAngle, elbowFlexion, carry } = rig.size
   // Равные длины бедра и голени. Встречные повороты и понижение таза
   // сохраняют положение и ориентацию опорной стопы в точности.
   rig.hips.position.y = hipHeight - 2 * thighLength * (1 - Math.cos(flex))
@@ -17,17 +23,24 @@ export function setStance(rig: PlayerRig, time: number, test = false) {
   for (const limb of rig.sides) {
     const { sign, shoulder, upperArm, foreArm, hand, upperLeg, lowerLeg, foot } = limb
     shoulder.rotation.z = sign * (-clavicleAngle + 0.009 * breath)
+    // Задаём наклон плеча относительно вертикали. Дыхание поднимает
+    // ключицу, но наклон туловища не уводит обе кисти в одну сторону.
     upperArm.rotation.set(
-      0.081 + sign * 0.055 + 0.014 * breath,
+      extension - rig.spine.rotation.x - rig.chest.rotation.x,
       0,
-      sign * (upperAngle + clavicleAngle - armAngle),
+      sign * (upperAngle - armAngle) - shoulder.rotation.z - rig.chest.rotation.z,
       'XZY',
     )
-    // В исходной позе руки разведены. Сгибаем локоть вокруг поперечной оси руки.
-    foreArm.rotation.set(0, 0, sign * armAngle)
-    foreArm.rotateX(test ? -1.49 : -0.41 + sign * 0.042)
-    foreArm.rotateZ(-sign * (armAngle + upperAngle - foreAngle))
-    hand.rotation.set(-0.06, sign * 0.19, -sign * 0.042)
+    // В системе привязки рука наклонена. Поворачиваем локальную ось X
+    // поперёк плеча, сгибаем к +Z и возвращаем базис без бокового излома.
+    foreArm.rotation.set(0, 0, sign * (armAngle - (test ? 0 : carry)))
+    foreArm.rotateX(test ? -1.49 : -elbowFlexion)
+    foreArm.rotateZ(-sign * armAngle)
+    // Поворот ладони вокруг предплечья, затем небольшой разгиб запястья.
+    hand.rotation.set(0, 0, sign * armAngle)
+    hand.rotateX(wristExtension)
+    hand.rotateY(sign * wristTurn)
+    hand.rotateZ(-sign * armAngle)
     const raised = test && sign === 1
     upperLeg.rotation.x = raised ? -0.92 : -flex
     lowerLeg.rotation.x = raised ? 1.39 : 2 * flex

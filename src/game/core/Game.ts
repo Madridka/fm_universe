@@ -2,6 +2,7 @@ import { CameraManager } from '../camera/CameraManager'
 import { lighting } from '../config/lighting.config'
 import { PlayerGroup } from '../player/PlayerGroup'
 import type { PlayerData } from '../player/appearance'
+import type { FootballKitConfig } from '../player/kit/config'
 import { createRenderer } from './Renderer'
 import { createScene, disposeResources } from './Scene'
 
@@ -15,6 +16,7 @@ export type RenderOptions = {
 }
 
 export type GameState = {
+  kit: FootballKitConfig
   players: PlayerData[]
   selected: number
   team: boolean
@@ -62,8 +64,8 @@ export class Game {
   }
 
   private announce() {
-    const { players, selected, team } = this.group
-    this.publish({ players, selected, team, editor: this.editor, debug: this.debug, options: this.options })
+    const { players, selected, team, kit } = this.group
+    this.publish({ players, selected, team, kit, editor: this.editor, debug: this.debug, options: this.options })
   }
 
   private releaseContext = () => {
@@ -96,9 +98,9 @@ export class Game {
     this.announce()
   }
 
-  private refresh(shadowChanged: boolean) {
+  private refresh(shadowChanged: boolean, follow = true) {
     if (shadowChanged) this.renderer.shadowMap.needsUpdate = true
-    this.cameras.follow(this.group.target, this.group.bounds)
+    if (follow) this.cameras.follow(this.group.target, this.group.bounds)
     this.announce()
   }
 
@@ -119,7 +121,12 @@ export class Game {
   }
 
   change(player: PlayerData) {
-    this.refresh(this.group.change(player))
+    const previous = this.group.players[this.group.selected]
+    this.refresh(this.group.change(player), previous.appearance.height !== player.appearance.height)
+  }
+
+  changeKit(kit: FootballKitConfig) {
+    this.refresh(this.group.changeKit(kit), false)
   }
 
   generate(all: boolean) {
