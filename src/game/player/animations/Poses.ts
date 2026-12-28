@@ -9,6 +9,10 @@ const wristTurn = MathUtils.degToRad(athleticBody.wristRotation)
 const wristExtension = MathUtils.degToRad(athleticBody.wristExtension)
 
 export function setStance(rig: PlayerRig, time: number, test = false) {
+  rig.hips.rotation.set(0, 0, 0)
+  rig.hips.position.x = 0
+  rig.spine.rotation.set(0, 0, 0)
+  rig.neck.rotation.set(0, 0, 0)
   const breath = Math.sin(time * 1.76)
   const flex = test ? 0.13 : 0.035
   const clavicleAngle = 0.034
@@ -31,7 +35,7 @@ export function setStance(rig: PlayerRig, time: number, test = false) {
   }
   for (const limb of rig.sides) {
     const { sign, shoulder, upperArm, foreArm, hand, upperLeg, lowerLeg, foot } = limb
-    shoulder.rotation.z = sign * (-clavicleAngle + 0.009 * breath)
+    shoulder.rotation.set(0, 0, sign * (-clavicleAngle + 0.009 * breath))
     // Задаём наклон плеча относительно вертикали. Дыхание поднимает
     // ключицу, но наклон туловища не уводит обе кисти в одну сторону.
     upperArm.rotation.set(
@@ -51,8 +55,9 @@ export function setStance(rig: PlayerRig, time: number, test = false) {
     hand.rotateY(sign * wristTurn)
     hand.rotateZ(-sign * armAngle)
     const raised = test && sign === 1
-    upperLeg.rotation.x = raised ? -0.92 : -flex
-    lowerLeg.rotation.x = raised ? 1.39 : 2 * flex
-    foot.rotation.x = raised ? -0.24 : -flex
+    upperLeg.rotation.set(raised ? -0.92 : -flex, 0, 0)
+    lowerLeg.rotation.set(raised ? 1.39 : 2 * flex, 0, 0)
+    foot.rotation.set(raised ? -0.24 : -flex, 0, 0)
+    limb.toe.rotation.set(0, 0, 0)
   }
 }

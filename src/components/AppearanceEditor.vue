@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import {
   generatePlayerAppearance,
   isGoalkeeper,
@@ -25,6 +25,8 @@ import {
 } from '../game/player/player.config'
 import { closeUps, directions, type PreviewView } from '../game/camera/CameraManager'
 import type { FootballKitConfig } from '../game/player/kit/config'
+import type { AnimationCommand, AnimationView } from '../game/player/animations/AnimationView'
+import AnimationEditor from './AnimationEditor.vue'
 import PlayerIdentity from './PlayerIdentity.vue'
 import ColorPalette from './ColorPalette.vue'
 import KitEditor, { type KitSection } from './kit/KitEditor.vue'
@@ -35,8 +37,11 @@ const props = defineProps<{
   team: boolean
   kit: FootballKitConfig
   otherKit: FootballKitConfig
+  animation: AnimationView | null
 }>()
 const emit = defineEmits<{
+  animate: [command: AnimationCommand]
+  animationVisible: [visible: boolean]
   change: [player: PlayerData]
   kit: [kit: FootballKitConfig, goalkeeper: boolean]
   select: [index: number]
@@ -48,12 +53,22 @@ const emit = defineEmits<{
 }>()
 const player = computed(() => props.players[props.selected])
 const a = computed(() => player.value.appearance)
-const editingKit = ref(false)
+const tabs = { appearance: 'Внешность', kit: 'Экипировка', animation: 'Анимации' }
+const tab = ref<keyof typeof tabs>('appearance')
+// Фаза нужна только на своей вкладке. Частые обновления всего редактора
+// могут перезаписать неподтверждённое значение поля, например seed.
+watch(
+  () => tab.value === 'animation',
+  (visible) => emit('animationVisible', visible),
+)
+onBeforeUnmount(() => {
+  if (tab.value === 'animation') emit('animationVisible', false)
+})
 const section = ref<KitSection>('design')
 const sleeveKey = computed(() => goalkeeper.value ? 'goalkeeperSleeveType' : 'sleeveType')
 function openSection(key: KitSection) {
   section.value = key
-  editingKit.value = true
+  tab.value = 'kit'
 }
 
 const buildLabels: Record<BodyType, string> = {
@@ -222,8 +237,14 @@ function importJSON() {
     <header>
       <div class="row heading">
         <div class="row tabs" role="group" aria-label="Раздел редактора">
-          <button :aria-pressed="!editingKit" @click="editingKit = false">Внешность</button>
-          <button :aria-pressed="editingKit" @click="editingKit = true">Экипировка</button>
+          <button
+            v-for="(label, key) in tabs"
+            :key="key"
+            :aria-pressed="tab === key"
+            @click="tab = key"
+          >
+            {{ label }}
+          </button>
         </div>
         <button class="icon close" title="Закрыть (E)" aria-label="Закрыть" @click="emit('close')">
           ×
@@ -278,7 +299,7 @@ function importJSON() {
     </header>
 
     <KitEditor
-      v-if="editingKit"
+      v-if="tab === 'kit'"
       class="scroll"
       v-model:section="section"
       :kit="kit"
@@ -290,11 +311,21 @@ function importJSON() {
       @player="update"
       @sleeve="patch({ accessories: { [sleeveKey]: $event } })"
     />
-    <div v-show="!editingKit" class="scroll">
+    <template v-if="tab === 'animation'">
+      <AnimationEditor
+        v-if="animation"
+        class="scroll"
+        :view="animation"
+        :team="team"
+        @command="emit('animate', $event)"
+      />
+      <p v-else>Включите показ игроков в разделе Scene (Shift + H).</p>
+    </template>
+    <div v-show="tab === 'appearance'" class="scroll">
       <details open>
         <summary>Общие параметры</summary>
         <div class="fields">
-          <div v-if="!editingKit" class="player-fields">
+          <div v-if="tab === 'appearance'" class="player-fields">
             <PlayerIdentity :player="player" @change="update" />
           </div>
           <div class="row seed">
@@ -457,7 +488,7 @@ function importJSON() {
         </template>
       </section>
     </div>
-    <p v-if="message && !editingKit" role="status">{{ message }}</p>
+    <p v-if="message && tab === 'appearance'" role="status">{{ message }}</p>
   </aside>
 </template>
 
@@ -487,7 +518,7 @@ function importJSON() {
 }
 .appearance-editor,
 .appearance-editor *,
-:deep(:where(.kit-editor, .player-fields) *) {
+:deep(:where(.kit-editor, .player-fields, .animation-editor) *) {
   box-sizing: border-box;
   min-width: 0;
 }
@@ -513,10 +544,13 @@ header {
 }
 .tabs {
   flex: 1;
+  gap: 3px;
 }
 .tabs button {
-  padding: 4px;
-  font-size: 14px;
+  flex: auto;
+  width: auto;
+  padding: 4px 2px;
+  font-size: 12px;
   color: #abbdd5;
   background: none;
   border-color: transparent;
@@ -530,7 +564,7 @@ button,
 select,
 input,
 textarea,
-:deep(:where(.kit-editor, .player-fields) :is(button, select, input)) {
+:deep(:where(.kit-editor, .player-fields, .animation-editor) :is(button, select, input)) {
   font: inherit;
   color: white;
   border: 1px solid var(--line);
@@ -548,12 +582,12 @@ textarea,
   cursor: pointer;
 }
 button,
-:deep(:where(.kit-editor) button) {
+:deep(:where(.kit-editor, .animation-editor) button) {
   font-weight: 550;
 }
 button:hover,
 :deep(select:hover),
-:deep(.kit-editor button:hover) {
+:deep(:where(.kit-editor, .animation-editor) button:enabled:hover) {
   border-color: #54edd785;
 }
 button:focus-visible,
@@ -561,7 +595,7 @@ input:focus-visible,
 textarea:focus-visible,
 select:focus-visible,
 summary:focus-visible,
-:deep(:is(.kit-editor, .player-fields) :focus-visible) {
+:deep(:is(.kit-editor, .player-fields, .animation-editor) :focus-visible) {
   outline: 2px solid var(--teal);
   outline-offset: -2px;
 }
@@ -649,7 +683,7 @@ p {
   gap: inherit;
 }
 label,
-:deep(:where(.kit-editor, .player-fields) label) {
+:deep(:where(.kit-editor, .player-fields, .animation-editor) label) {
   display: grid;
   gap: 4px;
 }

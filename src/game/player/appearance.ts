@@ -251,7 +251,7 @@ export function randomSeed() {
 
 // Mulberry32. Состояние принадлежит одному вызову, результат не зависит от
 // порядка создания игроков. Диапазон генератора [0, 1).
-function seededRandom(seed: number) {
+export function seededRandom(seed: number) {
   let state = numeric(seed, 'Seed', 0, maxSeed)
   return () => {
     state = (state + 0x6d2b79f5) >>> 0

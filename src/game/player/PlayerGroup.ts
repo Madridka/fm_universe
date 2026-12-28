@@ -135,6 +135,7 @@ export class PlayerGroup {
     entry.kit = kit
     if (
       sameKit &&
+      previous.seed === data.seed &&
       previous.appearance === data.appearance &&
       isGoalkeeper(previous) === isGoalkeeper(data) &&
       previous.shirtName === data.shirtName &&
@@ -142,7 +143,7 @@ export class PlayerGroup {
       previous.number === data.number
     )
       return false
-    return entry.player.apply(configuration(data, kit))
+    return entry.player.apply(configuration(data, kit), data.seed)
   }
 
   // Данные всей команды существуют сразу. Модели создаются только при показе,
@@ -169,11 +170,10 @@ export class PlayerGroup {
         entry = {
           data,
           kit,
-          player: new FootballPlayer(configuration(data, kit), this.resources),
+          player: new FootballPlayer(configuration(data, kit), this.resources, data.seed),
         }
         entry.player.group.rotation.y = playerStart.yaw
-        // Разные фазы дыхания без изменения исходной стойки седьмого игрока.
-        if (index !== this.original) entry.player.update((index + 1) * 1.37)
+        entry.player.update(0)
         this.models.set(index, entry)
         const elapsed = performance.now() - started
         singleMs ??= elapsed
@@ -186,7 +186,7 @@ export class PlayerGroup {
         player.attach(this.scene)
         shadowChanged = true
       }
-      player.position.copy(this.position(index))
+      if (!player.preview.demo.distance) player.position.copy(this.position(index))
     }
     if (singleMs !== null) this.generation = { singleMs, groupMs }
     if (this.team) this.current?.group.add(this.marker)
@@ -194,6 +194,12 @@ export class PlayerGroup {
   }
 
   showTeam(team: boolean) {
+    if (team && !this.team) {
+      for (const { player } of this.models.values()) {
+        player.preview.demo.clear()
+        player.preview.straight = false
+      }
+    }
     this.team = team
     this.synchronize()
   }
@@ -201,6 +207,7 @@ export class PlayerGroup {
   turnAround() {
     const player = this.current
     if (!player) return
+    player.preview.demo.turn()
     player.group.rotation.y =
       player.yaw === playerStart.yaw ? playerStart.yaw + Math.PI : playerStart.yaw
   }
@@ -269,7 +276,9 @@ export class PlayerGroup {
   }
 
   update(delta: number) {
-    for (const player of this.active.values()) player.update(delta)
+    let moving = false
+    for (const player of this.active.values()) if (player.update(delta)) moving = true
+    return moving
   }
 
   get diagnostics() {

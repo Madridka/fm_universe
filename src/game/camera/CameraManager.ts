@@ -6,6 +6,10 @@ import { pitch } from '../config/pitch.config'
 type PreviewTarget = { position: Vector3; height: number; yaw: number }
 type TeamBounds = PreviewTarget & { width: number }
 
+function snapshot({ position, height, yaw }: PreviewTarget) {
+  return { position: position.clone(), height, yaw }
+}
+
 export const directions = {
   front: 'Спереди',
   back: 'Сзади',
@@ -27,6 +31,8 @@ export class CameraManager {
   private active = 0
   private testView?: TestCamera
   private character?: PreviewTarget
+  private player: PreviewTarget
+  private readonly tracked = new Vector3()
   private width = 1
   private height = 1
   private inset = 0
@@ -34,9 +40,10 @@ export class CameraManager {
 
   constructor(
     canvas: HTMLCanvasElement,
-    private player: PreviewTarget,
+    player: PreviewTarget,
     private team: TeamBounds,
   ) {
+    this.player = snapshot(player)
     this.controls = new OrbitControls(this.camera, canvas)
     this.controls.enableDamping = true
     this.controls.dampingFactor = optics.damping
@@ -54,9 +61,7 @@ export class CameraManager {
 
   test(view: TestCamera, player?: PreviewTarget) {
     this.testView = view
-    this.character = player
-      ? { position: player.position.clone(), height: player.height, yaw: player.yaw }
-      : undefined
+    this.character = player && snapshot(player)
     this.reset()
   }
 
@@ -66,11 +71,13 @@ export class CameraManager {
     const position = camera.position.clone()
     const target = controls.target.clone()
     const cursor = controls.cursor.clone()
+    const tracked = this.tracked.clone()
     return () => {
       this.active = active
       this.testView = testView
       this.character = character
       this.reset()
+      this.tracked.copy(tracked)
       if (!controls.enabled) return
       camera.position.copy(position)
       controls.target.copy(target)
@@ -93,25 +100,41 @@ export class CameraManager {
 
   follow(player: PreviewTarget, team: TeamBounds) {
     const previous = this.player
-    this.player = player
+    this.player = snapshot(player)
     this.team = team
-    if (this.name === 'Team Preview') {
-      this.fitTeam()
+    // При смене роста без слежения вид остаётся у прежней точки съёмки.
+    const anchor = previous.position.equals(player.position) ? this.tracked : player.position
+    if (this.name !== 'Player Preview') {
+      this.tracked.copy(anchor)
+      if (this.name === 'Team Preview') this.fitTeam()
       return
     }
-    if (this.name !== 'Player Preview') return
     const { controls, camera } = this
     // Сохраняем направление, масштаб и высоту точки осмотра относительно роста.
     const ratio = player.height / previous.height
     for (const point of [camera.position, controls.target, controls.cursor]) {
-      point.sub(previous.position).multiplyScalar(ratio).add(player.position)
+      point.sub(this.tracked).multiplyScalar(ratio).add(anchor)
     }
+    this.tracked.copy(anchor)
     controls.maxTargetRadius = player.height * 0.51
     controls.update()
   }
 
+  // Координаты нужны для быстрых ракурсов даже при выключенном слежении.
+  // При его включении переносим весь орбитальный вид на пропущенный путь.
+  track(position: Vector3, follow: boolean) {
+    this.player.position.copy(position)
+    if (!follow || this.tracked.equals(position)) return
+    if (this.testView || (this.name !== 'Player Preview' && this.name !== 'Free')) return
+    this.camera.position.sub(this.tracked).add(position)
+    this.controls.target.sub(this.tracked).add(position)
+    this.controls.cursor.sub(this.tracked).add(position)
+    this.tracked.copy(position)
+  }
+
   focusFace() {
     if (this.name !== 'Player Preview') return
+    this.track(this.player.position, true)
     const { camera, controls, player } = this
     const offset = camera.position.clone().sub(controls.target).setLength(0.66)
     controls.target.copy(player.position)
@@ -126,6 +149,7 @@ export class CameraManager {
   // запястья в текущей позе, в том числе у игроков с нестандартными плечами.
   inspect(view: PreviewView, hand?: Vector3) {
     if (this.name !== 'Player Preview') return
+    this.track(this.player.position, true)
     this.settle()
     const { camera, controls, player } = this
     const { height, position, yaw } = player
@@ -165,6 +189,7 @@ export class CameraManager {
 
   reset() {
     if (this.controls.enabled) this.settle()
+    this.tracked.copy(this.player.position)
     const preset = this.preset
     const preview = preset.name === 'Player Preview'
     const { camera, controls } = this

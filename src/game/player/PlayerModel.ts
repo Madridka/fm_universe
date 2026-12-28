@@ -3,7 +3,7 @@ import { createBeardGeometry } from './geometry/BeardGeometry'
 import { allEquipment, type EquipmentLayers } from './geometry/ArmEquipment'
 import { bodyGeometryKey, createBodyGeometry, updateBodyCollar } from './geometry/BodyGeometry'
 import { createHairGeometry } from './geometry/HairGeometry'
-import { createHeadGeometry, recolorHead } from './geometry/HeadGeometry'
+import { createHeadGeometry, recolorHead, setHeadBlink } from './geometry/HeadGeometry'
 import {
   createKitTexture,
   inkKey,
@@ -36,6 +36,7 @@ function faceColors({ skinTone, face, hair }: PlayerAppearance) {
 export class PlayerModel {
   private equipment = allEquipment
   private faceDetails = true
+  private blink = 0
   readonly mesh: SkinnedMesh<BufferGeometry, MeshStandardMaterial>
   readonly head: Detail
   hair?: Detail
@@ -88,6 +89,11 @@ export class PlayerModel {
     )
   }
 
+  setBlink(amount: number) {
+    this.blink = amount
+    setHeadBlink(this.head.geometry, this.faceDetails ? amount : 0)
+  }
+
   // Временные слои не попадают в конфигурацию редактора и в сохранённую форму.
   setLayers({ accessories, extras, gloves, face }: EquipmentLayers & { face: boolean }) {
     const previous = this.equipment
@@ -104,6 +110,7 @@ export class PlayerModel {
     if (face !== this.faceDetails) {
       this.faceDetails = face
       recolorHead(this.head.geometry, this.config.appearance, face)
+      this.setBlink(this.blink)
     }
   }
 
@@ -258,6 +265,7 @@ export class PlayerModel {
       this.head.geometry.dispose()
       this.head.geometry = geometry
       if (!this.faceDetails) recolorHead(geometry, next, false)
+      this.setBlink(this.blink)
     } else if (faceColors(before) !== faceColors(next)) {
       recolorHead(this.head.geometry, next, this.faceDetails)
     }

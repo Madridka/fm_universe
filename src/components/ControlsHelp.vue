@@ -13,7 +13,8 @@ const columns = computed(() => {
     groups.set(command.category, group)
   }
   const entries = Array.from(groups)
-  return [entries.slice(0, 2), entries.slice(2)]
+  const split = groups.has('Анимации') ? 3 : 2
+  return [entries.slice(0, split), entries.slice(split)]
 })
 
 onMounted(() => dialog.value?.showModal())

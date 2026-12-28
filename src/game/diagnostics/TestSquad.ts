@@ -142,7 +142,7 @@ export class TestSquad {
         this.players.push(player)
         player.position.set(x, 0, z)
         player.group.rotation.y = yaw
-        player.update(i * 1.37)
+        player.updateReference(i * 1.37)
         this.root.add(player.group)
         if (i === 0) singleMs = performance.now() - start
       }
@@ -155,7 +155,7 @@ export class TestSquad {
 
   update(delta: number) {
     if (!this.root.visible) return
-    for (const player of this.players) player.update(delta)
+    for (const player of this.players) player.updateReference(delta)
   }
 
   changeAppearanceAndKit(cycle: number) {

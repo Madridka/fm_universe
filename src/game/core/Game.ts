@@ -3,14 +3,17 @@ import { CameraManager, type PreviewView } from '../camera/CameraManager'
 import { testCameraNames } from '../config/camera.config'
 import { Diagnostics, type DiagnosticState, type LiveStats } from '../diagnostics/Diagnostics'
 import { PlayerGroup } from '../player/PlayerGroup'
+import type { AnimationCommand, AnimationView } from '../player/animations/AnimationView'
 import { resolveAppearance, type PlayerData } from '../player/appearance'
 import type { FootballKitConfig } from '../player/kit/config'
 import { randomKit, randomColors } from '../player/kit/presets'
+import { animationShortcuts } from './AnimationShortcuts'
 import { createRenderer } from './Renderer'
 import { createScene, disposeResources } from './Scene'
 import { ShortcutRegistry, type CommandHint, type Shortcut } from './Shortcuts'
 
 export type GameState = {
+  animation: AnimationView | null
   kit: FootballKitConfig
   otherKit: FootballKitConfig
   help: boolean
@@ -51,6 +54,8 @@ export class Game {
   private readonly commands = this.createCommands()
   private lastSample = 0
   private lastFrame = 0
+  private animationVisible = false
+  private lastAnimationSample = 0
 
   constructor(
     private readonly container: HTMLElement,
@@ -92,6 +97,7 @@ export class Game {
     }
     const { players, selected, team, kit, otherKit } = this.group
     this.publish({
+      animation: this.group.current?.preview.view() ?? null,
       players,
       selected,
       team,
@@ -160,6 +166,21 @@ export class Game {
 
   toggleHelp() {
     this.help = !this.help
+    this.announce()
+  }
+
+  showAnimation(visible: boolean) {
+    this.animationVisible = visible
+    if (visible) this.announce()
+  }
+
+  animate(command: AnimationCommand) {
+    const player = this.group.current
+    if (!player || this.diagnostics.testing || (this.group.team && command.type === 'mode')) return
+    player.animate(command)
+    this.cameras.track(player.position, player.preview.follow)
+    this.diagnostics.invalidate()
+    this.renderer.shadowMap.needsUpdate = true
     this.announce()
   }
 
@@ -380,7 +401,7 @@ export class Game {
         category: 'Персонаж',
         label: 'Редактор',
         enabled: editorMode,
-        description: 'Внешность и экипировка',
+        description: 'Внешность, экипировка и анимации',
         action: () => this.toggleEditor(),
       },
       {
@@ -510,6 +531,7 @@ export class Game {
         action: () => {
           group.current?.toggleSkeleton()
           diagnostics.invalidate()
+          this.announce()
         },
       },
       {
@@ -539,17 +561,11 @@ export class Game {
         enabled: playerVisible,
         action: () => pose('test'),
       },
-      {
-        code: 'KeyP',
-        category: 'Диагностика',
-        label: 'Дыхание',
-        description: 'Пауза или продолжение',
-        enabled: playerVisible,
-        action: () => {
-          const player = group.current
-          if (player) player.paused = !player.paused
-        },
-      },
+      ...animationShortcuts(
+        (cmd) => this.animate(cmd),
+        playerVisible,
+        () => !group.team,
+      ),
     ])
   }
 
@@ -570,7 +586,11 @@ export class Game {
     this.lastFrame = now
     if (diagnostics.options.players) {
       if (diagnostics.testing) diagnostics.squad.update(delta)
-      else this.group.update(delta)
+      else if (this.group.update(delta)) {
+        renderer.shadowMap.needsUpdate = true
+        const player = this.group.current
+        if (player?.preview.straight) this.cameras.track(player.position, player.preview.follow)
+      }
     }
     const afterPlayers = measure ? performance.now() : 0
     this.cameras.update()
@@ -580,15 +600,26 @@ export class Game {
     if (measure) diagnostics.monitor.beginRender()
     const submit = measure ? performance.now() : 0
     renderer.render(this.world.scene, this.cameras.camera)
-    if (!measure) return
-    diagnostics.monitor.endRender(
-      now,
-      afterUpdate - start,
-      afterPlayers - start,
-      afterUpdate - afterPlayers,
-      performance.now() - submit,
-    )
-    if (now - this.lastSample < 250) return
+    if (measure)
+      diagnostics.monitor.endRender(
+        now,
+        afterUpdate - start,
+        afterPlayers - start,
+        afterUpdate - afterPlayers,
+        performance.now() - submit,
+      )
+    if (
+      this.animationVisible &&
+      this.editor &&
+      !this.hidden &&
+      !this.help &&
+      !diagnostics.testing &&
+      now - this.lastAnimationSample >= 100
+    ) {
+      this.lastAnimationSample = now
+      this.announce()
+    }
+    if (!measure || now - this.lastSample < 250) return
     this.lastSample = now
     if (diagnostics.running) this.announce()
     else if (this.debug && !this.hidden) this.report(diagnostics.snapshot())

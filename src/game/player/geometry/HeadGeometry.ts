@@ -21,6 +21,7 @@ export class HeadSurface {
   private readonly smoothing: number[] = []
   private readonly zones: number[] = []
   private readonly palette = new Map<Color, number>()
+  private readonly closed: Coordinates[] = []
 
   constructor(
     readonly color: Color,
@@ -36,7 +37,7 @@ export class HeadSurface {
     for (const i of row) this.smoothing[i] = amount
   }
 
-  row(points: Point[], color = this.color) {
+  row(points: Point[], color = this.color, blink?: (x: number) => Coordinates) {
     return points.map(([px, py, pz, tint = color]) => {
       const [x, y, z] = this.contour(px, py, pz)
       const index = this.positions.length / 3
@@ -47,6 +48,7 @@ export class HeadSurface {
       this.colors.push(tint.r, tint.g, tint.b)
       this.zones.push(this.palette.get(tint) ?? skin)
       this.positions.push(x / 1000, y / 1000, z / 1000)
+      if (blink) this.closed[index] = this.contour(...blink(px))
       return index
     })
   }
@@ -58,6 +60,7 @@ export class HeadSurface {
       const start = 3 * i
       this.colors.push(color.r, color.g, color.b)
       this.zones.push(this.palette.get(color) ?? skin)
+      if (this.closed[i]) this.closed[index] = this.closed[i]
       this.uv.push(this.uv[2 * i], this.uv[2 * i + 1])
       this.positions.push(
         this.positions[start],
@@ -144,8 +147,50 @@ export class HeadSurface {
     result.userData.zones = result.getAttribute('zone').array
     result.userData.shades = result.getAttribute('color').array.slice()
     result.deleteAttribute('zone')
+    // У границы века несколько копий с разными нормалями и цветами.
+    // Индекс после сварки позволяет найти их все на обеих половинах лица.
+    const closed: Coordinates[] = []
+    for (let i = 0; i < this.indices.length; i++) {
+      const target = this.closed[this.indices[i] % count]
+      if (target) closed[result.index!.getX(i)] = target
+    }
+    const blink: number[] = []
+    const position = result.getAttribute('position')
+    closed.forEach(([x, y, z], i) => {
+      const ox = position.getX(i)
+      blink.push(
+        i,
+        ox,
+        position.getY(i),
+        position.getZ(i),
+        (Math.sign(ox) * x) / 1000,
+        y / 1000,
+        z / 1000,
+      )
+    })
+    result.userData.blink = new Float32Array(blink)
+    result.userData.blinkAmount = 0
     return result
   }
+}
+
+// Буфер лица индивидуален. Двигаем только контуры глаз, сохраняя исходные
+// координаты для точного возвращения из любой промежуточной фазы.
+export function setHeadBlink(geometry: BufferGeometry, amount: number) {
+  const t = Math.max(0, Math.min(1, amount))
+  if (geometry.userData.blinkAmount === t) return
+  geometry.userData.blinkAmount = t
+  const points: Float32Array = geometry.userData.blink
+  const position = geometry.getAttribute('position')
+  for (let i = 0; i < points.length; i += 7) {
+    position.setXYZ(
+      points[i],
+      points[i + 1] * (1 - t) + points[i + 4] * t,
+      points[i + 2] * (1 - t) + points[i + 5] * t,
+      points[i + 3] * (1 - t) + points[i + 6] * t,
+    )
+  }
+  position.needsUpdate = true
 }
 
 // В памяти остаются исходные коэффициенты оттенков, а на GPU меняется только
@@ -328,6 +373,15 @@ function nose(
 }
 
 function eye(face: HeadSurface, low: number[], high: number[], style: EyebrowStyle) {
+  // Линия смыкания проходит ниже центра зрачка. Уголки остаются на месте,
+  // верхнее веко проходит большую часть пути, нижнее слегка поднимается.
+  function closed(x: number): Coordinates {
+    // Все ряды радужки и блика сходятся в три точки по ширине радужки.
+    // Так при закрытии светлые грани полностью скрыты даже в профиль.
+    const dx = Math.abs(x - 32) > 8 ? x - 32 : Math.round((x - 32) / 5) * 5
+    const d = Math.abs(dx)
+    return [32 + dx, 63.5 + d * (x < 32 ? 0.045 : 0.095), 88.6 - d * (x < 32 ? 0.08 : 0.46)]
+  }
   const shadow = face.color.clone().multiply(new Color('#e3c7bc'))
   const crease = shadow.clone().multiplyScalar(0.69)
   const brow = face.pigment(browZone)
@@ -366,6 +420,10 @@ function eye(face: HeadSurface, low: number[], high: number[], style: EyebrowSty
       [44, 69, 83],
     ],
     crease,
+    (x) => {
+      const [, y, z] = closed(x)
+      return [x, y + 1.6, z]
+    },
   )
   const fold = face.row(
     [
@@ -395,6 +453,7 @@ function eye(face: HeadSurface, low: number[], high: number[], style: EyebrowSty
       [44, 64.3, 83],
     ],
     white,
+    closed,
   )
   const top = face.row(
     [
@@ -405,6 +464,7 @@ function eye(face: HeadSurface, low: number[], high: number[], style: EyebrowSty
       [44, 67.5, 83],
     ],
     white,
+    closed,
   )
   const middle = face.row(
     [
@@ -415,6 +475,7 @@ function eye(face: HeadSurface, low: number[], high: number[], style: EyebrowSty
       [44, 66, 83.5],
     ],
     white,
+    closed,
   )
   for (const row of [top, middle, bottom]) {
     row.unshift(inner)
@@ -445,6 +506,7 @@ function eye(face: HeadSurface, low: number[], high: number[], style: EyebrowSty
       [37.6, 67, 87.2],
     ],
     pupil,
+    closed,
   )
   const lit = [inner, middle[1], ...face.tint([glint[0], glint[5]], white), middle[5], outer]
   face.join(bottom.slice(0, 3), middle.slice(0, 3))
@@ -459,6 +521,7 @@ function eye(face: HeadSurface, low: number[], high: number[], style: EyebrowSty
       [35, 65, 88.5],
     ],
     pupil,
+    closed,
   )
   face.join(
     [irisBottom[0], irisBottom[0], irisBottom[1], irisBottom[2], irisBottom[2]],

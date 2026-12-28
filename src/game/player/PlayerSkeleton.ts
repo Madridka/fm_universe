@@ -11,7 +11,9 @@ import type { PlayerAppearance } from './player.config'
 
 export const bindHeight = 1.85
 export const armAngle = 0.64
-const ankle = 0.095
+export const ankle = 0.095
+export const ankleX = 0.155
+export const ankleZ = -0.055
 const pelvis = 0.975
 const collar = 1.536
 
@@ -51,7 +53,7 @@ function proportions({ height, weight, bodyType, shoulders }: PlayerAppearance) 
     return y + delta
   }
   function legCenter(y: number) {
-    return 0.155 + ((y - ankle) * (hipX - 0.155)) / (pelvis - ankle)
+    return ankleX + ((y - ankle) * (hipX - ankleX)) / (pelvis - ankle)
   }
   return {
     build,
@@ -87,7 +89,7 @@ export function createRig(appearance: PlayerAppearance) {
   const size = proportions(appearance)
   const { build, hipHeight, hipX, thighLength, torsoScale, armScale } = size
   const root = joint('Root', null, 0, 0, 0)
-  const hips = joint('Hips', root, 0, hipHeight, -0.055)
+  const hips = joint('Hips', root, 0, hipHeight, ankleZ)
   const spine = joint('Spine', hips, 0, 0.118 * torsoScale, 0.003)
   const chest = joint('Chest', spine, 0, 0.205 * torsoScale, 0.012)
   const neck = joint('Neck', chest, 0, 0.238 * torsoScale, 0.006)
@@ -112,7 +114,7 @@ export function createRig(appearance: PlayerAppearance) {
     const hand = joint(side + 'Hand', foreArm, dx * foreArmLength, dy * foreArmLength, 0)
     const bindElbow = bindShoulder.clone().add(foreArm.position)
     const bindWrist = bindElbow.clone().add(hand.position)
-    const step = (sign * (0.155 - hipX)) / 2
+    const step = (sign * (ankleX - hipX)) / 2
     const upperLeg = joint(side + 'UpperLeg', hips, sign * hipX, 0, 0)
     const lowerLeg = joint(side + 'LowerLeg', upperLeg, step, -thighLength, 0)
     const foot = joint(side + 'Foot', lowerLeg, step, -thighLength, 0)

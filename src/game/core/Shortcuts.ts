@@ -1,7 +1,7 @@
 export interface CommandHint {
   label: string
   description: string
-  category: 'Общие' | 'Камера' | 'Персонаж' | 'Экипировка' | 'Редактор' | 'Диагностика'
+  category: 'Общие' | 'Камера' | 'Персонаж' | 'Экипировка' | 'Анимации' | 'Редактор' | 'Диагностика'
   keys: string[]
 }
 

@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test'
+import { animationShortcuts } from '../src/game/core/AnimationShortcuts'
 import { ShortcutRegistry, type Shortcut } from '../src/game/core/Shortcuts'
+import type { AnimationCommand } from '../src/game/player/animations/AnimationView'
 
 const command: Shortcut = {
   code: 'KeyH',
@@ -50,4 +52,48 @@ test('Справка формируется из активных привязо
   expect(registry.hints().map((item) => item.keys)).toEqual([['H'], ['Shift', 'H']])
   active = true
   expect(registry.hints().at(-1)?.keys).toEqual(['ЛКМ'])
+})
+
+test('Анимации сохраняют цифры для камер и учитывают режим показа игрока', () => {
+  let visible = true
+  let single = true
+  const sent: AnimationCommand[] = []
+  const shortcuts = animationShortcuts(
+    (cmd) => sent.push(cmd),
+    () => visible,
+    () => single,
+  )
+  const cameras = Array.from({ length: 7 }, (_, i) => ({ ...command, code: 'Digit' + (i + 1) }))
+  const registry = new ShortcutRegistry([...cameras, ...shortcuts])
+  const keys = () =>
+    registry
+      .hints()
+      .filter((item) => item.category === 'Анимации')
+      .map((item) => item.keys.join('+'))
+  expect(keys()).toEqual([
+    'Shift+1',
+    'Shift+2',
+    'Shift+3',
+    'Shift+4',
+    'Shift+5',
+    'Shift+6',
+    'Shift+7',
+    'P',
+    'Shift+P',
+    'D',
+  ])
+  for (const shortcut of shortcuts) shortcut.action({} as KeyboardEvent)
+  expect(sent).toEqual([
+    ...['static', 'idle', 'walk', 'jog', 'run', 'sprint', 'auto'].map((value) => ({
+      type: 'state',
+      value,
+    })),
+    { type: 'togglePause' },
+    { type: 'reset' },
+    { type: 'mode' },
+  ])
+  single = false
+  expect(keys()).not.toContain('D')
+  visible = false
+  expect(keys()).toEqual([])
 })
