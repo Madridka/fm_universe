@@ -1,8 +1,15 @@
 import { MathUtils } from 'three'
+import { wrapAngle } from '../../movement/PlayerMotion'
 import type { PlayerRig } from '../PlayerSkeleton'
-import { stateSpeeds, type AnimationChoice, type PlayerAnimationState } from './AnimationView'
-import { idle, mixGait, motionStyle, sampleGait } from './Gait'
+import {
+  stateSpeeds,
+  type AnimationChoice,
+  type MotionDirection,
+  type PlayerAnimationState,
+} from './AnimationView'
+import { adaptGait, idle, mixGait, motionStyle, sampleGait } from './Gait'
 import { Locomotion } from './Locomotion'
+import { aimHead, directionFor, neutralMotion } from './MotionPose'
 
 // Внешний источник уже знает реальную скорость. Положение и поворот
 // группы задаёт вызывающий код, углы измеряются от +Z в радианах.
@@ -11,6 +18,10 @@ export interface PlayerAnimationInput {
   speed: number
   movementAngle: number
   facingAngle: number
+  lookAngle?: number
+  acceleration?: number
+  turnRate?: number
+  defensive?: boolean
 }
 
 export class PlayerAnimation {
@@ -22,10 +33,13 @@ export class PlayerAnimation {
   private duration = 0
   private elapsed = 0
   private clock = 0
-  private gaze = 0
+  private readonly weights = neutralMotion()
+  private facing = 0
+  direction: MotionDirection = 'forward'
   private disposed = false
   private cycle = 0
   private frequency = 0
+  private stoppingStride = 0
   choice: AnimationChoice = 'idle'
   state: PlayerAnimationState = 'idle'
   target: PlayerAnimationState = 'idle'
@@ -54,6 +68,9 @@ export class PlayerAnimation {
   }
   get speed() {
     return this.gait.speed
+  }
+  get lookAngle() {
+    return wrapAngle(this.facing + this.motion.headYaw)
   }
   get targetSpeed() {
     return this.to.speed
@@ -91,6 +108,7 @@ export class PlayerAnimation {
   private select(choice: AnimationChoice, speed: number) {
     if (this.disposed || !Number.isFinite(speed)) return
     if (choice === this.choice && speed === this.targetSpeed && !this.paused) return
+    this.clearMotion()
     this.choice = choice
     this.target = sampleGait(this.to, speed, choice === 'static')
     Object.assign(this.from, this.gait)
@@ -122,9 +140,9 @@ export class PlayerAnimation {
       this.style,
       this.clock,
       this.cycle,
-      2 * this.stepLength,
-      travel,
-      this.gaze,
+      this.stoppingStride || 2 * this.stepLength,
+      this.stoppingStride ? null : travel,
+      this.weights,
     )
   }
 
@@ -136,9 +154,31 @@ export class PlayerAnimation {
   }
 
   reset() {
-    this.clock = this.cycle = this.gaze = 0
+    this.clock = this.cycle = 0
+    this.clearMotion()
     this.settle()
     this.evaluate(null)
+  }
+
+  private clearMotion() {
+    Object.assign(this.weights, neutralMotion())
+    this.facing = 0
+    this.stoppingStride = 0
+    this.direction = 'forward'
+  }
+
+  resetForMotion(facingAngle = 0, defensive = false) {
+    this.choice = 'auto'
+    this.target = defensive ? 'defensiveIdle' : 'idle'
+    Object.assign(this.to, idle)
+    this.clearMotion()
+    this.weights.guard = defensive ? 1 : 0
+    this.facing = facingAngle
+    this.cycle = this.style.phase
+    this.clock = this.style.phase * this.style.breath
+    this.settle()
+    this.evaluate(null)
+    this.resume()
   }
 
   seek(phase: number) {
@@ -155,28 +195,85 @@ export class PlayerAnimation {
 
   update(input: number | PlayerAnimationInput) {
     if (this.paused || this.disposed) return 0
-    const dt = typeof input === 'number' ? input : input.deltaTime
-    if (!Number.isFinite(dt) || dt <= 0) return 0
+    const delta = typeof input === 'number' ? input : input.deltaTime
+    if (!Number.isFinite(delta) || delta <= 0) return 0
+    const dt = Math.min(delta, 0.2)
     if (typeof input !== 'number') {
       if (
         !Number.isFinite(input.speed) ||
-        !Number.isFinite(input.facingAngle - input.movementAngle)
+        !Number.isFinite(input.facingAngle - input.movementAngle) ||
+        !Number.isFinite(input.lookAngle ?? 0) ||
+        !Number.isFinite(input.acceleration ?? 0) ||
+        !Number.isFinite(input.turnRate ?? 0)
       )
         return 0
-      this.choice = 'auto'
-      this.target = sampleGait(this.to, MathUtils.clamp(input.speed, 0, 10))
-      this.settle()
-      const look =
-        MathUtils.euclideanModulo(input.facingAngle - input.movementAngle + Math.PI, 2 * Math.PI) -
-        Math.PI
-      this.gaze = MathUtils.damp(
-        this.gaze,
-        MathUtils.clamp(look, -0.75, 0.75),
-        10,
-        Math.min(dt, 0.2),
-      )
+      this.applyMotion(input, dt)
     }
-    return this.advance(Math.min(dt, 0.2))
+    return this.advance(dt)
+  }
+
+  private applyMotion(input: PlayerAnimationInput, dt: number) {
+    const { facingAngle, movementAngle, defensive, acceleration = 0, turnRate = 0 } = input
+    const speed = Math.max(0, input.speed)
+    const relative = wrapAngle(movementAngle - facingAngle)
+    this.direction = directionFor(speed ? relative : 0, this.speed ? this.direction : undefined)
+    this.choice = 'auto'
+    this.target = sampleGait(this.to, Math.min(speed, 10))
+    this.to.speed = speed
+    if (!speed && defensive) this.target = 'defensiveIdle'
+    else if (this.direction === 'left') this.target = 'strafeLeft'
+    else if (this.direction === 'right') this.target = 'strafeRight'
+    else if (this.direction.startsWith('backward')) this.target = 'backpedal'
+
+    // Сглаживаем только позу. Скорость берём из текущего снимка без
+    // повторного разгона или торможения и без зависимости от стиля игрока.
+    const weights = this.weights
+    weights.guard = MathUtils.damp(weights.guard, defensive ? 1 : 0, 12, dt)
+    weights.effort = MathUtils.damp(
+      weights.effort,
+      MathUtils.clamp(acceleration / 5, -1, 1),
+      12,
+      dt,
+    )
+    const pivot =
+      MathUtils.clamp(turnRate / Math.PI, -1, 1) * (1 - MathUtils.smoothstep(speed, 0, 1))
+    weights.pivot = MathUtils.damp(weights.pivot, pivot, 20, dt)
+    if (Math.abs(weights.pivot) < 0.001) weights.pivot = 0
+    if (!speed && !weights.pivot && (this.speed || this.stoppingStride)) {
+      // Даже при мгновенной остановке внешнего источника даём стопам
+      // опуститься. Фаза заморожена, скорость и пройденный путь уже нулевые.
+      const fade = Math.exp(-16 * dt)
+      this.stoppingStride = (this.stoppingStride || 2 * this.stepLength) * fade
+      if (this.stoppingStride < 0.005) this.stoppingStride = 0
+      else {
+        Object.assign(this.to, this.gait)
+        this.to.speed = this.to.cycles = 0
+        this.to.moving *= fade
+      }
+    } else {
+      this.stoppingStride = 0
+      const blend = this.speed && speed ? 1 - Math.exp(-16 * dt) : 1
+      weights.side = MathUtils.lerp(weights.side, speed ? Math.sin(relative) : 0, blend)
+      weights.forward = MathUtils.lerp(weights.forward, speed ? Math.cos(relative) : 0, blend)
+      adaptGait(this.to, weights.side, weights.forward, Math.abs(weights.pivot))
+    }
+    this.settle()
+
+    this.facing = facingAngle
+    // Старый четырёхпольный вызов из 3.1 сохраняет прежний поворот головы.
+    // Новый источник передаёт undefined для свободного взгляда.
+    const legacy = !(
+      'lookAngle' in input ||
+      'acceleration' in input ||
+      'turnRate' in input ||
+      'defensive' in input
+    )
+    const gaze = legacy
+      ? -relative
+      : input.lookAngle === undefined
+        ? undefined
+        : wrapAngle(input.lookAngle - facingAngle)
+    aimHead(weights, gaze, this.motion.headYaw, dt)
   }
 
   // Шаг часов для клипов и демонстрации общий. Дробим только интеграл

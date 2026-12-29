@@ -60,13 +60,16 @@ onBeforeUnmount(() => game?.dispose())
     />
     <AppearanceEditor
       v-if="state?.editor"
-      v-show="!state.hidden && !state.diagnostics.testing"
+      v-show="!state.hidden && (!state.diagnostics.testing || state.diagnostics.movement)"
       :players="state.players"
       :selected="state.selected"
       :team="state.team"
       :kit="state.kit"
       :other-kit="state.otherKit"
       :animation="state.animation"
+      :movement="state.diagnostics.movement"
+      @demo="game?.diagnostics.startMovement($event)"
+      @move="game?.diagnostics.move($event)"
       @animation-visible="game?.showAnimation($event)"
       @animate="game?.animate($event)"
       @kit="(kit, goalkeeper) => game?.changeKit(kit, goalkeeper)"

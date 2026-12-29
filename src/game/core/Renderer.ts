@@ -11,6 +11,9 @@ export function createRenderer() {
   // Карта обновляется при смене позы. Дыхание меньше текселя карты теней.
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.needsUpdate = true
-  renderer.domElement.setAttribute('aria-label', 'fm_universe — футбольный стадион, камеры 1–7')
+  renderer.domElement.setAttribute(
+    'aria-label',
+    'FM Universe — футбольный стадион, управление по H',
+  )
   return renderer
 }

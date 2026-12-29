@@ -74,6 +74,10 @@ export class PlayerGroup {
     return this.active.get(this.selected)
   }
 
+  get selectedConfig() {
+    return configuration(this.players[this.selected], this.kit)
+  }
+
   get count() {
     return this.active.size
   }

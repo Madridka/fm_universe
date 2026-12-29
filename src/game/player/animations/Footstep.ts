@@ -1,6 +1,7 @@
 import { MathUtils, Quaternion, Vector3 } from 'three'
 import { ankle, ankleX, ankleZ, type Limb, type PlayerRig } from '../PlayerSkeleton'
 import type { Gait, MotionStyle } from './Gait'
+import type { PoseWeights } from './MotionPose'
 
 const { lerp, smoothstep } = MathUtils
 const { sin, cos } = Math
@@ -54,13 +55,16 @@ export class Footstep {
     length: number,
     breadth: number,
     travel: number | null,
+    weights: PoseWeights,
   ) {
     const { moving, stance, running, landing } = gait
+    const { side, forward, guard, pivot } = weights
+    const rest = ankleX + 0.075 * guard
     if (!moving) {
       this.locked = false
       this.correction = 0
       this.supported = true
-      this.roll(limb, 0, 0, limb.sign * ankleX, ankleZ)
+      this.roll(limb, 0, 0, limb.sign * rest, ankleZ)
       return
     }
     const support = phase <= stance
@@ -69,7 +73,17 @@ export class Footstep {
     // В переносе бедро обходит вторую штанину. На опоре колея постоянна.
     const spread = smoothstep(swing, 0, 0.32) * (1 - smoothstep(swing, 0.4, 0.82))
     const lane = lerp(0.125, 0.093, running) + 0.08 * breadth
-    const x = limb.sign * lerp(ankleX, lerp(lane, 0.145 + 0.052 * breadth, spread), moving)
+    const narrow = lerp(lane, 0.145 + 0.052 * breadth, spread)
+    // В поперечном шаге обе стопы проходят одинаковое расстояние на
+    // опоре. Сдвиг фаз разводит ноги, затем отстающая нога подтягивается.
+    // Для больших углов оставляем зазор между бутсами даже в узкой фазе.
+    const lateral = MathUtils.clamp(side * stride * stance, -0.35, 0.35)
+    const width = Math.max(
+      lerp(rest, lerp(narrow, 0.26, Math.abs(side)), moving),
+      0.087 + Math.abs(lateral) * 0.5,
+    )
+    const x =
+      limb.sign * width + lateral * (support ? 0.5 - phase / stance : smoothstep(swing, 0, 1) - 0.5)
     const ahead = landing * stride * stance
     let anchor = ahead - stride * phase
     let pitch: number
@@ -101,7 +115,10 @@ export class Footstep {
       // вперёд и уже до приземления начинает двигаться назад.
       const returnPhase = 0.2 - 0.04 * running
       const rear = back - returnPhase * (0.39 - 0.13 * running) * distance
-      if (swing < returnPhase)
+      if (forward < 0) {
+        const tangent = -Math.min(distance, 0.65)
+        anchor = arc(swing, back, ahead, tangent, tangent)
+      } else if (swing < returnPhase)
         anchor = arc(swing / returnPhase, back, rear, -returnPhase * distance, 0)
       else if (swing < apex)
         anchor = arc((swing - returnPhase) / (apex - returnPhase), rear, reach, 0, 0)
@@ -113,7 +130,9 @@ export class Footstep {
       pitch * moving,
       clearance,
       x,
-      ankleZ + anchor + this.correction * (1 - smoothstep(swing, 0, 0.55)),
+      ankleZ +
+        forward * (anchor + this.correction * (1 - smoothstep(swing, 0, 0.55))) -
+        limb.sign * pivot * 0.046 * cos(phase * 2 * Math.PI),
     )
   }
 

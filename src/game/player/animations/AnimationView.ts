@@ -1,6 +1,19 @@
 export const stateSpeeds = { static: 0, idle: 0, walk: 1.5, jog: 3, run: 5, sprint: 8 } as const
-export type PlayerAnimationState = keyof typeof stateSpeeds
-export type AnimationChoice = PlayerAnimationState | 'auto'
+export type AnimationChoice = keyof typeof stateSpeeds | 'auto'
+export type PlayerAnimationState =
+  keyof typeof stateSpeeds | 'strafeLeft' | 'strafeRight' | 'backpedal' | 'defensiveIdle'
+
+export const directions = [
+  'forward',
+  'forwardLeft',
+  'left',
+  'backwardLeft',
+  'backward',
+  'backwardRight',
+  'right',
+  'forwardRight',
+] as const
+export type MotionDirection = (typeof directions)[number]
 export type Marker = 'skeleton' | 'joints' | 'contacts' | 'direction' | 'surface'
 
 export type AnimationCommand =

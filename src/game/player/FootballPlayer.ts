@@ -1,4 +1,5 @@
 import { Group, type BufferGeometry, type Scene } from 'three'
+import { lookAngle, motionSpeed, movementAngle, type PlayerMotion } from '../movement/PlayerMotion'
 import { AnimationMarkers } from './animations/AnimationMarkers'
 import { AnimationPreview } from './animations/AnimationPreview'
 import type { AnimationCommand } from './animations/AnimationView'
@@ -22,6 +23,7 @@ export class FootballPlayer {
   private referenceTime = 0
   private controller?: PlayerAnimation
   private playback?: AnimationPreview
+  private motionInput?: PlayerAnimationInput
 
   constructor(
     config: PlayerConfig,
@@ -102,6 +104,22 @@ export class FootballPlayer {
     return moving
   }
 
+  // Готовый снимок симуляции. Ни перемещение, ни ускорение повторно не интегрируются.
+  applyMotion(state: PlayerMotion, deltaTime: number) {
+    const input = (this.motionInput ??= { deltaTime, speed: 0, facingAngle: 0, movementAngle: 0 })
+    this.position.set(state.positionX, 0, state.positionZ)
+    this.group.rotation.y = state.facingAngle
+    input.deltaTime = deltaTime
+    input.speed = motionSpeed(state)
+    input.movementAngle = movementAngle(state)
+    input.facingAngle = state.facingAngle
+    input.lookAngle = lookAngle(state)
+    input.acceleration = state.acceleration
+    input.turnRate = state.turnRate
+    input.defensive = state.defensive
+    this.update(input)
+  }
+
   animate(command: AnimationCommand) {
     if (this.pose && !['marker', 'diagnostics', 'rate', 'mode', 'follow'].includes(command.type)) {
       this.pose = undefined
@@ -125,7 +143,7 @@ export class FootballPlayer {
     footprints.visible = this.pose !== 'test'
     // Общий шаблон теней остаётся общим для всех стоящих игроков.
     // Движущемуся игроку достаточно одного малого буфера на обе стопы.
-    const moving = !this.pose && animation.speed > 0
+    const moving = !this.pose && (animation.speed > 0 || !!this.motionInput)
     if (!moving) {
       if (footprints.geometry !== restShadow) {
         footprints.geometry = restShadow

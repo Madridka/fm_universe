@@ -36,7 +36,7 @@ const officialKit = updateKit(defaultKit, {
   shortsNumberColor: 'primary',
 })
 
-function placement(index: number) {
+export function testPlacement(index: number) {
   if (index < 22) {
     const team = Math.floor(index / 11)
     const direction = team === 0 ? 1 : -1
@@ -77,7 +77,7 @@ function placement(index: number) {
 // Номер слота определяет независимый seed. Численность и порядок прошлых
 // запусков не участвуют в выборе внешности, экипировки или координат.
 export function testPlayer(index: number, seed: number) {
-  const { x, z, yaw, number, goalkeeper, design } = placement(index)
+  const { x, z, yaw, number, goalkeeper, design } = testPlacement(index)
   const playerSeed = (seed + Math.imul(index, 0x9e3779b9)) >>> 0
   const appearance = generatePlayerAppearance(playerSeed, {
     accessories: {
@@ -99,7 +99,7 @@ export function testPlayer(index: number, seed: number) {
       shirtNumber: number,
     },
   }
-  return { config, x, z, yaw }
+  return { config, x, z, yaw, playerSeed }
 }
 
 export class TestSquad {
@@ -124,7 +124,7 @@ export class TestSquad {
     return this.players[0]
   }
 
-  generate(count: number, seed: number) {
+  generate(count: number, seed: number, single?: PlayerConfig) {
     if (!playerCounts.some((n) => n === count)) throw new Error('Недопустимое число игроков.')
     if (!Number.isInteger(seed) || seed < 0 || seed > maxSeed) throw new Error('Недопустимый seed.')
     this.clear()
@@ -137,8 +137,11 @@ export class TestSquad {
     let singleMs = 0
     try {
       for (let i = 0; i < count; i++) {
-        const { config, x, z, yaw } = testPlayer(i, seed)
-        const player = new FootballPlayer(config, this.resources)
+        const { config, x, z, yaw, playerSeed } =
+          count === 1 && single
+            ? { config: single, x: 0, z: 0, yaw: 0, playerSeed: seed }
+            : testPlayer(i, seed)
+        const player = new FootballPlayer(config, this.resources, playerSeed)
         this.players.push(player)
         player.position.set(x, 0, z)
         player.group.rotation.y = yaw

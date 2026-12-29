@@ -8,9 +8,10 @@ import { resolveAppearance, type PlayerData } from '../player/appearance'
 import type { FootballKitConfig } from '../player/kit/config'
 import { randomKit, randomColors } from '../player/kit/presets'
 import { animationShortcuts } from './AnimationShortcuts'
+import { movementShortcuts } from './MovementShortcuts'
 import { createRenderer } from './Renderer'
 import { createScene, disposeResources } from './Scene'
-import { ShortcutRegistry, type CommandHint, type Shortcut } from './Shortcuts'
+import { ShortcutRegistry, type CommandHint, type Gesture, type Shortcut } from './Shortcuts'
 
 export type GameState = {
   animation: AnimationView | null
@@ -51,7 +52,10 @@ export class Game {
   private hidden = false
   private beforeTest?: { debug: boolean; hidden: boolean }
   private beforeRun?: { debug: boolean; hidden: boolean }
-  private readonly commands = this.createCommands()
+  private readonly registries = this.createCommands()
+  private get commands() {
+    return this.diagnostics.movement ? this.registries.movement : this.registries.normal
+  }
   private lastSample = 0
   private lastFrame = 0
   private animationVisible = false
@@ -71,6 +75,9 @@ export class Game {
     document.addEventListener('visibilitychange', this.visibility)
     window.addEventListener('resize', this.resizeWindow)
     window.addEventListener('keydown', this.handleKey)
+    window.addEventListener('keyup', this.releaseKey)
+    window.addEventListener('blur', this.releaseControls)
+    document.addEventListener('focusin', this.focusInput)
     canvas.addEventListener('click', this.pick)
     canvas.addEventListener('webglcontextlost', this.releaseContext)
     canvas.addEventListener('webglcontextrestored', this.restore)
@@ -82,7 +89,7 @@ export class Game {
   private announce() {
     if (this.diagnostics.testing && !this.beforeTest) {
       this.beforeTest = { debug: this.debug, hidden: this.hidden }
-      this.debug = true
+      this.debug = !this.diagnostics.movement
       this.hidden = false
     }
     if (this.diagnostics.running) {
@@ -128,6 +135,7 @@ export class Game {
   }
 
   private visibility = () => {
+    this.releaseControls()
     this.diagnostics.visibility(document.hidden)
     this.lastFrame = 0
   }
@@ -148,9 +156,10 @@ export class Game {
     ) {
       this.renderer.setSize(width, height, false)
     }
-    const panel = this.diagnostics.testing
-      ? null
-      : this.container.querySelector<HTMLElement>('.appearance-editor')
+    const panel =
+      this.diagnostics.testing && !this.diagnostics.movement
+        ? null
+        : this.container.querySelector<HTMLElement>('.appearance-editor')
     const right = panel?.offsetWidth && width >= 660 ? width - panel.offsetLeft + 12 : 0
     const bottom =
       panel?.offsetHeight && width < 660 ? Math.min(height * 0.55, height - panel.offsetTop) : 0
@@ -165,6 +174,7 @@ export class Game {
   }
 
   toggleHelp() {
+    this.releaseControls()
     this.help = !this.help
     this.announce()
   }
@@ -248,6 +258,17 @@ export class Game {
   }
 
   private handleKey = (event: KeyboardEvent) => this.commands.dispatch(event, this.help)
+  private releaseKey = (event: KeyboardEvent) => {
+    this.diagnostics.movement?.single?.keys.delete(event.code)
+  }
+  private releaseControls = () => this.diagnostics.movement?.single?.keys.clear()
+  private focusInput = (event: FocusEvent) => {
+    if (
+      event.target instanceof Element &&
+      event.target.matches('input,textarea,[contenteditable=true]')
+    )
+      this.releaseControls()
+  }
 
   private createCommands() {
     const group = this.group
@@ -300,7 +321,7 @@ export class Game {
       },
     }))
 
-    return new ShortcutRegistry([
+    const commands: (Gesture | Shortcut)[] = [
       {
         code: 'KeyH',
         category: 'Общие',
@@ -507,7 +528,11 @@ export class Game {
         shift: true,
         category: 'Диагностика',
         label: 'Производительность',
-        description: 'Монитор, слои сцены и тесты',
+        get description() {
+          return diagnostics.movement
+            ? 'Показать или скрыть монитор'
+            : 'Монитор, слои сцены и тесты'
+        },
         context: 'global',
         action: () => this.toggleMonitor(),
       },
@@ -515,7 +540,9 @@ export class Game {
         code: 'KeyM',
         category: 'Диагностика',
         label: 'Нагрузочная сцена',
-        description: 'Войти или вернуться в редактор',
+        get description() {
+          return diagnostics.testing ? 'Вернуться в редактор' : 'Войти в нагрузочную сцену'
+        },
         enabled: () => !diagnostics.running,
         action: () => {
           if (diagnostics.testing) diagnostics.exit()
@@ -566,7 +593,20 @@ export class Game {
         playerVisible,
         () => !group.team,
       ),
-    ])
+    ]
+    // Удержание E/D управляет игроком только в отдельном контексте.
+    // Справка и обработчик клавиатуры читают один и тот же активный реестр.
+    const common = commands.filter(
+      (command) =>
+        command.category === 'Общие' ||
+        ('code' in command
+          ? command.code === 'KeyR' || command.code === 'KeyH' || command.code === 'KeyM'
+          : command.category === 'Камера'),
+    )
+    return {
+      normal: new ShortcutRegistry(commands),
+      movement: new ShortcutRegistry([...common, ...movementShortcuts(diagnostics)]),
+    }
   }
 
   private restartSample() {
@@ -585,7 +625,9 @@ export class Game {
     const delta = this.lastFrame ? Math.min((now - this.lastFrame) / 1000, 0.1) : 0
     this.lastFrame = now
     if (diagnostics.options.players) {
-      if (diagnostics.testing) diagnostics.squad.update(delta)
+      if (diagnostics.movement) {
+        if (diagnostics.movement.update(delta)) renderer.shadowMap.needsUpdate = true
+      } else if (diagnostics.testing) diagnostics.squad.update(delta)
       else if (this.group.update(delta)) {
         renderer.shadowMap.needsUpdate = true
         const player = this.group.current
@@ -609,11 +651,10 @@ export class Game {
         performance.now() - submit,
       )
     if (
-      this.animationVisible &&
+      (diagnostics.movement || (this.animationVisible && !diagnostics.testing)) &&
       this.editor &&
       !this.hidden &&
       !this.help &&
-      !diagnostics.testing &&
       now - this.lastAnimationSample >= 100
     ) {
       this.lastAnimationSample = now
@@ -631,6 +672,9 @@ export class Game {
     document.removeEventListener('visibilitychange', this.visibility)
     window.removeEventListener('resize', this.resizeWindow)
     window.removeEventListener('keydown', this.handleKey)
+    window.removeEventListener('keyup', this.releaseKey)
+    window.removeEventListener('blur', this.releaseControls)
+    document.removeEventListener('focusin', this.focusInput)
     this.renderer.domElement.removeEventListener('click', this.pick)
     this.renderer.domElement.removeEventListener('webglcontextlost', this.releaseContext)
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.restore)

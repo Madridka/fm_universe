@@ -133,18 +133,19 @@ function launch(mode: keyof typeof timings) {
         <button aria-label="Закрыть монитор" @click="$emit('toggle')">×</button>
       </header>
       <template v-if="!folded">
-        <nav v-if="!compact" aria-label="Диагностика">
+        <nav v-if="!compact && !state.movement" aria-label="Диагностика">
           <button v-for="name in tabs" :key="name" :aria-pressed="tab === name" @click="tab = name">
             {{ name }}
           </button>
         </nav>
         <div v-if="state.testing && !compact" class="test">
-          <span>{{ manual.count }} игр. · {{ manual.camera }} · seed {{ manual.seed }}</span>
+          <span v-if="state.movement">Движение · seed {{ state.movement.seed }}</span>
+          <span v-else>{{ manual.count }} игр. · {{ manual.camera }} · seed {{ manual.seed }}</span>
           <button @click="tools.exit()">В редактор</button>
         </div>
         <div ref="content" class="content">
           <p v-if="state.issue" role="alert">{{ state.issue }}</p>
-          <template v-if="compact || tab === 'Monitor'">
+          <template v-if="compact || tab === 'Monitor' || state.movement">
             <PerformanceMonitor v-if="info" v-bind="info" :compact="compact" />
             <p v-else>Сбор статистики…</p>
           </template>

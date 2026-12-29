@@ -6,6 +6,7 @@ import type { PlayerGroup } from '../player/PlayerGroup'
 import { Benchmark, difference, type Plan, type Result, type Scenario } from './Benchmark'
 import { MemoryTest, type MemoryMode, type MemorySample } from './MemoryTest'
 import { heap, Monitor } from './Monitor'
+import { MovementDemo, type MovementCommand } from './MovementDemo'
 import {
   applySceneOptions,
   defaultOptions,
@@ -31,6 +32,7 @@ export type LiveStats = ReturnType<Diagnostics['snapshot']>
 export class Diagnostics {
   readonly squad = new TestSquad()
   readonly monitor: Monitor
+  movement?: MovementDemo
   options: RenderOptions = defaultOptions
   private manual = { seed: 231, count: 22, camera: 'Broadcast' as TestCamera }
   private restoreEditor?: () => void
@@ -68,6 +70,7 @@ export class Diagnostics {
       options: this.options,
       manual: this.manual,
       testing: this.testing,
+      movement: this.movement?.snapshot(),
       progress: this.run?.progress,
       report: this.report,
       memory: this.memory,
@@ -91,7 +94,8 @@ export class Diagnostics {
       players: this.options.players ? players.count : 0,
       camera: this.cameras.name,
       position: [x, y, z].map((n) => n.toFixed(2)).join(' · '),
-      diagnostics: this.testing ? undefined : this.group.diagnostics,
+      diagnostics:
+        this.movement?.current.diagnostics ?? (this.testing ? undefined : this.group.diagnostics),
       generationMs: players.generation.groupMs,
       singleMs: players.generation.singleMs,
     }
@@ -150,8 +154,33 @@ export class Diagnostics {
     }
   }
 
+  startMovement(team: boolean) {
+    if (this.testing) return
+    this.issue = ''
+    this.restoreEditor = this.save()
+    try {
+      const seed = team ? this.manual.seed : this.group.players[this.group.selected].seed
+      this.squad.generate(team ? 22 : 1, seed, team ? undefined : this.group.selectedConfig)
+      this.movement = new MovementDemo(this.squad, this.cameras, seed)
+      this.apply({ ...this.options, players: true })
+      this.resize()
+      this.announce()
+    } catch (error) {
+      this.issue = String(error)
+      this.exit()
+    }
+  }
+
+  move(command: MovementCommand) {
+    if (!this.movement) return
+    if (command.type === 'exit') return this.exit()
+    this.movement.command(command)
+    this.renderer.shadowMap.needsUpdate = true
+    this.announce()
+  }
+
   show(count = this.manual.count, seed = this.manual.seed, camera = this.manual.camera) {
-    if (this.running) return
+    if (this.running || this.movement) return
     this.issue = ''
     this.restoreEditor ??= this.save()
     try {
@@ -169,7 +198,7 @@ export class Diagnostics {
   }
 
   camera(camera: TestCamera) {
-    if (this.running || (camera === 'Character' && !this.manual.count)) return
+    if (this.running || this.movement || (camera === 'Character' && !this.manual.count)) return
     if (!this.testing) return this.show(undefined, undefined, camera)
     this.manual = { ...this.manual, camera }
     this.cameras.test(camera, this.squad.first)
@@ -179,6 +208,8 @@ export class Diagnostics {
 
   exit() {
     if (this.running || !this.restoreEditor) return
+    this.movement?.dispose()
+    this.movement = undefined
     const restore = this.restoreEditor
     this.restoreEditor = undefined
     restore()
@@ -196,7 +227,7 @@ export class Diagnostics {
   }
 
   benchmark(plan: Plan) {
-    if (this.running || !plan.groups.length) return
+    if (this.running || this.movement || !plan.groups.length) return
     const { seed, scale, pixelRatioLimit } = plan
     const run = new Benchmark(
       plan,
@@ -234,7 +265,7 @@ export class Diagnostics {
   }
 
   memoryTest(mode: MemoryMode) {
-    if (this.running) return
+    if (this.running || this.movement) return
     const { scale, pixelRatioLimit } = this.options
     const options = { ...defaultOptions, scale, pixelRatioLimit }
     this.begin(
@@ -313,6 +344,7 @@ export class Diagnostics {
   }
 
   dispose() {
+    this.movement?.dispose()
     this.monitor.dispose()
     this.squad.dispose()
   }

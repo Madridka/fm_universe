@@ -1,7 +1,15 @@
 export interface CommandHint {
   label: string
   description: string
-  category: 'Общие' | 'Камера' | 'Персонаж' | 'Экипировка' | 'Анимации' | 'Редактор' | 'Диагностика'
+  category:
+    | 'Общие'
+    | 'Камера'
+    | 'Персонаж'
+    | 'Экипировка'
+    | 'Анимации'
+    | 'Движение'
+    | 'Редактор'
+    | 'Диагностика'
   keys: string[]
 }
 
@@ -13,6 +21,7 @@ type Command = Omit<CommandHint, 'keys'> & {
 export type Shortcut = Command & {
   code: string
   shift?: boolean
+  allowShift?: boolean
   allowRepeat?: boolean
   action: (event: KeyboardEvent) => void
 }
@@ -20,7 +29,12 @@ export type Shortcut = Command & {
 export type Gesture = Command & { gesture: string }
 type Definition = Shortcut | Gesture
 
-const names: Record<string, string> = { ArrowRight: '→', ArrowLeft: '←', Escape: 'Esc' }
+const names: Record<string, string> = {
+  ArrowRight: '→',
+  ArrowLeft: '←',
+  Escape: 'Esc',
+  ShiftLeft: 'Shift',
+}
 const fieldSelector = [
   'input',
   'textarea',
@@ -34,6 +48,7 @@ const fieldSelector = [
 ].join(',')
 
 function binding(code: string, shift = false) {
+  if (code === 'ShiftLeft' || code === 'ShiftRight') return 'Shift'
   const physical = code.replace(/^Numpad(?=\d$)/, 'Digit')
   return (shift ? 'Shift+' : '') + physical
 }
@@ -88,7 +103,11 @@ export class ShortcutRegistry {
       event.metaKey
     )
       return
-    const group = this.bindings.get(binding(event.code, event.shiftKey))
+    const group =
+      this.bindings.get(binding(event.code, event.shiftKey)) ??
+      (event.shiftKey
+        ? this.bindings.get(binding(event.code))?.filter((item) => item.allowShift)
+        : undefined)
     if (!group) return
     const target = event.target instanceof Element ? event.target : null
     if (

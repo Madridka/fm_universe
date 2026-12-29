@@ -2,6 +2,7 @@ import { MathUtils, Quaternion, Vector3 } from 'three'
 import { armAngle, type PlayerRig } from '../PlayerSkeleton'
 import { Footstep } from './Footstep'
 import type { Gait, MotionStyle } from './Gait'
+import type { PoseWeights } from './MotionPose'
 import { setStance } from './Poses'
 
 const { lerp, smoothstep } = MathUtils
@@ -31,6 +32,7 @@ export class Locomotion {
   private readonly orientation = new Quaternion()
   readonly length: number
   blink = 0
+  headYaw = 0
 
   constructor(readonly rig: PlayerRig) {
     setStance(rig, 0)
@@ -39,7 +41,7 @@ export class Locomotion {
   }
 
   frequency(gait: Gait, style: MotionStyle) {
-    if (!gait.speed) return 0
+    if (!gait.moving) return 0
     // Для коротких ног увеличиваем темп, пока длина опоры достижима.
     const natural = gait.cycles * style.cadence * Math.sqrt(0.88 / this.length)
     return Math.max(natural, (gait.speed * gait.stance) / (1.025 * this.length))
@@ -52,17 +54,21 @@ export class Locomotion {
     phase: number,
     stride: number,
     travel: number | null,
-    gaze: number,
+    weights: PoseWeights,
   ) {
     const { rig, feet, length, orientation } = this
     const { hips, spine, chest, neck, head, size, sides } = rig
     const { alive, moving, running } = gait
+    const side = Math.abs(weights.side) * moving
+    const guard = weights.guard * (1 - 0.8 * moving)
+    const spread = 0.19 * guard + 0.155 * side
     const angle = tau * phase
     const idle = (1 - moving) * alive
     const seconds = time + style.offset
     const weight = idle * gesture(seconds, 6.7, 4.1) * Math.cos(Math.floor(seconds / 6.7) * 2.71)
     const breath = (idle + 0.28 * moving) * style.depth * Math.sin(tau * (seconds / style.breath))
     const turn =
+      weights.idleHead *
       idle *
       gesture(seconds, style.glance, 1.94) *
       Math.sin(Math.floor(seconds / style.glance) * 2.46 + 1)
@@ -79,7 +85,7 @@ export class Locomotion {
     const mid = Math.cos(2 * (angle - Math.PI * gait.stance * 0.85))
     const drop = gait.load + mid * lerp(-0.027, 0.044, running)
     const neutralDrop = 1 - Math.cos(0.035) + 0.004 * Math.abs(weight)
-    let height = size.hipHeight - length * lerp(neutralDrop, drop, moving)
+    let height = size.hipHeight - length * (lerp(neutralDrop, drop, moving) + 0.067 * guard)
     for (let i = 0; i < 2; i++) {
       feet[i].sample(
         sides[i],
@@ -90,6 +96,7 @@ export class Locomotion {
         length,
         Math.max(0, size.build.legs - 1),
         travel,
+        weights,
       )
       height = softLimit(height, feet[i].limit(rig, sides[i], moving, height), 0.038 * moving)
     }
@@ -99,14 +106,17 @@ export class Locomotion {
     if (!alive) {
       // Совпадение с исходной стойкой вплоть до локальных кватернионов.
       setStance(rig, 0)
+      this.headYaw = 0
       return
     }
 
-    const lean = moving * (gait.lean + running * 0.011 * mid)
+    const lean =
+      moving * (gait.lean + running * 0.011 * mid + 0.092 * weights.effort) + 0.105 * guard
     const counter = -yaw + moving * 0.024 * Math.sin(angle)
     spine.rotation.set(lean * 0.72, (counter - yaw) * 0.48, -roll - 0.027 * weight)
     chest.rotation.set(lean * 0.28 - 0.009 * breath, (counter - yaw) * 0.52, -0.024 * balance)
-    neck.rotation.set(-0.54 * lean, 0.11 * turn - 0.44 * counter, 0.011 * weight)
+    this.headYaw = 0.34 * turn + weights.gaze * alive
+    neck.rotation.set(-0.54 * lean, 0.32 * this.headYaw - 0.44 * counter, 0.011 * weight)
     // Гасим наклон и вращение от цепочки таз → шея в системе головы.
     orientation
       .copy(hips.quaternion)
@@ -114,7 +124,7 @@ export class Locomotion {
       .multiply(chest.quaternion)
       .multiply(neck.quaternion)
       .invert()
-    head.rotation.set(0.014 * turn + 0.035 * moving, 0.34 * turn + gaze * alive, -0.021 * turn)
+    head.rotation.set(0.014 * turn + 0.035 * moving, this.headYaw, -0.021 * turn, 'YXZ')
     head.quaternion.premultiply(orientation)
 
     for (let i = 0; i < 2; i++) {
@@ -122,12 +132,13 @@ export class Locomotion {
       const drive = sign * Math.cos(angle + running * 0.96 - 0.08)
       const lift = 0.012 * breath - sign * 0.014 * weight + 0.032 * running * moving * drive
       shoulder.rotation.set(0, sign * moving * running * drive * 0.05, sign * (lift - 0.034))
-      const reach = 0.07 + 0.35 * running + drive * style.arms * gait.arms
+      const reach =
+        0.07 + 0.35 * running + drive * style.arms * gait.arms * (1 + 0.27 * weights.effort)
       const relax = 0.07 + 0.009 * breath + sign * (0.014 * weight + 0.009 * turn)
       upperArm.rotation.set(
         lerp(relax, reach, moving) - lean,
         0,
-        sign * (size.upperAngle - armAngle + 0.034 + moving * running * 0.024) -
+        sign * (size.upperAngle - armAngle + 0.034 + moving * running * 0.024 + spread) -
           lift * sign +
           weight * 0.016,
         'XZY',
@@ -141,7 +152,11 @@ export class Locomotion {
       const flex = gait.elbow + style.elbow - drive * (0.08 + 0.19 * running)
       foreArm.rotation.set(0, 0, sign * (armAngle - size.carry * (1 - 0.88 * running * moving)))
       foreArm.rotateX(
-        -lerp(size.elbowFlexion + 0.018 * breath + sign * 0.039 * weight, flex, moving),
+        -lerp(
+          size.elbowFlexion + 0.018 * breath + sign * 0.039 * weight + 0.32 * guard,
+          flex,
+          moving,
+        ),
       )
       foreArm.rotateZ(-sign * armAngle)
       hand.quaternion.copy(this.neutral[hand.index])

@@ -14,6 +14,7 @@ export function motionStyle(seed: number) {
     depth: 0.85 + random() * 0.3,
     offset: random() * 27,
     glance: 4.5 + random() * 2.5,
+    phase: random(),
   }
 }
 
@@ -126,4 +127,46 @@ export function sampleGait(out: Gait, speed: number, disabled = false): PlayerAn
   const b = speed < 3 ? jog : speed < 5 ? run : speed < 8 ? sprint : maximum
   mixGait(out, a, b, (speed - a.speed) / (b.speed - a.speed))
   return speed < 2.25 ? 'walk' : speed < 4 ? 'jog' : speed < 6.5 ? 'run' : 'sprint'
+}
+
+// Смешиваем параметры шага до IK. Приставной шаг короче и шире,
+// при движении спиной приземляемся на носок, а отрываем пятку последней.
+// Доли — квадраты локальных компонент единичного вектора движения.
+export function adaptGait(out: Gait, side: number, forward: number, pivot: number) {
+  const lateral = side ** 2
+  const backward = Math.min(0, forward) ** 2
+  const amount = lateral + backward
+  if (amount > 0 && out.speed > 0) {
+    const mix = (base: number, shuffle: number, retreat: number) =>
+      base * (1 - amount) + shuffle * lateral + retreat * backward
+    const tempo = Math.min(1.48, Math.sqrt(out.speed / 2))
+    const cycles = 1.68 * tempo
+    out.cycles = mix(out.cycles, cycles, 1.56 * tempo)
+    out.stance = mix(
+      out.stance,
+      Math.min(0.56, (0.34 * cycles) / out.speed),
+      Math.min(0.58, (0.56 * 1.56 * tempo) / out.speed),
+    )
+    out.running = mix(out.running, 0.28, 0.26)
+    out.landing = mix(out.landing, 0.5, 0.47)
+    out.strike = mix(out.strike, 0, 0.17)
+    out.push = mix(out.push, 0.085, -0.085)
+    out.recovery = mix(out.recovery, 0.13, 0.04)
+    out.clearance = mix(out.clearance, 0.072, 0.107)
+    out.lean = mix(out.lean, 0.095, 0.036)
+    out.twist = mix(out.twist, 0.038, -0.055)
+    out.arms = mix(out.arms, 0.13, -0.24)
+    out.elbow = mix(out.elbow, 0.68, 0.79)
+    out.load = mix(out.load, 0.093, 0.073)
+  }
+  if (!pivot) return
+  // Переступание использует ту же фазу, но не добавляет пройденный путь.
+  out.reach *= Math.min(1, out.moving / pivot)
+  out.moving = Math.max(out.moving, pivot)
+  out.cycles = Math.max(out.cycles, 1.78 * Math.sqrt(pivot))
+  out.stance = MathUtils.lerp(out.stance, 0.5, pivot)
+  out.strike *= 1 - pivot
+  out.push *= 1 - pivot
+  out.recovery *= 1 - pivot
+  out.arms *= 1 - 0.65 * pivot
 }

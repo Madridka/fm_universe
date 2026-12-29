@@ -27,6 +27,8 @@ import { closeUps, directions, type PreviewView } from '../game/camera/CameraMan
 import type { FootballKitConfig } from '../game/player/kit/config'
 import type { AnimationCommand, AnimationView } from '../game/player/animations/AnimationView'
 import AnimationEditor from './AnimationEditor.vue'
+import MovementPanel from './MovementPanel.vue'
+import type { MovementSnapshot, MovementCommand } from '../game/diagnostics/MovementDemo'
 import PlayerIdentity from './PlayerIdentity.vue'
 import ColorPalette from './ColorPalette.vue'
 import KitEditor, { type KitSection } from './kit/KitEditor.vue'
@@ -38,9 +40,12 @@ const props = defineProps<{
   kit: FootballKitConfig
   otherKit: FootballKitConfig
   animation: AnimationView | null
+  movement?: MovementSnapshot
 }>()
 const emit = defineEmits<{
   animate: [command: AnimationCommand]
+  demo: [team: boolean]
+  move: [command: MovementCommand]
   animationVisible: [visible: boolean]
   change: [player: PlayerData]
   kit: [kit: FootballKitConfig, goalkeeper: boolean]
@@ -234,7 +239,7 @@ function importJSON() {
     aria-label="Редактор футболиста"
     @change="releasePicker"
   >
-    <header>
+    <header v-if="!movement">
       <div class="row heading">
         <div class="row tabs" role="group" aria-label="Раздел редактора">
           <button
@@ -312,12 +317,18 @@ function importJSON() {
       @sleeve="patch({ accessories: { [sleeveKey]: $event } })"
     />
     <template v-if="tab === 'animation'">
+      <MovementPanel
+        v-if="movement"
+        :view="movement"
+        @command="emit('move', $event)"
+      />
       <AnimationEditor
-        v-if="animation"
+        v-else-if="animation"
         class="scroll"
         :view="animation"
         :team="team"
         @command="emit('animate', $event)"
+        @demo="emit('demo', $event)"
       />
       <p v-else>Включите показ игроков в разделе Scene (Shift + H).</p>
     </template>
@@ -518,7 +529,7 @@ function importJSON() {
 }
 .appearance-editor,
 .appearance-editor *,
-:deep(:where(.kit-editor, .player-fields, .animation-editor) *) {
+:deep(:where(.kit-editor, .player-fields, .animation-editor, .movement) *) {
   box-sizing: border-box;
   min-width: 0;
 }
@@ -564,7 +575,7 @@ button,
 select,
 input,
 textarea,
-:deep(:where(.kit-editor, .player-fields, .animation-editor) :is(button, select, input)) {
+:deep(:where(.kit-editor, .player-fields, .animation-editor, .movement) :is(button, select, input)) {
   font: inherit;
   color: white;
   border: 1px solid var(--line);
@@ -582,12 +593,12 @@ textarea,
   cursor: pointer;
 }
 button,
-:deep(:where(.kit-editor, .animation-editor) button) {
+:deep(:where(.kit-editor, .animation-editor, .movement) button) {
   font-weight: 550;
 }
 button:hover,
 :deep(select:hover),
-:deep(:where(.kit-editor, .animation-editor) button:enabled:hover) {
+:deep(:where(.kit-editor, .animation-editor, .movement) button:enabled:hover) {
   border-color: #54edd785;
 }
 button:focus-visible,
@@ -595,7 +606,7 @@ input:focus-visible,
 textarea:focus-visible,
 select:focus-visible,
 summary:focus-visible,
-:deep(:is(.kit-editor, .player-fields, .animation-editor) :focus-visible) {
+:deep(:is(.kit-editor, .player-fields, .animation-editor, .movement) :focus-visible) {
   outline: 2px solid var(--teal);
   outline-offset: -2px;
 }

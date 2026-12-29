@@ -2,6 +2,7 @@ import {
   stateSpeeds,
   type AnimationChoice,
   type AnimationCommand,
+  type PlayerAnimationState,
 } from '../player/animations/AnimationView'
 import type { Shortcut } from './Shortcuts'
 
@@ -14,6 +15,14 @@ export const animationLabels = {
   sprint: 'Спринт',
   auto: 'Автовыбор по скорости',
 } satisfies Record<AnimationChoice, string>
+
+export const stateLabels: Record<PlayerAnimationState, string> = {
+  ...animationLabels,
+  defensiveIdle: 'Защитная стойка',
+  strafeLeft: 'Приставной влево',
+  strafeRight: 'Приставной вправо',
+  backpedal: 'Спиной вперёд',
+}
 
 export function animationShortcuts(
   send: (command: AnimationCommand) => void,

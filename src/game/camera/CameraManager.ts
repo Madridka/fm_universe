@@ -25,11 +25,40 @@ export const closeUps = {
 }
 export type PreviewView = keyof typeof directions | keyof typeof closeUps
 
+export const movementViews = {
+  broadcast: 'Телевизионная',
+  tactical: 'Сверху',
+  back: 'Сзади',
+  field: 'С уровня поля',
+  free: 'Свободная',
+  front: 'Спереди',
+  all: 'Все 22',
+  side: 'Сбоку',
+  close: 'Крупный план',
+}
+export type MovementView = keyof typeof movementViews
+
+const movementPresets: Record<MovementView, TestCamera> = {
+  broadcast: 'Broadcast',
+  tactical: 'Tactical',
+  back: 'Character',
+  field: 'Pitch level',
+  free: 'Free',
+  front: 'Character',
+  all: 'All 22',
+  side: 'Character',
+  close: 'Character',
+}
+
+const movementOffsets = { front: 0, back: Math.PI, side: Math.PI / 2, close: 0, field: Math.PI / 4 }
+
 export class CameraManager {
   readonly camera = new PerspectiveCamera(40, 1, optics.near, optics.far)
   private readonly controls: OrbitControls
   private active = 0
   private testView?: TestCamera
+  private movementView?: MovementView
+  private arrows = false
   private character?: PreviewTarget
   private player: PreviewTarget
   private readonly tracked = new Vector3()
@@ -60,14 +89,79 @@ export class CameraManager {
   }
 
   test(view: TestCamera, player?: PreviewTarget) {
+    this.movementView = undefined
     this.testView = view
     this.character = player && snapshot(player)
     this.reset()
   }
 
+  movement(view: MovementView, player: PreviewTarget) {
+    this.movementView = view
+    this.testView = movementPresets[view]
+    this.character = snapshot(player)
+    this.reset()
+  }
+
+  // Храним собственный снимок, чтобы слежение не меняло ракурс редактора.
+  trackMovement({ position, height, yaw }: PreviewTarget, arrows = false) {
+    const { character, movementView } = this
+    if (!movementView || !character) return
+    const resize = this.arrows !== arrows
+    this.arrows = arrows
+    if (movementView === 'tactical' || movementView === 'all') return
+    if (movementView === 'free') this.moveOrbit(character.position, position)
+    character.position.copy(position)
+    character.height = height
+    character.yaw = yaw
+    if (movementView !== 'free') {
+      this.frameMovement(movementView, character)
+      this.camera.lookAt(this.controls.target)
+      if (resize) this.resize(this.width, this.height, this.inset, this.bottom)
+    }
+  }
+
+  // Переносим орбиту целиком с сохранением ручного поворота, сдвига и масштаба.
+  private moveOrbit(from: Vector3, to: Vector3) {
+    this.camera.position.sub(from).add(to)
+    this.controls.target.sub(from).add(to)
+    this.controls.cursor.sub(from).add(to)
+  }
+
+  private frameMovement(view: MovementView, { position, height, yaw }: PreviewTarget) {
+    if (view === 'tactical' || view === 'all') return
+    const { camera, controls } = this
+    const target = controls.target
+    if (view === 'broadcast' || view === 'free') {
+      target.copy(position)
+      target.y += height / 2
+      if (view === 'free') camera.position.set(-4, 2.3, 4).add(target)
+    } else {
+      let scale = view === 'field' ? 1 : height
+      if (view === 'close') {
+        camera.position.set(0, 0.8, 1.15)
+        target.set(0, 0.72, 0)
+      } else if (this.arrows && view !== 'field') {
+        // В кадре должна помещаться вся окружность стрелок радиусом 1,65 м.
+        scale = 1
+        camera.position.set(0, 1.8, 5.3)
+        target.set(0, 0.36 * height, 0)
+      } else {
+        camera.position.fromArray(this.preset.position)
+        target.fromArray(this.preset.target)
+        // Дополнительная глубина кадра для выноса ноги в сторону камеры.
+        if (view !== 'field') camera.position.z += 0.32
+      }
+      camera.position
+        .multiplyScalar(scale)
+        .applyAxisAngle(camera.up, yaw + movementOffsets[view])
+        .add(position)
+      target.multiplyScalar(scale).add(position)
+    }
+  }
+
   // Возвращаем и точку вращения, и смещённый центр крупного плана.
   saveView() {
-    const { active, testView, character, controls, camera } = this
+    const { active, testView, movementView, arrows, character, controls, camera } = this
     const position = camera.position.clone()
     const target = controls.target.clone()
     const cursor = controls.cursor.clone()
@@ -75,6 +169,8 @@ export class CameraManager {
     return () => {
       this.active = active
       this.testView = testView
+      this.movementView = movementView
+      this.arrows = arrows
       this.character = character
       this.reset()
       this.tracked.copy(tracked)
@@ -92,6 +188,7 @@ export class CameraManager {
 
   select(index: number) {
     if (!cameras[index]) return
+    this.movementView = undefined
     this.testView = undefined
     this.character = undefined
     this.active = index
@@ -126,9 +223,7 @@ export class CameraManager {
     this.player.position.copy(position)
     if (!follow || this.tracked.equals(position)) return
     if (this.testView || (this.name !== 'Player Preview' && this.name !== 'Free')) return
-    this.camera.position.sub(this.tracked).add(position)
-    this.controls.target.sub(this.tracked).add(position)
-    this.controls.cursor.sub(this.tracked).add(position)
+    this.moveOrbit(this.tracked, position)
     this.tracked.copy(position)
   }
 
@@ -196,7 +291,9 @@ export class CameraManager {
     controls.enabled = preset.name === 'Free' || preview
     camera.position.fromArray(preset.position)
     controls.target.fromArray(preset.target)
-    if (preview || this.testView === 'Character') {
+    if (this.movementView && this.character) {
+      this.frameMovement(this.movementView, this.character)
+    } else if (preview || this.testView === 'Character') {
       const { position, height, yaw } = this.character ?? this.player
       camera.position.multiplyScalar(height).applyAxisAngle(camera.up, yaw).add(position)
       controls.target.multiplyScalar(height).applyAxisAngle(camera.up, yaw).add(position)
@@ -244,14 +341,17 @@ export class CameraManager {
     this.height = height
     this.inset = inset
     this.bottom = bottom
-    const aspect = width / height
+    const available = this.movementView ? height - bottom : height
+    const aspect = this.movementView ? (width - inset) / available : width / height
+    const verticalScale = height / available
     const camera = this.camera
     camera.clearViewOffset()
-    camera.aspect = aspect
+    camera.aspect = width / height
     const baseFov = this.preset.fov
     const tan = Math.tan(MathUtils.degToRad(baseFov / 2))
     if (this.testView === 'Full stadium' || this.testView === 'All 22') {
-      const [x, height, depth] = testBounds[this.testView]
+      const [x, height, staticDepth] = testBounds[this.testView]
+      const depth = this.movementView ? pitch.width / 2 : staticDepth
       camera.updateMatrixWorld()
       let needed = 0
       for (const y of [0, height]) {
@@ -260,8 +360,8 @@ export class CameraManager {
           needed = Math.max(needed, Math.max(Math.abs(point.y), point.x / aspect) / -point.z)
         }
       }
-      camera.fov = MathUtils.radToDeg(2 * Math.atan(needed * 1.055))
-    } else if (this.testView === 'Pitch level') {
+      camera.fov = MathUtils.radToDeg(2 * Math.atan(needed * 1.055 * verticalScale))
+    } else if (this.testView === 'Pitch level' && !this.movementView) {
       // Два центральных нападающих стоят на одинаковом удалении от середины поля.
       camera.fov = MathUtils.radToDeg(2 * Math.atan(Math.max(tan, 1.25 / aspect)))
     } else if (this.name === 'Tactical') {
@@ -272,18 +372,29 @@ export class CameraManager {
         const p = camera.worldToLocal(new Vector3(pitch.length / 2, 0, z))
         needed = Math.max(needed, Math.max(Math.abs(p.y), p.x / aspect) / -p.z)
       }
-      camera.fov = MathUtils.radToDeg(2 * Math.atan(needed * optics.tacticalMargin))
+      camera.fov = MathUtils.radToDeg(2 * Math.atan(needed * optics.tacticalMargin * verticalScale))
     } else if (this.name === 'Team Preview') {
       this.fitTeam()
     } else {
-      const preview = this.name === 'Player Preview' || this.testView === 'Character'
-      const minAspect = preview ? optics.preview.minAspect : 16 / 9
+      const preview =
+        this.name === 'Player Preview' ||
+        this.testView === 'Character' ||
+        this.movementView === 'field'
+      const movementAspect = this.arrows && this.movementView !== 'close' ? 1.2 : 0.8
+      const minAspect = preview
+        ? this.movementView
+          ? movementAspect
+          : optics.preview.minAspect
+        : 16 / 9
       const scale = preview
         ? Math.max(height / (height - bottom), (minAspect * height) / (width - inset))
-        : Math.max(1, minAspect / aspect)
+        : Math.max(1, minAspect / aspect) * verticalScale
       camera.fov = Math.min(optics.portraitFovLimit, MathUtils.radToDeg(2 * Math.atan(tan * scale)))
     }
-    if ((inset || bottom) && (this.name === 'Player Preview' || this.name === 'Team Preview')) {
+    if (
+      (inset || bottom) &&
+      (this.movementView || this.name === 'Player Preview' || this.name === 'Team Preview')
+    ) {
       camera.setViewOffset(width, height, inset / 2, bottom / 2, width, height)
     }
     camera.updateProjectionMatrix()

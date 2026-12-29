@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { animationLabels } from '../game/core/AnimationShortcuts'
+import { animationLabels, stateLabels } from '../game/core/AnimationShortcuts'
 import type {
   AnimationCommand,
   AnimationView,
@@ -7,7 +7,7 @@ import type {
 } from '../game/player/animations/AnimationView'
 
 defineProps<{ view: AnimationView; team: boolean }>()
-const emit = defineEmits<{ command: [command: AnimationCommand] }>()
+const emit = defineEmits<{ command: [command: AnimationCommand]; demo: [team: boolean] }>()
 const rates = [0.1, 0.25, 0.5, 1, 1.5, 2]
 const support = { left: 'Левая', right: 'Правая', both: 'Обе', flight: 'Полёт' }
 const markers = {
@@ -25,6 +25,10 @@ function slide(type: 'speed' | 'phase', event: Event) {
 
 <template>
   <section class="animation-editor" aria-label="Анимации">
+    <div class="fields">
+      <button class="primary" @click="emit('demo', false)">Тестирование движения</button>
+      <button @click="emit('demo', true)">Team Movement Demo · 22 игрока</button>
+    </div>
     <div class="fields">
       <div class="poses modes" role="group" aria-label="Состояние">
         <button
@@ -140,9 +144,9 @@ function slide(type: 'speed' | 'phase', event: Event) {
       </label>
       <dl v-if="view.diagnostics">
         <dt>Состояние</dt>
-        <dd>{{ animationLabels[view.state] }}</dd>
+        <dd>{{ stateLabels[view.state] }}</dd>
         <dt>Цель</dt>
-        <dd>{{ animationLabels[view.target] }}</dd>
+        <dd>{{ stateLabels[view.target] }}</dd>
         <dt>Вес цели</dt>
         <dd>{{ (view.blend * 100).toFixed(0) }}%</dd>
         <dt>Скорость</dt>
