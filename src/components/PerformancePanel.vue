@@ -18,7 +18,7 @@ const props = defineProps<{
   state: DiagnosticState
   tools: Diagnostics
 }>()
-defineEmits<{ toggle: [] }>()
+defineEmits<{ toggle: []; animations: [] }>()
 
 const tabs = ['Monitor', 'Scene', 'Players', 'Cameras', 'Benchmark', 'Memory', 'Results'] as const
 const tab = ref<(typeof tabs)[number]>('Monitor')
@@ -137,6 +137,7 @@ function launch(mode: keyof typeof timings) {
           <button v-for="name in tabs" :key="name" :aria-pressed="tab === name" @click="tab = name">
             {{ name }}
           </button>
+          <button v-if="!state.testing" @click="$emit('animations')">Анимации и движение</button>
         </nav>
         <div v-if="state.testing && !compact" class="test">
           <span v-if="state.movement">Движение · seed {{ state.movement.seed }}</span>
@@ -184,8 +185,8 @@ function launch(mode: keyof typeof timings) {
               </p>
             </details>
             <p>
-              Зрители и реклама статичны. Выключение игроков останавливает их обновления. Скрытие
-              волос и бороды сохраняет ресурсы.
+              Настройки графики применяются при входе в 3D. Здесь изменения временные. Выключение
+              игроков останавливает их обновления.
             </p>
             <label v-for="(label, key) in layers" :key="key" class="row layer">
               {{ label }}

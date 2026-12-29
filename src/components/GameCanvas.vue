@@ -1,16 +1,32 @@
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { nextTick, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { pages, ui } from '../config/menuItems'
+import { useSettingsStore } from '../stores/settings'
+import { useSceneSession } from './sceneSession'
 import { Game, type GameState } from '../game/core/Game'
 import type { LiveStats } from '../game/diagnostics/Diagnostics'
 import AppearanceEditor from './AppearanceEditor.vue'
 import ControlsHelp from './ControlsHelp.vue'
 import PerformancePanel from './PerformancePanel.vue'
 
+const props = defineProps<{ mode: 'editor' | 'laboratory' }>()
+const emit = defineEmits<{ ready: []; failure: [reason: unknown] }>()
+const settings = useSettingsStore()
+const session = useSceneSession()
+const dev = import.meta.env.DEV
 const container = ref<HTMLDivElement>()
+const editor = ref<InstanceType<typeof AppearanceEditor>>()
 const state = shallowRef<GameState>()
 const debug = shallowRef<LiveStats | null>(null)
-const error = ref('')
+const fps = ref<number>()
+const software = ref(false)
 let game: Game | undefined
+
+async function openAnimations() {
+  game?.openAnimations()
+  await nextTick()
+  editor.value?.openAnimations()
+}
 
 watch(
   [() => state.value?.editor, () => state.value?.hidden, () => state.value?.diagnostics.testing],
@@ -36,12 +52,28 @@ onMounted(() => {
       (info) => {
         debug.value = info
       },
+      {
+        mode: props.mode,
+        graphics: { ...settings.graphics },
+        session,
+        ready: () => emit('ready'),
+        failure: (reason) => emit('failure', reason),
+        fps: settings.interface.showFps
+          ? (value) => {
+              fps.value = value
+            }
+          : undefined,
+      },
     )
     game.start()
+    const gpu = game.diagnostics.monitor.environment(settings.graphics.scale).gpuRenderer
+    software.value =
+      /basic render driver|swiftshader|llvmpipe|softpipe|software rasterizer|\bwarp\b/i.test(
+        gpu ?? '',
+      )
   } catch (reason) {
-    console.error(reason)
-    error.value =
-      'Не удалось запустить 3D-сцену. Проверьте поддержку WebGL 2 и аппаратное ускорение браузера.'
+    game?.dispose()
+    emit('failure', reason)
   }
 })
 
@@ -49,7 +81,29 @@ onBeforeUnmount(() => game?.dispose())
 </script>
 
 <template>
-  <main ref="container" class="stadium">
+  <main
+    ref="container"
+    class="stadium"
+    :class="{
+      'has-editor': state?.editor && (!state.diagnostics.testing || state.diagnostics.movement),
+      'hide-hints': !settings.interface.showHints,
+    }"
+  >
+    <nav v-if="state && !state.hidden" class="scene-nav" aria-label="Навигация">
+      <RouterLink :to="{ name: 'menu' }">
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M7 3 2 8l5 5M2 8h12" fill="none" stroke="currentColor" stroke-width="1.5" />
+        </svg>
+        {{ pages.menu }}
+      </RouterLink>
+      <RouterLink v-if="mode === 'laboratory'" :to="{ name: 'editor' }">
+        {{ pages.editor }}
+      </RouterLink>
+      <RouterLink v-else-if="dev || settings.developer.showTools" :to="{ name: 'laboratory' }">
+        {{ pages.laboratory }}
+      </RouterLink>
+      <RouterLink :to="{ name: 'settings' }">{{ pages.settings }}</RouterLink>
+    </nav>
     <PerformancePanel
       v-if="state && game"
       :opened="state.debug && !state.hidden"
@@ -57,8 +111,10 @@ onBeforeUnmount(() => game?.dispose())
       :tools="game.diagnostics"
       :info="debug"
       @toggle="game?.toggleMonitor()"
+      @animations="openAnimations"
     />
     <AppearanceEditor
+      ref="editor"
       v-if="state?.editor"
       v-show="!state.hidden && (!state.diagnostics.testing || state.diagnostics.movement)"
       :players="state.players"
@@ -81,21 +137,34 @@ onBeforeUnmount(() => game?.dispose())
       @generate-all="game?.generate(true)"
       @close="game?.toggleEditor()"
     />
-    <button
-      v-if="state && !state.hidden && !state.help"
-      class="help-button"
-      aria-haspopup="dialog"
-      @click="game?.toggleHelp()"
-    >
-      <kbd>H</kbd> Управление
-    </button>
+    <div v-if="state && !state.hidden && !state.help" class="scene-status">
+      <button
+        v-if="settings.interface.showHints"
+        class="help-button"
+        aria-haspopup="dialog"
+        :aria-label="ui.help"
+        @click="game?.toggleHelp()"
+      >
+        <kbd>H</kbd><span>{{ ui.help }}</span>
+      </button>
+      <span v-if="fps !== undefined" class="fps">{{ fps }} FPS</span>
+      <div
+        v-if="software"
+        role="status"
+        class="software"
+        title="Для плавной работы включите аппаратное ускорение браузера."
+      >
+        Программный рендеринг
+        <button aria-label="Закрыть предупреждение" @click="software = false">×</button>
+      </div>
+    </div>
     <ControlsHelp
       v-if="state?.help"
+      scene
       :hints="state.hints"
       @close="game?.toggleHelp()"
       @monitor="game?.toggleMonitor()"
     />
-    <p v-if="error" role="alert">{{ error }}</p>
   </main>
 </template>
 
@@ -115,23 +184,84 @@ onBeforeUnmount(() => game?.dispose())
   inset: 0;
   touch-action: none;
 }
-.help-button {
+.hide-hints :deep(.appearance-editor kbd),
+.hide-hints :deep(.debug kbd) {
+  display: none;
+}
+.scene-nav,
+.scene-status {
   position: absolute;
   z-index: 1;
   left: 16px;
-  bottom: 16px;
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 8px 13px 8px 9px;
+  font:
+    550 13px system-ui,
+    sans-serif;
+}
+.scene-nav {
+  top: 16px;
+  padding: 3px;
+}
+.scene-nav,
+.help-button,
+.fps,
+.software {
   border: 1px solid #c5e0ff36;
   border-radius: 9px;
   background: #070e26e6;
   color: #f5faff;
-  font:
-    550 13px system-ui,
-    sans-serif;
   box-shadow: 0 4px 14px #03081630;
+}
+.scene-nav a {
+  padding: 7px 10px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 5px;
+}
+.scene-nav a:first-child {
+  color: #54edd7;
+}
+.scene-nav a:hover,
+.scene-nav a:focus-visible {
+  background: #54edd71a;
+}
+.scene-status {
+  bottom: 16px;
+  gap: 8px;
+  max-width: calc(100% - 32px);
+}
+.help-button,
+.software {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 12px;
+}
+.help-button {
+  font: inherit;
+  cursor: pointer;
+}
+.fps {
+  padding: 10px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.software {
+  padding-block: 5px;
+  font-weight: 400;
+  font-size: 12px;
+  color: #ffe1ad;
+}
+.software button {
+  background: transparent;
+  color: inherit;
+  font-size: 18px;
+  padding: 3px;
+  border: none;
   cursor: pointer;
 }
 .help-button:hover,
@@ -146,13 +276,73 @@ kbd {
   padding: 2px 6px;
   color: #54edd7;
 }
-@media (width < 660px) {
-  .help-button {
-    inset: 8px auto auto 8px;
+.stadium :deep(.debug) {
+  top: 68px;
+  max-height: calc(100% - 144px);
+}
+@media (width >= 1024px) {
+  .scene-nav,
+  .scene-status,
+  .stadium :deep(.appearance-editor),
+  .stadium :deep(.debug) {
+    zoom: var(--ui-scale, 1);
   }
-  .debug {
-    top: 58px;
-    max-height: calc(53% - 66px);
+  .has-editor:not(:has(.debug)) .scene-status {
+    display: grid;
+    grid-template-columns: auto auto;
+  }
+  .has-editor .software {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+  }
+}
+@media (width < 1024px) {
+  .scene-nav {
+    font-size: 12px;
+  }
+  .scene-nav a {
+    padding-inline: 5px;
+    gap: 4px;
+  }
+  .help-button span {
+    display: none;
+  }
+  .scene-status {
+    font-size: 11px;
+    gap: 5px;
+  }
+  .software {
+    font-size: 11px;
+    line-height: 1.3;
+    padding: 5px 8px;
+    gap: 3px;
+  }
+  .fps,
+  .help-button {
+    padding: 8px;
+  }
+}
+@media (660px <= width < 1024px) {
+  .has-editor .scene-status,
+  .has-editor :deep(.debug) {
+    max-width: calc(100% - 370px);
+  }
+}
+@media (width < 660px) {
+  .scene-nav {
+    inset: 8px auto auto 8px;
+    font-size: 11px;
+  }
+  .scene-status {
+    inset: 52px auto auto 8px;
+    max-width: calc(100% - 16px);
+  }
+  .stadium :deep(.debug) {
+    top: 100px;
+    max-height: calc(100% - 108px);
+  }
+  .has-editor :deep(.debug) {
+    max-height: calc(53% - 108px);
   }
 }
 </style>

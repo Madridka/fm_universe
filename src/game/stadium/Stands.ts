@@ -189,7 +189,7 @@ function bowlSide(side: number, seats: Seat[], signs: EntranceSigns) {
   return { shell: shell.geometry(), lights: lights.geometry() }
 }
 
-export function createStands() {
+export function createStands(crowdTime?: { value: number }) {
   const group = new Group()
   group.name = 'Stands'
   const floor = new Mesh(
@@ -210,7 +210,7 @@ export function createStands() {
     const { shell, lights } = bowlSide(side, seats, signs)
     group.add(new Mesh(shell, stone), new Mesh(lights, glow))
   }
-  const { seating, audience } = createCrowd(seats)
+  const { seating, audience } = createCrowd(seats, crowdTime)
   group.add(signs.mesh(), seating)
   return { stands: group, audience, floor }
 }

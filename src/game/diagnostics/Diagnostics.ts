@@ -24,6 +24,7 @@ export type Report = {
   skipped?: Scenario[]
 }
 export type MemoryReport = { mode: MemoryMode; samples: MemorySample[]; complete: boolean }
+export type DiagnosticReports = { report?: Report; memory?: MemoryReport }
 export type DiagnosticState = ReturnType<Diagnostics['state']>
 export type LiveStats = ReturnType<Diagnostics['snapshot']>
 
@@ -38,8 +39,6 @@ export class Diagnostics {
   private restoreEditor?: () => void
   private restoreScene?: () => void
   private run?: Benchmark | MemoryTest
-  private report?: Report
-  private memory?: MemoryReport
   private issue = ''
   private structure?: Inventory
   private textureCount = 0
@@ -53,6 +52,7 @@ export class Diagnostics {
     private readonly cameras: CameraManager,
     private readonly resize: () => void,
     private readonly announce: () => void,
+    private readonly reports: DiagnosticReports = {},
   ) {
     this.monitor = new Monitor(renderer, world.keyLight)
   }
@@ -72,8 +72,8 @@ export class Diagnostics {
       testing: this.testing,
       movement: this.movement?.snapshot(),
       progress: this.run?.progress,
-      report: this.report,
-      memory: this.memory,
+      report: this.reports.report,
+      memory: this.reports.memory,
       issue: this.issue,
     }
   }
@@ -322,28 +322,36 @@ export class Diagnostics {
     if (!this.run) return
     this.monitor.cancelMeasurement()
     this.issue = issue
-    if (this.run instanceof Benchmark) {
-      const { plan, results, skipped } = this.run
-      this.report = { date: this.started, plan, complete, results, skipped }
-    } else {
-      const { mode, samples } = this.run
-      this.memory = { mode, samples, complete }
-    }
-    this.run = undefined
+    this.finish(complete)
     this.restoreScene?.()
     this.restoreScene = undefined
     this.announce()
   }
 
+  private finish(complete: boolean) {
+    if (!this.run) return
+    if (this.run instanceof Benchmark) {
+      const { plan, results, skipped } = this.run
+      this.reports.report = { date: this.started, plan, complete, results, skipped }
+    } else {
+      const { mode, samples } = this.run
+      this.reports.memory = { mode, samples, complete }
+    }
+    this.run = undefined
+  }
+
   clear() {
     if (this.running) return
-    this.report = undefined
-    this.memory = undefined
+    this.reports.report = undefined
+    this.reports.memory = undefined
     this.issue = ''
     this.announce()
   }
 
   dispose() {
+    // При уходе со страницы оставляем итог завершённых сценариев, без
+    // восстановления временной сцены и повторной генерации игроков.
+    this.finish(false)
     this.movement?.dispose()
     this.monitor.dispose()
     this.squad.dispose()

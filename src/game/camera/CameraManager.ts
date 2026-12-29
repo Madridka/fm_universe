@@ -1,6 +1,13 @@
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { cameras, optics, testBounds, testCameras, type TestCamera } from '../config/camera.config'
+import {
+  cameras,
+  optics,
+  testBounds,
+  testCameras,
+  type TestCamera,
+  type MovementView,
+} from '../config/camera.config'
 import { pitch } from '../config/pitch.config'
 
 type PreviewTarget = { position: Vector3; height: number; yaw: number }
@@ -25,18 +32,7 @@ export const closeUps = {
 }
 export type PreviewView = keyof typeof directions | keyof typeof closeUps
 
-export const movementViews = {
-  broadcast: 'Телевизионная',
-  tactical: 'Сверху',
-  back: 'Сзади',
-  field: 'С уровня поля',
-  free: 'Свободная',
-  front: 'Спереди',
-  all: 'Все 22',
-  side: 'Сбоку',
-  close: 'Крупный план',
-}
-export type MovementView = keyof typeof movementViews
+export { movementViews, type MovementView } from '../config/camera.config'
 
 const movementPresets: Record<MovementView, TestCamera> = {
   broadcast: 'Broadcast',

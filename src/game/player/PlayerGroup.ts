@@ -35,14 +35,18 @@ function randomize(player: PlayerData): PlayerData {
   return { ...player, seed, appearance: generatePlayerAppearance(seed) }
 }
 
+export interface PlayerDraft {
+  players: PlayerData[]
+  selected: number
+  fieldKit: FootballKitConfig
+  keeperKit: FootballKitConfig
+}
+
 export class PlayerGroup {
-  players = createDemoTeam()
-  private fieldKit = playerConfig.kit.design
-  private keeperKit = goalkeeperPresets[0]
-  private readonly original = this.players.findIndex(
-    (p) => p.number === playerConfig.kit.shirtNumber,
-  )
-  selected = this.original
+  players: PlayerData[]
+  private fieldKit: FootballKitConfig
+  private keeperKit: FootballKitConfig
+  selected: number
   team = false
   generation: { singleMs: number | null; groupMs: number | null } = {
     singleMs: null,
@@ -64,7 +68,16 @@ export class PlayerGroup {
     new MeshBasicMaterial({ color: 0x36ffdf, toneMapped: false, transparent: true, opacity: 0.92 }),
   )
 
-  constructor(private readonly scene: Scene) {
+  constructor(
+    private readonly scene: Scene,
+    private readonly session?: { draft?: PlayerDraft },
+  ) {
+    const draft = session?.draft
+    this.players = draft?.players ?? createDemoTeam()
+    this.selected =
+      draft?.selected ?? this.players.findIndex((p) => p.number === playerConfig.kit.shirtNumber)
+    this.fieldKit = draft?.fieldKit ?? playerConfig.kit.design
+    this.keeperKit = draft?.keeperKit ?? goalkeeperPresets[0]
     this.marker.rotation.x = -Math.PI / 2
     this.marker.position.y = 0.01
     this.synchronize()
@@ -262,7 +275,7 @@ export class PlayerGroup {
   changeKit(kit: FootballKitConfig, goalkeeper = this.goalkeeper) {
     if (goalkeeper) this.keeperKit = kit
     else this.fieldKit = kit
-    retainAssets(this.fieldKit, this.keeperKit)
+    retainAssets(this.session ?? this, this.fieldKit, this.keeperKit)
     // При загрузке формы другой роли применяем её сразу без промежуточного кадра.
     if (this.goalkeeper !== goalkeeper) {
       return this.change({
@@ -315,6 +328,11 @@ export class PlayerGroup {
     this.active.clear()
     this.models.clear()
     this.resources.dispose()
-    retainAssets()
+    // В черновике нет моделей, материалов и ссылок на объекты сцены.
+    // Загруженными нашивками продолжает владеть сессия приложения.
+    if (this.session) {
+      const { players, selected, fieldKit, keeperKit } = this
+      this.session.draft = { players, selected, fieldKit, keeperKit }
+    } else retainAssets(this)
   }
 }

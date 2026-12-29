@@ -15,17 +15,35 @@ import { createRoof } from '../stadium/Roof'
 import { createPitch } from '../world/Pitch'
 import { createEquipment } from '../world/Equipment'
 
-export function createScene() {
+export function createScene(options?: { animateAudience: boolean; animateBoards: boolean }) {
   const scene = new Scene()
   const lights = addLighting(scene)
-  const boards = createBoards()
+  const { boards, panel } = createBoards()
   boards.name = 'Advertising'
-  const { stands, audience, floor } = createStands()
+  const crowdTime = options?.animateAudience ? { value: 0 } : undefined
+  const { stands, audience, floor } = createStands(crowdTime)
   const pitch = createPitch()
   const equipment = createEquipment()
   const { canopy, supports } = createRoof()
   scene.add(pitch.mesh, equipment, boards, floor, stands, audience, canopy, supports)
-  return { scene, ...lights, boards, stands, audience, floor, pitch, equipment, canopy, supports }
+  function updateStadium(delta: number) {
+    if (crowdTime && audience.visible) crowdTime.value += delta
+    if (options?.animateBoards && boards.visible)
+      panel.offset.x = (panel.offset.x + 0.12 * delta) % 1
+  }
+  return {
+    scene,
+    ...lights,
+    boards,
+    stands,
+    audience,
+    floor,
+    pitch,
+    equipment,
+    canopy,
+    supports,
+    updateStadium,
+  }
 }
 
 export function disposeResources(scene: Scene, players: Object3D[] = []) {

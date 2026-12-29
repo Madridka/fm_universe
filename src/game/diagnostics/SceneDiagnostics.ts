@@ -42,7 +42,7 @@ export const defaultOptions: RenderOptions = {
 // Применяется при изменениях состава и настроек, никогда в покадровом обходе.
 // Остановкой обновлений всей команды управляет владелец её моделей в Game.
 export function applySceneOptions(
-  world: ReturnType<typeof createScene>,
+  world: Omit<ReturnType<typeof createScene>, 'updateStadium'>,
   renderer: Pick<WebGLRenderer, 'shadowMap'>,
   options: RenderOptions,
 ) {

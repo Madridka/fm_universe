@@ -3,6 +3,8 @@ export interface CommandHint {
   description: string
   category:
     | 'Общие'
+    | 'Главное меню'
+    | 'Лаборатория'
     | 'Камера'
     | 'Персонаж'
     | 'Экипировка'
@@ -29,14 +31,24 @@ export type Shortcut = Command & {
 export type Gesture = Command & { gesture: string }
 type Definition = Shortcut | Gesture
 
+export const helpKey = {
+  code: 'KeyH',
+  category: 'Общие',
+  label: 'Управление',
+  description: 'Показать или скрыть справку',
+  context: 'global',
+} satisfies Omit<Shortcut, 'action'>
+
 const names: Record<string, string> = {
   ArrowRight: '→',
   ArrowLeft: '←',
+  ArrowUp: '↑',
+  ArrowDown: '↓',
   Escape: 'Esc',
   ShiftLeft: 'Shift',
 }
 const fieldSelector = [
-  'input',
+  'input:not([type=radio]):not([type=checkbox])',
   'textarea',
   'select',
   '[contenteditable]:not([contenteditable=false])',
@@ -53,7 +65,7 @@ function binding(code: string, shift = false) {
   return (shift ? 'Shift+' : '') + physical
 }
 
-function hint(command: Definition): CommandHint {
+export function hint(command: Omit<Shortcut, 'action' | 'enabled'> | Gesture): CommandHint {
   const { label, description, category } = command
   const keys =
     'gesture' in command

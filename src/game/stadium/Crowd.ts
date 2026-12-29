@@ -71,19 +71,23 @@ function createFans(count: number, material: MeshBasicMaterial) {
   return new InstancedMesh(geometry, material, count)
 }
 
-function createFanMaterial(random: () => number) {
+function createFanMaterial(random: () => number, time?: { value: number }) {
   const material = new MeshBasicMaterial({
     map: createCrowdAtlas(random),
     alphaTest: 0.18,
     alphaToCoverage: true,
     vertexColors: true,
   })
+  if (time) material.defines = { ANIMATE_CROWD: 1 }
 
   // Профиль остаётся привязан к креслу. Поперечную ось частично разворачиваем
   // к наблюдателю, чтобы при взгляде вдоль рядов фигуры не исчезали.
   material.onBeforeCompile = (shader) => {
+    // У каждого зрителя свой ритм. Ноги и сиденье неподвижны, обновлять
+    // десятки тысяч матриц на CPU не требуется.
+    if (time) shader.uniforms.crowdTime = time
     shader.vertexShader =
-      'attribute vec2 tile;\n' +
+      'attribute vec2 tile;\nuniform float crowdTime;\n' +
       shader.vertexShader.replace(
         '#include <project_vertex>',
         `mat4 seat = modelMatrix * instanceMatrix;
@@ -95,6 +99,12 @@ function createFanMaterial(random: () => number) {
       vec2 side = mix(across * length(right), right, 0.28);
       vec3 world = seat[3].xyz + seat[1].xyz * position.y + seat[2].xyz * position.z;
       world.xz += side * position.x;
+      #ifdef ANIMATE_CROWD
+      float torso = smoothstep(0.55, 1.8, position.y);
+      float phase = crowdTime * (2.4 + tile.y * 0.24) + dot(seat[3].xz, vec2(0.81, 1.14)) + tile.x;
+      world.xz += side * (0.075 * torso * sin(phase));
+      world.y += 0.065 * torso * sin(phase * 2.0);
+      #endif
       vMapUv = (vMapUv + tile + vec2(back, 0.0)) / vec2(${atlas.columns * 2}.0, ${atlas.rows}.0);
       vec4 mvPosition = viewMatrix * vec4(world, 1.0);
       gl_Position = projectionMatrix * mvPosition;`,
@@ -103,7 +113,7 @@ function createFanMaterial(random: () => number) {
   return material
 }
 
-export function createCrowd(seats: Seat[]) {
+export function createCrowd(seats: Seat[], time?: { value: number }) {
   let seed = config.seed
   const random = () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
@@ -128,7 +138,7 @@ export function createCrowd(seats: Seat[]) {
     side: DoubleSide,
     vertexColors: true,
   })
-  const fanMaterial = createFanMaterial(random)
+  const fanMaterial = createFanMaterial(random, time)
   const matrix = new Matrix4()
   const scale = new Vector3()
   const color = new Color()

@@ -4,7 +4,8 @@ export const maxImageBytes = 3 * 1024 * 1024
 const maxSide = 2048
 type Decoded = { blob: Blob; image: HTMLImageElement }
 const decoded = new Map<string, Decoded>()
-let active = new Set<string>()
+// Текущие комплекты могут одновременно использоваться в разных экземплярах приложения.
+const active = new Map<object, Set<string>>()
 
 export function newId() {
   const bytes = crypto.getRandomValues(new Uint8Array(16))
@@ -79,14 +80,18 @@ export function activeImages(kit: FootballKitConfig) {
 
 export function discardAsset(id: string) {
   const item = decoded.get(id)
-  if (!item || active.has(id)) return
+  if (!item) return
+  for (const ids of active.values()) if (ids.has(id)) return
   URL.revokeObjectURL(item.image.src)
   decoded.delete(id)
 }
 
-export function retainAssets(...kits: FootballKitConfig[]) {
-  active = new Set(kits.flatMap(assetIds))
-  for (const id of decoded.keys()) discardAsset(id)
+export function retainAssets(owner: object, ...kits: FootballKitConfig[]) {
+  const previous = active.get(owner)
+  const ids = new Set(kits.flatMap(assetIds))
+  if (ids.size) active.set(owner, ids)
+  else active.delete(owner)
+  if (previous) for (const id of previous) discardAsset(id)
 }
 
 // Применяем комплект только после успешной загрузки всех изображений.

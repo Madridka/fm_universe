@@ -40,6 +40,19 @@ export const testCameras = {
 export type TestCamera = keyof typeof testCameras
 export const testCameraNames = Object.keys(testCameras) as TestCamera[]
 
+export const movementViews = {
+  broadcast: 'Телевизионная',
+  tactical: 'Сверху',
+  back: 'Сзади',
+  field: 'С уровня поля',
+  free: 'Свободная',
+  front: 'Спереди',
+  all: 'Все 22',
+  side: 'Сбоку',
+  close: 'Крупный план',
+}
+export type MovementView = keyof typeof movementViews
+
 // Половины габаритов для расчёта угла обзора с учётом пропорций окна.
 export const testBounds = {
   'Full stadium': [

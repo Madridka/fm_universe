@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { CommandHint } from '../game/core/Shortcuts'
 
-const props = defineProps<{ hints: CommandHint[] }>()
+const props = defineProps<{ hints: CommandHint[]; scene?: boolean }>()
 defineEmits<{ close: []; monitor: [] }>()
 const dialog = ref<HTMLDialogElement>()
 const columns = computed(() => {
@@ -13,16 +13,18 @@ const columns = computed(() => {
     groups.set(command.category, group)
   }
   const entries = Array.from(groups)
-  const split = groups.has('Анимации') ? 3 : 2
+  const split = props.scene ? (groups.has('Анимации') ? 3 : 2) : 1
   return [entries.slice(0, split), entries.slice(split)]
 })
 
 onMounted(() => dialog.value?.showModal())
+onBeforeUnmount(() => dialog.value?.close())
 </script>
 
 <template>
   <dialog
     ref="dialog"
+    :class="{ compact: !scene }"
     aria-labelledby="controls-title"
     @cancel.prevent="$emit('close')"
     @click.self="$emit('close')"
@@ -30,7 +32,7 @@ onMounted(() => dialog.value?.showModal())
     <article>
       <header>
         <h2 id="controls-title">Управление</h2>
-        <button class="monitor" @click="$emit('monitor')">Performance Monitor</button>
+        <button v-if="scene" class="monitor" @click="$emit('monitor')">Performance Monitor</button>
         <button aria-label="Закрыть справку" @click="$emit('close')">×</button>
       </header>
       <div class="columns">
@@ -68,6 +70,17 @@ dialog {
 dialog::backdrop {
   background: #03092166;
   backdrop-filter: blur(5px);
+}
+dialog.compact {
+  width: min(530px, calc(100% - 32px));
+  background: #101923;
+  border-radius: 7px;
+}
+.compact .columns {
+  grid-template-columns: 1fr;
+}
+.compact h3 {
+  color: var(--accent);
 }
 header {
   position: sticky;

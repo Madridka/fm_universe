@@ -98,12 +98,13 @@ export function createBoards() {
   screen.setAttribute('uv', new Float32BufferAttribute(uvs, 2))
   screen.setIndex(indices)
   cases.castShadow = true
+  const panel = drawPanel()
   const led = new MeshBasicMaterial({
-    map: drawPanel(),
+    map: panel,
     toneMapped: false,
     polygonOffset: true,
     polygonOffsetUnits: -3,
   })
   group.add(cases, new Mesh(screen, led))
-  return group
+  return { boards: group, panel }
 }

@@ -60,6 +60,11 @@ const player = computed(() => props.players[props.selected])
 const a = computed(() => player.value.appearance)
 const tabs = { appearance: 'Внешность', kit: 'Экипировка', animation: 'Анимации' }
 const tab = ref<keyof typeof tabs>('appearance')
+defineExpose({
+  openAnimations: () => {
+    tab.value = 'animation'
+  },
+})
 // Фаза нужна только на своей вкладке. Частые обновления всего редактора
 // могут перезаписать неподтверждённое значение поля, например seed.
 watch(
