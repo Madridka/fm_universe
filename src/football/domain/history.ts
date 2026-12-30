@@ -1,3 +1,4 @@
+import type { PlayerAttributeEstimates, PlayerAttributeProfile } from '@/football/domain/attributes'
 import type {
   ClubId,
   ClubSnapshotId,
@@ -95,7 +96,13 @@ export interface PlayerSnapshot extends HistoricalState {
   readonly playerId: PlayerId
   readonly heightCm?: number
   readonly weightKg?: number
+  /** Только известное измерение в км/ч, отдельно от игровой шкалы скорости. */
+  readonly measuredTopSpeedKmh?: number
   readonly preferredFoot?: 'LEFT' | 'RIGHT' | 'BOTH'
+  /** Оценки конкретного периода. Для пропуска профиль строится по запросу. */
+  readonly attributeProfile?: PlayerAttributeProfile
+  /** Для неполных сведений фиксируются только известные оценки вместо полного профиля. */
+  readonly attributeEstimates?: PlayerAttributeEstimates
   readonly positions: readonly Position[]
   readonly primaryPosition?: Position
   readonly appearanceProfileId?: string

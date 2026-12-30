@@ -38,6 +38,24 @@
 
 [Загрузчик](../../src/data/football/historical/cuts.ts) создаст `PlayerSnapshot` и `PlayerRegistration` на срок действия среза. По умолчанию тип связи `REGISTERED` подтверждает только выступление. Неизвестный номер или позицию можно пропустить. Если есть подтверждение аренды, укажите `membershipType: 'LOAN'` и `contractClubId` клуба-владельца. Для молодёжной команды используйте `squadType: 'YOUTH'`. Для внешности и формы доступны `heightCm`, `weightKg`, `appearanceProfileId`, `equipmentProfileId`, `photoAssetId`. Подключение профилей разобрано в [инструкции](visuals.md).
 
+## Характеристики на выбранную дату
+
+Прикрепите к записи в `teams[].entries` один вариант данных. Полный `attributeProfile` показан в [пакете 2017/18](../../src/data/football/historical/2017-18.ts). Для неполных оценок укажите только известные ключи. Пример для условного футболиста, уже внесённого в справочник, выглядит так.
+
+```ts
+const entry = {
+  playerId: 'player-example',
+  position: 'CM',
+  attributeEstimates: {
+    archetype: 'balancedMidfielder',
+    targetRating: 72,
+    values: { shortPassing: 87.42, switchPlay: 20 },
+  },
+} as const
+```
+
+Числа из `values` фиксируются с источником `ESTIMATED`. [Генератор](player-generation.md) достраивает профиль из данных этого периода. Если нет оценок, пропустите оба поля. В готовом профиле используйте `setAttribute` для записи числа и источника. Уровень навыка хранится в `specialSkills`. Новый срез того же игрока получает самостоятельный набор данных. В редакторе историческая основа сохраняется при любых изменениях черновика.
+
 ## Смена клуба или номера
 
 На следующую подтверждённую дату используйте тот же `PlayerId`. В [срезе от 18 сентября](../../src/data/football/historical/2019-20.ts) под Real Madrid записан тот же игрок с новым номером.

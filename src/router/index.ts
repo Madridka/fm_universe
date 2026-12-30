@@ -32,6 +32,12 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/views/football/FootballDatabaseView.vue'),
     meta: { title: pages.database },
   },
+  {
+    path: '/laboratory/football-database/attributes',
+    name: 'player-attributes',
+    component: () => import('@/views/football/PlayerAttributesView.vue'),
+    meta: { title: pages.attributes },
+  },
   ...(['editor', 'laboratory'] as const).map(mode => ({
     path: '/' + mode,
     name: mode,

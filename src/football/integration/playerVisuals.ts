@@ -2,7 +2,9 @@ import { generatePlayerAppearance } from '@/game/player/appearance'
 import { updateKit } from '@/game/player/kit/config'
 import { goalkeeperPresets, kitPresets } from '@/game/player/kit/presets'
 
-import type { ClubSnapshot, PlayerId, PlayerIdentity, PlayerSnapshot } from '@/football/domain'
+import { hashSeed } from '@/utils/random'
+
+import type { ClubSnapshot, PlayerIdentity, PlayerSnapshot } from '@/football/domain'
 import type { AppearanceOverrides } from '@/game/player/appearance'
 import type { SavedKit } from '@/game/player/kit/kitFile'
 import type { PlayerAccessories, PlayerConfig, PlayerKit } from '@/game/player/player.config'
@@ -22,21 +24,13 @@ export interface PlayerVisualInput {
   goalkeeperKit?: 'home' | 'away'
 }
 
-// FNV-1a даёт стабильный 32-битный seed по постоянному ID, независимо от языка и сезона.
-/** Определяет начальное значение генератора внешности. */
-const appearanceSeed = (id: PlayerId) => {
-  let seed = 0x811c9dc5
-  for (let i = 0; i < id.length; i++) seed = Math.imul(seed ^ id.charCodeAt(i), 0x01000193)
-  return seed >>> 0
-}
-
 /** Согласует внешность игрока с историческими данными. */
 export const resolvePlayerAppearance = (
   snapshot: PlayerSnapshot,
   profiles: VisualProfiles = {},
 ) => {
   const { playerId, heightCm, weightKg, appearanceProfileId, equipmentProfileId } = snapshot
-  const seed = appearanceSeed(playerId)
+  const seed = hashSeed(playerId)
   const profile = profiles.appearances?.get(appearanceProfileId ?? playerId)
   const gear = profiles.equipment?.get(equipmentProfileId ?? playerId)
   const overrides: AppearanceOverrides = {

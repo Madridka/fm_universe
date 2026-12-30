@@ -4,6 +4,61 @@ import type { PlayerIdentity } from '@/football/domain'
 
 export const players: readonly PlayerIdentity[] = [
   {
+    id: 'player-luka-modric',
+    firstName: 'Luka',
+    lastName: 'Modrić',
+    fullName: 'Luka Modrić',
+    displayName: 'Luka Modrić',
+    birthDate: '1985-09-09',
+    birthPlace: 'Zadar',
+    birthCountryId: 'country-croatia',
+    nationalities: ['country-croatia'],
+    sourceMetadata: {
+      ...source(
+        'Real Madrid',
+        'https://www.realmadrid.com/en-US/the-club/history/football-legends/luka-modric',
+      ),
+      retrievedAt: '2026-12-30',
+    },
+  },
+  {
+    id: 'player-toni-kroos',
+    firstName: 'Toni',
+    lastName: 'Kroos',
+    fullName: 'Toni Kroos',
+    displayName: 'Toni Kroos',
+    birthDate: '1990-01-04',
+    birthPlace: 'Greifswald',
+    birthCountryId: 'country-germany',
+    nationalities: ['country-germany'],
+    sourceMetadata: {
+      ...source(
+        'Real Madrid',
+        'https://www.realmadrid.com/de-DE/der-club/geschichte/fussballlenden/toni-kroos',
+      ),
+      retrievedAt: '2026-12-30',
+    },
+  },
+  {
+    id: 'player-casemiro',
+    firstName: 'Carlos Henrique',
+    lastName: 'Casimiro',
+    fullName: 'Carlos Henrique Casimiro',
+    displayName: 'Casemiro',
+    preferredName: 'Casemiro',
+    birthDate: '1992-02-23',
+    birthPlace: 'São José dos Campos',
+    birthCountryId: 'country-brazil',
+    nationalities: ['country-brazil'],
+    sourceMetadata: {
+      ...source(
+        'Real Madrid',
+        'https://www.realmadrid.com/en-US/the-club/history/football-legends/carlos-henrique-casimiro',
+      ),
+      retrievedAt: '2026-12-30',
+    },
+  },
+  {
     id: 'player-andriy-lunin',
     firstName: 'Andriy',
     lastName: 'Lunin',

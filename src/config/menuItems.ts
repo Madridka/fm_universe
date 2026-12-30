@@ -1,4 +1,5 @@
 import animationRu from '@/locales/ru/animation.json'
+import attributeEditorRu from '@/locales/ru/attributeEditor.json'
 import laboratoryRu from '@/locales/ru/laboratory.json'
 import menuRu from '@/locales/ru/menu.json'
 
@@ -92,6 +93,7 @@ export const pages = {
   settings: menuRu.settings,
   laboratory: menuRu.laboratory,
   database: menuRu.footballWorldDatabase,
+  attributes: attributeEditorRu.title,
 }
 export const ui = {
   help: laboratoryRu.controls,

@@ -99,7 +99,7 @@ export const loadFootballData = async (seasonIds?: readonly SeasonId[]): Promise
     .sort((a, b) => a.date.localeCompare(b.date))
   return {
     schemaVersion: 1,
-    contentVersion: '2026.12.29.1',
+    contentVersion: '2026.12.30.1',
     sourceMetadata: edition,
     countries,
     competitions,

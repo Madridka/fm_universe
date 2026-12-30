@@ -16,6 +16,7 @@ export const countries = [
   country('country-england', 'England', 'Англия', 'ENG'),
   country('country-italy', 'Italy', 'Италия', 'ITA'),
   country('country-germany', 'Germany', 'Германия', 'GER'),
+  country('country-croatia', 'Croatia', 'Хорватия', 'CRO'),
   country('country-france', 'France', 'Франция', 'FRA'),
   country('country-portugal', 'Portugal', 'Португалия', 'POR'),
   country('country-belgium', 'Belgium', 'Бельгия', 'BEL'),

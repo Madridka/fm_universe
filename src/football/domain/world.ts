@@ -1,3 +1,4 @@
+import type { PlayerAttributeProfile, PlayerCurrentState } from '@/football/domain/attributes'
 import type { PlayerRegistration, Position } from '@/football/domain/history'
 import type {
   ClubId,
@@ -59,8 +60,17 @@ export interface WorldPlayer {
   clubId?: WorldClubId
   ageAtStart?: number
   primaryPosition?: Position
+  attributeProfile: PlayerAttributeProfile
+  currentState: PlayerCurrentState
   shirtNumber?: number
   squadType?: PlayerRegistration['squadType']
+}
+
+/** Симметричная связь двух экземпляров. Меньший ID всегда записан первым. */
+export interface PlayerChemistry {
+  firstId: WorldPlayerId
+  secondId: WorldPlayerId
+  value: number
 }
 
 /** Сериализуемый мир. Изменения даты и регистраций изолированы от справочников. */
@@ -73,4 +83,5 @@ export interface GameWorld extends Omit<WorldConfig, 'selectedTeams'> {
   currentSeasonId: SeasonId
   clubs: WorldClub[]
   players: WorldPlayer[]
+  chemistry: PlayerChemistry[]
 }

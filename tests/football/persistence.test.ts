@@ -7,12 +7,13 @@ import {
   createGameWorld,
   loadFootballDatabase,
   moveWorldPlayer,
+  setPlayerChemistry,
   validateDatabase,
 } from '@/football'
 import { createWorldStorage } from '@/football/infrastructure/persistence'
-import { readSave, writeSave } from '@/football/infrastructure/persistence/format'
+import { readSave, saveVersion, writeSave } from '@/football/infrastructure/persistence/format'
 
-import type { WorldId } from '@/football'
+import type { GameWorld, WorldId } from '@/football'
 import type { SaveAdapter, SaveSummary } from '@/football/infrastructure/persistence'
 
 const db = await loadFootballDatabase()
@@ -45,6 +46,105 @@ const setup = () => {
   })
   return { storage, world, rows }
 }
+
+/** Воспроизводит формат 5.0 с прежним изданием базы и без новых полей мира. */
+const legacyJson = (world: GameWorld) =>
+  JSON.stringify({
+    saveVersion: 1,
+    world: {
+      ...world,
+      contentVersion: '2026.12.29.1',
+      chemistry: undefined,
+      players: world.players.map(player => ({
+        ...player,
+        attributeProfile: undefined,
+        currentState: undefined,
+      })),
+    },
+  })
+
+test('Чтение v1 детерминировано и не перезаписывает старую запись до сохранения', async () => {
+  const { storage, rows, world } = setup()
+  moveWorldPlayer(world, world.players[0].id, world.clubs[1].id)
+  advanceWorldDate(world, '2027-07-01', 'season-2027-2028')
+  await storage.saveGameWorld(world)
+  const old = legacyJson(world)
+  rows.get(world.id)!.json = old
+  const migrated = await storage.loadGameWorld(world.id)
+  expect(migrated.players).toEqual(world.players)
+  expect(migrated.currentSeasonId).toBe(world.currentSeasonId)
+  expect(migrated.chemistry).toEqual([])
+  expect(await storage.loadGameWorld(world.id)).toEqual(migrated)
+  expect(rows.get(world.id)!.json).toBe(old)
+  await storage.saveGameWorld(migrated)
+  expect(rows.get(world.id)!.json).toBe(writeSave(db, migrated))
+  expect(await storage.loadGameWorld(world.id)).toEqual(migrated)
+})
+
+test('Миграция 2018 года оставляет исходный состав даже после повторного сохранения', () => {
+  const world = createGameWorld(db, {
+    mode: 'career',
+    seasonId: 'season-2017-2018',
+    databaseSnapshotId: 'snapshot-2018-final',
+    startDate: '2018-05-26',
+    seed: 56,
+  })
+  const players = world.players.filter(player => player.playerId === 'player-cristiano-ronaldo')
+  const migrated = readSave(db, legacyJson({ ...world, players }))
+  expect(migrated.players).toHaveLength(1)
+  expect(migrated.players).toEqual(players)
+  expect(readSave(db, writeSave(db, migrated))).toEqual(migrated)
+  expect(() => writeSave(db, { ...world, players })).toThrow(/players/)
+})
+
+test('Сохранение переносит дробные значения всех слоёв без повторной генерации', async () => {
+  const { storage, world } = setup()
+  const [a, b] = world.players
+  b.attributeProfile.abilities.shortPassing = 87.42
+  b.attributeProfile.tendencies.riskTaking = 22.65
+  b.attributeProfile.personality.loyalty = 70.5
+  b.attributeProfile.specialSkills.volley = 51.74
+  b.attributeProfile.potential.confidence = 68.3
+  b.attributeProfile.sources.shortPassing = 'MANUAL'
+  b.currentState.energy = 76.18
+  b.currentState.morale = 0
+  setPlayerChemistry(world, a.id, b.id, 94.12)
+  await storage.saveGameWorld(world)
+  const loaded = await storage.loadGameWorld(world.id)
+  expect(loaded).toEqual(world)
+  expect(loaded.players[1].attributeProfile.abilities).not.toBe(b.attributeProfile.abilities)
+  expect(loaded.players[1].attributeProfile.generation?.generatorVersion).toBeDefined()
+  expect(loaded.players[1].currentState).not.toBe(b.currentState)
+  expect(loaded.chemistry[0]).not.toBe(world.chemistry[0])
+})
+
+test('Неполный профиль v2 и повреждённые связи отклоняются до записи', async () => {
+  const { world, rows, storage } = setup()
+  const [a, b] = world.players
+  setPlayerChemistry(world, a.id, b.id, 92)
+  await storage.saveGameWorld(world)
+  const [link] = world.chemistry
+  const damaged = [
+    { chemistry: undefined },
+    { chemistry: [{ ...link, firstId: link.secondId }] },
+    { chemistry: [{ ...link, secondId: 'wp-unknown' }] },
+    { chemistry: [{ ...link, value: 101 }] },
+    { chemistry: [link, link] },
+    ...[
+      { attributeProfile: undefined },
+      { currentState: undefined },
+      { currentState: { ...a.currentState, energy: -1 } },
+      { attributeProfile: { ...a.attributeProfile, version: 123 } },
+      { attributeProfile: { ...a.attributeProfile, specialSkills: { volley: 0 } } },
+    ].map(fields => ({ players: [{ ...a, ...fields }, ...world.players.slice(1)] })),
+  ]
+  for (const fields of damaged) {
+    const file = JSON.stringify({ saveVersion, world: { ...world, ...fields } })
+    await expect(storage.importGameWorld(file)).rejects.toThrow()
+  }
+  expect(rows.size).toBe(1)
+  expect(await storage.loadGameWorld(world.id)).toEqual(world)
+})
 
 test('Список и загрузка сохраняют изменения игрока и текущий сезон', async () => {
   const { storage, world } = setup()

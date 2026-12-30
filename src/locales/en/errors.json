@@ -14,6 +14,8 @@
   "emptySnapshot": "No data to create a world on this date.",
   "clubOutside": "The selected club is absent from the snapshot.",
   "unknownMember": "Player or club is missing from this world.",
+  "invalidAttributes": "Invalid player attribute profile or current state.",
+  "invalidChemistry": "Select two different players and enter a chemistry score between 0 and 100.",
   "pastDate": "Cannot move the world back in time.",
   "invalidSeason": "Invalid season ID.",
   "corruptSave": "Damaged save. Check field {field}.",

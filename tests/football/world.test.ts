@@ -5,8 +5,11 @@ import {
   advanceWorldDate,
   createFootballDatabase,
   createGameWorld,
+  getPlayerChemistry,
   loadFootballDatabase,
   moveWorldPlayer,
+  replaceWorldPlayerProfile,
+  setPlayerChemistry,
 } from '@/football'
 
 import type { WorldConfig } from '@/football'
@@ -78,9 +81,57 @@ test('Две эпохи Real Madrid, две независимые версии 
   expect(world.clubs[0].clubId).toBe(world.clubs[1].clubId)
   expect(world.clubs[0].id).not.toBe(world.clubs[1].id)
   expect(world.clubs[0].clubSnapshotId).not.toBe(world.clubs[1].clubSnapshotId)
+  const original = JSON.stringify(b.attributeProfile)
+  a.attributeProfile.abilities.shortPassing = 87.42
+  expect(a.attributeProfile.abilities).not.toBe(b.attributeProfile.abilities)
+  expect(JSON.stringify(b.attributeProfile)).toBe(original)
   a.shirtNumber = 42
   expect(b.shirtNumber).toBe(7)
   expect(() => createGameWorld(db, { ...clash, mode: 'career' })).toThrow()
+})
+
+test('Изменения профиля, навыков и состояния не переходят в другой мир и в историю', () => {
+  const a = createGameWorld(db, clash)
+  const b = createGameWorld(db, clash)
+  const player = a.players.find(p => p.playerId === 'player-luka-modric')!
+  const peer = b.players.find(p => p.id === player.id)!
+  const history = db.getPlayerSnapshotById(player.playerSnapshotId)!.attributeProfile!
+  expect(player.attributeProfile).toEqual(history)
+  expect(player.attributeProfile.abilities).not.toBe(history.abilities)
+  const original = JSON.stringify(peer)
+  player.attributeProfile.abilities.shortPassing = 65.5
+  player.attributeProfile.tendencies.riskTaking = 12
+  player.attributeProfile.personality.loyalty = 30
+  player.attributeProfile.specialSkills.outsideFootPass = 84
+  player.attributeProfile.potential.confidence = 72.25
+  player.currentState.energy = 0
+  expect(JSON.stringify(peer)).toBe(original)
+  expect(peer.attributeProfile).toEqual(history)
+  replaceWorldPlayerProfile(a, player.id, peer.attributeProfile, peer.currentState)
+  expect(player).toEqual(peer)
+  expect(player.attributeProfile.specialSkills).not.toBe(peer.attributeProfile.specialSkills)
+  expect(player.currentState).not.toBe(peer.currentState)
+  const invalid = { ...player.currentState, energy: 101 }
+  expect(() => replaceWorldPlayerProfile(a, player.id, history, invalid)).toThrow()
+  expect(player).toEqual(peer)
+})
+
+test('Сыгранность различает экземпляры, ноль и отсутствие связи', () => {
+  const world = createGameWorld(db, clash)
+  const [a, b, c] = world.players
+  expect(world.chemistry).toEqual([])
+  expect(getPlayerChemistry(world, a.id, b.id)).toBeUndefined()
+  setPlayerChemistry(world, b.id, a.id, 0)
+  expect(getPlayerChemistry(world, a.id, b.id)).toBe(0)
+  setPlayerChemistry(world, a.id, b.id, 94.2)
+  setPlayerChemistry(world, a.id, c.id, 67)
+  expect(getPlayerChemistry(world, b.id, a.id)).toBe(94.2)
+  expect(getPlayerChemistry(world, a.id, c.id)).toBe(67)
+  expect(() => setPlayerChemistry(world, a.id, a.id, 60)).toThrow()
+  expect(() => setPlayerChemistry(world, a.id, 'wp-missing', 60)).toThrow()
+  expect(() => setPlayerChemistry(world, a.id, c.id, Number.NaN)).toThrow()
+  expect(world.chemistry).toHaveLength(2)
+  expect(createGameWorld(db, clash).chemistry).toEqual([])
 })
 
 test('Конфликтующие регистрации не позволяют создать карьеру', () => {

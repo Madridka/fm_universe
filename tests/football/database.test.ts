@@ -123,6 +123,24 @@ test('База и вложенные массивы неизменяемы, мо
   expect(errors(one.data)).toEqual([])
 })
 
+test('База защищает профиль среза и выявляет неверные оценки и измерения', () => {
+  const state = db.getPlayerSnapshot('player-luka-modric', '2018-05-26')!
+  const profile = state.attributeProfile!
+  expect(profile.source).toBe('TEST_FIXTURE')
+  expect(Object.isFrozen(profile.abilities)).toBe(true)
+  expect(Object.isFrozen(profile.specialSkills)).toBe(true)
+  const invalid = {
+    ...state,
+    measuredTopSpeedKmh: Number.POSITIVE_INFINITY,
+    attributeProfile: { ...profile, abilities: { ...profile.abilities, shortPassing: 0 } },
+  }
+  const issues = errors({
+    ...db.data,
+    playerSnapshots: db.data.playerSnapshots.map(row => (row === state ? invalid : row)),
+  })
+  expect(issues.map(issue => issue.field)).toEqual(['measuredTopSpeedKmh', 'attributeProfile'])
+})
+
 test('Дубликаты идентификаторов не скрываются индексами', () => {
   const data = fixture()
   const invalid = { ...data, players: [...data.players, ...data.players] }

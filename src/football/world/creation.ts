@@ -1,5 +1,7 @@
 import { checkDate, containsDate, worldClubId, worldModes, worldPlayerId } from '@/football/domain'
+import { createCurrentState } from '@/football/domain/attributes'
 import { FootballError } from '@/football/domain/errors'
+import { resolvePlayerProfile } from '@/football/domain/generation'
 import { newWorldId } from '@/football/world/services'
 
 import type { FootballDatabase } from '@/football/database/repository'
@@ -7,11 +9,22 @@ import type {
   DatabaseSnapshotId,
   GameWorld,
   PlayerId,
+  PlayerSnapshot,
   TeamSelection,
   WorldClub,
   WorldConfig,
   WorldPlayer,
 } from '@/football/domain'
+
+/** Создаёт независимые данные на начало мира или для старого сохранения без характеристик. */
+export const createWorldPlayerAttributes = (db: FootballDatabase, snapshot: PlayerSnapshot) => {
+  // Возраст для исторической оценки относится к срезу, даже если карьера началась позже.
+  const age = db.getPlayerAgeAtDate(snapshot.playerId, snapshot.effectiveFrom)
+  return {
+    attributeProfile: resolvePlayerProfile(snapshot, age),
+    currentState: createCurrentState(),
+  }
+}
 
 /** Требует доступный исторический срез. */
 const requirePoint = (db: FootballDatabase, id: DatabaseSnapshotId) => {
@@ -95,14 +108,16 @@ export const createGameWorld = (db: FootballDatabase, config: WorldConfig): Game
         })
       identities.add(player.id)
       const age = db.getPlayerAgeAtDate(player.id, mode === 'evolutions' ? cut.date : startDate)
+      const primaryPosition = state.primaryPosition ?? state.positions[0]
       players.push({
         id: worldPlayerId(state.id, cut.date),
         playerId: player.id,
         playerSnapshotId: state.id,
         displayName: player.displayName,
         clubId: instance.id,
+        ...createWorldPlayerAttributes(db, state),
         ...(age !== undefined && { ageAtStart: age }),
-        ...(state.primaryPosition && { primaryPosition: state.primaryPosition }),
+        ...(primaryPosition && { primaryPosition }),
         ...(registration.squadType && { squadType: registration.squadType }),
         ...(registration.shirtNumber !== undefined && { shirtNumber: registration.shirtNumber }),
       })
@@ -129,5 +144,6 @@ export const createGameWorld = (db: FootballDatabase, config: WorldConfig): Game
     currentSeasonId: seasonId,
     clubs,
     players,
+    chemistry: [],
   }
 }

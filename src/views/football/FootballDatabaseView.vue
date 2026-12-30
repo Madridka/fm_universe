@@ -196,6 +196,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
           </button>
         </div>
         <div class="line tw:my-2.5 tw:flex tw:flex-wrap tw:items-center tw:gap-x-5 tw:gap-y-2.5">
+          <RouterLink v-if="point" class="jump" :to="{ name: 'player-attributes' }">
+            {{ t('attributeEditor.title') }}
+          </RouterLink>
           <button v-if="point" @click="search">
             {{ t('controls.playerSearch') }} <kbd v-if="settings.interface.showHints">Ctrl + K</kbd>
           </button>

@@ -1,6 +1,6 @@
 import { createI18n } from 'vue-i18n'
 
-type Dictionary = Record<string, string>
+type Dictionary = Record<string, string | Record<string, string>>
 const messages: Record<'ru' | 'en', Record<string, Dictionary>> = { ru: {}, en: {} }
 const labels = new Map<string, string>()
 const dictionaries = import.meta.glob<Dictionary>('../locales/*/*.json', {
@@ -13,7 +13,9 @@ for (const [path, dictionary] of Object.entries(dictionaries)) {
   if (language !== 'ru' && language !== 'en') throw new Error(path)
   messages[language][namespace] = dictionary
   if (language === 'ru') {
-    for (const [key, value] of Object.entries(dictionary)) labels.set(value, namespace + '.' + key)
+    for (const [key, value] of Object.entries(dictionary)) {
+      if (typeof value === 'string') labels.set(value, namespace + '.' + key)
+    }
   }
 }
 

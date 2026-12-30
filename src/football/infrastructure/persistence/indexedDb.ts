@@ -16,10 +16,13 @@ const openStorage = () => {
         ),
       )
     try {
-      const request = indexedDB.open('fm-universe-worlds', 1)
-      request.onupgradeneeded = () => {
-        request.result.createObjectStore('worlds')
-        request.result.createObjectStore('summaries', { keyPath: 'id' })
+      const request = indexedDB.open('fm-universe-worlds', 2)
+      request.onupgradeneeded = event => {
+        if (event.oldVersion < 1) {
+          request.result.createObjectStore('worlds')
+          request.result.createObjectStore('summaries', { keyPath: 'id' })
+        }
+        if (event.oldVersion < 2) request.result.createObjectStore('playerProfiles')
       }
       request.onsuccess = () => resolve(request.result)
       request.onerror = unavailable
@@ -39,16 +42,16 @@ const openStorage = () => {
   })
 }
 
-// Описание и содержимое изменяются в одной транзакции. Для списка нужны только описания.
-/** Выполняет операцию в транзакции IndexedDB. */
-const transaction = async <T>(
+/** Закрывает соединение после фиксации транзакции или её отмены. */
+export const runStorageTransaction = async <T>(
+  stores: string[],
   mode: IDBTransactionMode,
-  action: (worlds: IDBObjectStore, summaries: IDBObjectStore) => IDBRequest<T>,
+  action: (tx: IDBTransaction) => IDBRequest<T>,
 ) => {
   const db = await openStorage()
   try {
     return await new Promise<T>((resolve, reject) => {
-      const tx = db.transaction(['worlds', 'summaries'], mode)
+      const tx = db.transaction(stores, mode)
       tx.onabort = () =>
         reject(
           new FootballError(
@@ -58,7 +61,7 @@ const transaction = async <T>(
           ),
         )
       try {
-        const request = action(tx.objectStore('worlds'), tx.objectStore('summaries'))
+        const request = action(tx)
         tx.oncomplete = () => resolve(request.result)
       } catch (error) {
         tx.abort()
@@ -69,6 +72,15 @@ const transaction = async <T>(
     db.close()
   }
 }
+
+/** Согласует описание и содержимое мира в одной транзакции независимо от профилей редактора. */
+const transaction = <T>(
+  mode: IDBTransactionMode,
+  action: (worlds: IDBObjectStore, summaries: IDBObjectStore) => IDBRequest<T>,
+) =>
+  runStorageTransaction(['worlds', 'summaries'], mode, tx =>
+    action(tx.objectStore('worlds'), tx.objectStore('summaries')),
+  )
 
 export const indexedDb: SaveAdapter = {
   async write(summary, json, insert) {

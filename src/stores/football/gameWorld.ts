@@ -1,10 +1,11 @@
 import { defineStore } from 'pinia'
 import { ref, shallowRef } from 'vue'
 
-import { moveWorldPlayer } from '@/football'
+import { moveWorldPlayer, replaceWorldPlayerProfile } from '@/football'
 
 import type { GameWorld, WorldClubId, WorldPlayerId } from '@/football'
 import type { createWorldStorage, SaveSummary } from '@/football/infrastructure/persistence'
+import type { PlayerProfileDocument } from '@/football/infrastructure/playerProfiles'
 
 /** Хранит активный мир и каталог локальных сохранений без глубоких прокси для составов. */
 export const useGameWorldStore = defineStore('gameWorld', () => {
@@ -32,5 +33,16 @@ export const useGameWorldStore = defineStore('gameWorld', () => {
     world.value = { ...current }
     changed.value = true
   }
-  return { saves, world, changed, playerId, activate, refresh, movePlayer }
+  /** Переносит проверенные данные только в выбранный экземпляр открытого мира. */
+  const applyProfile = (id: WorldPlayerId, data: PlayerProfileDocument, copyState: boolean) => {
+    const current = world.value
+    const target = current?.players.find(item => item.id === id)
+    if (!current || !target) return false
+    const state = copyState ? data.currentState : target.currentState
+    replaceWorldPlayerProfile(current, id, data.profile, state)
+    world.value = { ...current }
+    changed.value = true
+    return true
+  }
+  return { saves, world, changed, playerId, activate, refresh, movePlayer, applyProfile }
 })

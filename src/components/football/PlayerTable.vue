@@ -77,6 +77,7 @@ const playerAt = (player: PlayerIdentity, date: string) => {
   return {
     player,
     date,
+    snapshotId: snapshot?.id,
     season: seasonId && db.getSeason(seasonId)?.displayName,
     age: db.getPlayerAgeAtDate(player.id, date),
     club: clubName(registration, date),
@@ -258,6 +259,7 @@ const selectResult = () => {
               <th>{{ t('player.position') }}</th>
               <th>{{ t('player.number') }}</th>
               <th>{{ t('football.source') }}</th>
+              <th>{{ t('attributeEditor.title') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -281,6 +283,14 @@ const selectResult = () => {
                   >{{ row.source.sourceName }} ↗</a
                 >
                 <span v-else>{{ row.source.sourceName }}</span>
+              </td>
+              <td>
+                <RouterLink
+                  v-if="row.snapshotId"
+                  :to="{ name: 'player-attributes', query: { snapshot: row.snapshotId } }"
+                >
+                  {{ t('football.open') }}
+                </RouterLink>
               </td>
             </tr>
           </tbody>

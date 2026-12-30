@@ -6,6 +6,7 @@ import {
   positions,
   startPointTypes,
 } from '@/football/domain'
+import { isPlayerAttributeEstimates, isPlayerAttributeProfile } from '@/football/domain/attributes'
 
 import type { FootballData, PlayerId, SeasonId, SourceMetadata } from '@/football/domain'
 
@@ -313,11 +314,26 @@ export const validateDatabase = (data: FootballData): ValidationIssue[] => {
   }
   for (const p of data.playerSnapshots) {
     checkBirth(p, p.effectiveFrom, 'effectiveFrom')
-    for (const field of ['heightCm', 'weightKg'] as const) {
+    for (const field of ['heightCm', 'weightKg', 'measuredTopSpeedKmh'] as const) {
       const value = p[field]
       if (value !== undefined && (!Number.isFinite(value) || value <= 0))
         report(p, field, diagnostic('positive', 'Ожидается положительное число.', {}))
     }
+    if (
+      p.attributeEstimates !== undefined &&
+      (p.attributeProfile !== undefined || !isPlayerAttributeEstimates(p.attributeEstimates))
+    )
+      report(
+        p,
+        'attributeEstimates',
+        diagnostic('invalidAttributes', 'Некорректный профиль характеристик игрока.', {}),
+      )
+    if (p.attributeProfile !== undefined && !isPlayerAttributeProfile(p.attributeProfile))
+      report(
+        p,
+        'attributeProfile',
+        diagnostic('invalidAttributes', 'Некорректный профиль характеристик игрока.', {}),
+      )
     if (
       Array.isArray(p.positions) &&
       (p.positions.some(pos => !positions.includes(pos)) ||

@@ -17,7 +17,33 @@ const parameters = (message: string) => {
   return [...new Set([...message.matchAll(pattern)].map(match => match[1]))].sort().join(',')
 }
 
-/** Читает плоские пространства имён и выявляет повторные ключи до их слияния JSON.parse. */
+/** Обходит до двух уровней JSON и исключает повторные ключи до их слияния парсером. */
+const readMessages = (
+  node: ts.Expression,
+  path: string,
+  entries: Map<string, string>,
+  nested = false,
+) => {
+  if (!ts.isObjectLiteralExpression(node) || !node.properties.length) throw new Error(path)
+  const keys = new Set<string>()
+  for (const field of node.properties) {
+    if (!ts.isPropertyAssignment(field) || !ts.isStringLiteral(field.name)) throw new Error(path)
+    const key = field.name.text
+    const id = path + '.' + key
+    const valid = nested ? /^[A-Za-z][A-Za-z0-9_]*$/ : /^[a-z][A-Za-z0-9]*$/
+    if (!valid.test(key) || keys.has(key)) throw new Error(id)
+    keys.add(key)
+    const value = field.initializer
+    if (!nested && ts.isObjectLiteralExpression(value)) readMessages(value, id, entries, true)
+    else {
+      if (!ts.isStringLiteral(value) || value.text.split('|').some(part => !part.trim()))
+        throw new Error(id)
+      entries.set(id, parameters(value.text))
+    }
+  }
+}
+
+/** Сопоставляет пространства имён файлов с путями vue-i18n. */
 const readLocale = (language: string) => {
   const entries = new Map<string, string>()
   const namespaces = new Set<string>()
@@ -29,27 +55,11 @@ const readLocale = (language: string) => {
     namespaces.add(namespace.toLowerCase())
     const file = join(root, name)
     const raw = readFileSync(file, 'utf8')
-    const data: unknown = JSON.parse(raw)
-    if (!data || typeof data !== 'object' || Array.isArray(data) || !Object.keys(data).length)
-      throw new Error(file)
+    JSON.parse(raw)
     const json = ts.parseJsonText(file, raw)
     const statement = json.statements[0]
-    if (
-      !ts.isExpressionStatement(statement) ||
-      !ts.isObjectLiteralExpression(statement.expression) ||
-      statement.expression.properties.length !== Object.keys(data).length
-    )
-      throw new Error('Duplicate key ' + file)
-    for (const [key, value] of Object.entries(data)) {
-      const id = namespace + '.' + key
-      if (
-        !/^[a-z][A-Za-z0-9]*$/.test(key) ||
-        typeof value !== 'string' ||
-        value.split('|').some(part => !part.trim())
-      )
-        throw new Error(file + ' ' + id)
-      entries.set(id, parameters(value))
-    }
+    if (!ts.isExpressionStatement(statement)) throw new Error(file)
+    readMessages(statement.expression, namespace, entries)
   }
   if (!entries.size) throw new Error(root)
   return entries

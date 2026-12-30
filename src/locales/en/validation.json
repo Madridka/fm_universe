@@ -26,6 +26,7 @@
   "missingCompetition": "Competition season {id} missing.",
   "beforeBirth": "Date precedes player birth.",
   "positive": "Expected a positive number.",
+  "invalidAttributes": "Invalid player attribute profile.",
   "positions": "Check positions and primary position.",
   "membership": "Unknown registration type.",
   "squad": "Unknown squad type.",
