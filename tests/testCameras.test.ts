@@ -1,12 +1,16 @@
 import { expect, test } from 'bun:test'
 import { Vector3 } from 'three'
-import { CameraManager, movementViews, type MovementView } from '../src/game/camera/CameraManager'
-import { testCameraNames } from '../src/game/config/camera.config'
-import { pitch } from '../src/game/config/pitch.config'
-import { stadium } from '../src/game/config/stadium.config'
-import { testPlayer } from '../src/game/diagnostics/TestSquad'
 
-function setup() {
+import { CameraManager, movementViews } from '@/game/camera/CameraManager'
+import { testCameraNames } from '@/game/config/camera.config'
+import { pitch } from '@/game/config/pitch.config'
+import { stadium } from '@/game/config/stadium.config'
+import { testPlayer } from '@/game/diagnostics/TestSquad'
+
+import type { MovementView } from '@/game/camera/CameraManager'
+
+/** Подготавливает окружение сценария. */
+const setup = () => {
   const canvas = Object.assign(new EventTarget(), {
     style: {},
     ownerDocument: new EventTarget(),
@@ -18,7 +22,8 @@ function setup() {
     const { x, z, yaw, config } = testPlayer(i, 231)
     return { position: new Vector3(x, 0, z), height: config.appearance.height, yaw }
   })
-  function inView(point: Vector3) {
+  /** Определяет попадание в область видимости. */
+  const inView = (point: Vector3) => {
     const { x, y, z } = point.clone().project(camera)
     return Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) < 1
   }
@@ -174,7 +179,8 @@ test('Панель движения не закрывает фигуру и кр
     [768, 1024, 354, 0],
   ]) {
     manager.resize(width, height, right, bottom)
-    function visible(point: Vector3) {
+    /** Определяет видимость элемента. */
+    const visible = (point: Vector3) => {
       point.project(camera)
       const x = ((1 + point.x) * width) / 2
       const y = ((1 - point.y) * height) / 2

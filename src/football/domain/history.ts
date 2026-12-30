@@ -8,8 +8,9 @@ import type {
   RegistrationId,
   SeasonId,
   SourceMetadata,
-} from './identity'
+} from '@/football/domain/identity'
 
+/** Календарные границы сезона и его доступные исторические срезы. */
 export interface Season {
   readonly id: SeasonId
   readonly displayName: string
@@ -30,6 +31,7 @@ export const startPointTypes = [
 ] as const
 export type StartPointType = (typeof startPointTypes)[number]
 
+/** Точка старта с датой, покрытием и происхождением данных. */
 export interface DatabaseSnapshot {
   readonly id: DatabaseSnapshotId
   readonly seasonId: SeasonId
@@ -40,6 +42,7 @@ export interface DatabaseSnapshot {
   readonly sourceMetadata: SourceMetadata
 }
 
+/** Правила и период проведения турнира в конкретном сезоне. */
 export interface CompetitionSeason {
   readonly id: `competition-season-${string}`
   readonly competitionId: CompetitionId
@@ -86,6 +89,7 @@ export const positions = [
 ] as const
 export type Position = (typeof positions)[number]
 
+/** Исторические параметры футболиста на интервале действия записи. */
 export interface PlayerSnapshot extends HistoricalState {
   readonly id: PlayerSnapshotId
   readonly playerId: PlayerId
@@ -99,6 +103,7 @@ export interface PlayerSnapshot extends HistoricalState {
   readonly photoAssetId?: string
 }
 
+/** Состояние клуба и его участие в соревнованиях в заданный период. */
 export interface ClubSnapshot extends HistoricalState {
   readonly id: ClubSnapshotId
   readonly clubId: ClubId
@@ -115,6 +120,7 @@ export interface ClubSnapshot extends HistoricalState {
   readonly goalkeeperKitIds?: readonly string[]
 }
 
+/** Связь игрока с командой и номером на интервале регистрации. */
 export interface PlayerRegistration {
   readonly id: RegistrationId
   readonly seasonId: SeasonId

@@ -1,17 +1,19 @@
 import { expect, test } from 'bun:test'
 import { Quaternion, SkinnedMesh, Vector3 } from 'three'
-import { wrapAngle } from '../src/game/movement/PlayerMotion'
-import { createRig } from '../src/game/player/PlayerSkeleton'
-import { directions } from '../src/game/player/animations/AnimationView'
-import { PlayerAnimation } from '../src/game/player/animations/PlayerAnimation'
-import { createBodyGeometry } from '../src/game/player/geometry/BodyGeometry'
-import { playerConfig } from '../src/game/player/player.config'
+
+import { wrapAngle } from '@/game/movement/PlayerMotion'
+import { directions } from '@/game/player/animations/AnimationView'
+import { PlayerAnimation } from '@/game/player/animations/PlayerAnimation'
+import { createBodyGeometry } from '@/game/player/geometry/BodyGeometry'
+import { playerConfig } from '@/game/player/player.config'
+import { createRig } from '@/game/player/PlayerSkeleton'
 
 const dt = 1 / 60
 const deg = Math.PI / 180
 const idle = { deltaTime: dt, speed: 0, facingAngle: 0, movementAngle: 0, lookAngle: 0 }
 
-function actor(seed = 7) {
+/** Подготавливает участника демонстрации. */
+const actor = (seed = 7) => {
   const rig = createRig(playerConfig.appearance)
   const animation = new PlayerAnimation(rig, seed)
   animation.resetForMotion()
@@ -30,6 +32,7 @@ test('Восемь направлений относительно корпус�
     'strafeRight',
     'walk',
   ]
+  /** Перемещает выбранный объект. */
   const move = (relative: number) =>
     animation.update({
       ...idle,
@@ -158,7 +161,7 @@ test('Боковые, обратные и диагональные шаги на
     const { skinIndex } = mesh.geometry.attributes
     const boots = rig.sides.map(({ foot }) =>
       Array.from({ length: skinIndex.count }, (_, i) => i).filter(
-        (i) => skinIndex.getX(i) === foot.index,
+        i => skinIndex.getX(i) === foot.index,
       ),
     )
     let minSeparation = Infinity,

@@ -2,3 +2,9 @@ dist
 .qa
 bun.lock
 references
+coverage
+node_modules
+screenshots
+public
+**/*.generated.*
+src/data/football/historical/20*.ts

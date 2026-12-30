@@ -1,13 +1,20 @@
 import { expect, test } from 'bun:test'
+
+import { fixture } from './fixture'
 import {
   advanceWorldDate,
   createFootballDatabase,
   createGameWorld,
   loadFootballDatabase,
   moveWorldPlayer,
-  type WorldConfig,
-} from '../../src/football'
-import { fixture } from './fixture'
+} from '@/football'
+
+import type { WorldConfig } from '@/football'
+
+/** Подготавливает карьерный сценарий. */
+const career = () => {
+  return createGameWorld(db, config)
+}
 
 const db = await loadFootballDatabase()
 const config: WorldConfig = {
@@ -17,10 +24,6 @@ const config: WorldConfig = {
   startDate: '2019-07-01',
   selectedClubId: 'club-chelsea',
   seed: 12345,
-}
-
-function career() {
-  return createGameWorld(db, config)
 }
 
 const clash: WorldConfig = {
@@ -40,7 +43,7 @@ test('Срез составов относится к предыдущему с�
   expect(world.snapshotDate).toBe('2019-05-29')
   expect(world.currentDate).toBe('2019-07-01')
   expect(world.players[0].playerId).toBe('player-eden-hazard')
-  expect(world.players[0].clubId).toBe(world.clubs.find((c) => c.clubId === 'club-chelsea')!.id)
+  expect(world.players[0].clubId).toBe(world.clubs.find(c => c.clubId === 'club-chelsea')!.id)
   expect(db.getPlayerSnapshotById(world.players[0].playerSnapshotId)?.seasonId).toBe(
     'season-2018-2019',
   )
@@ -49,7 +52,7 @@ test('Срез составов относится к предыдущему с�
 test('Диагностическая смена клуба изолирована от источника и от второго мира', () => {
   const a = career(),
     b = career()
-  const real = a.clubs.find((c) => c.clubId === 'club-real-madrid')!
+  const real = a.clubs.find(c => c.clubId === 'club-real-madrid')!
   const original = JSON.stringify(db.data)
   moveWorldPlayer(a, a.players[0].id, real.id)
   expect(a.players[0].clubId).toBe(real.id)
@@ -59,7 +62,7 @@ test('Диагностическая смена клуба изолирован�
   expect(a.players[0]).not.toBe(b.players[0])
   expect(b.players[0].clubId).not.toBe(real.id)
   expect(b.players[0].shirtNumber).toBe(10)
-  expect(b.clubs.some((c) => c.displayName === 'Переименование')).toBe(false)
+  expect(b.clubs.some(c => c.displayName === 'Переименование')).toBe(false)
   expect(JSON.stringify(db.data)).toBe(original)
   expect(() => moveWorldPlayer(b, b.players[0].id, 'wc-missing')).toThrow()
 })

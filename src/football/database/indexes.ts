@@ -1,4 +1,5 @@
-export function groupBy<T, K>(items: readonly T[], key: (item: T) => K) {
+/** Группирует записи по вычисляемому ключу. */
+export const groupBy = <T, K>(items: readonly T[], key: (item: T) => K) => {
   const index = new Map<K, T[]>()
   for (const item of items) {
     const id = key(item)
@@ -9,24 +10,28 @@ export function groupBy<T, K>(items: readonly T[], key: (item: T) => K) {
   return index
 }
 
-export function unique<T>(items: readonly T[] | undefined, key: string): T | undefined {
+/** Отклоняет неоднозначный результат поиска. */
+export const unique = <T>(items: readonly T[] | undefined, key: string): T | undefined => {
   if (items && items.length > 1) throw new Error(`Неоднозначные данные для «${key}».`)
   return items?.[0]
 }
 
-function normalize(text: string) {
+/** Приводит значение к форме для сравнения. */
+const normalize = (text: string) => {
   return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
 }
 
-export function nameIndex<T>(items: readonly T[], names: (item: T) => (string | undefined)[]) {
-  const index = items.map((item) => ({ item, name: normalize(names(item).join(' ')) }))
+/** Индексирует варианты имён для поиска. */
+export const nameIndex = <T>(items: readonly T[], names: (item: T) => (string | undefined)[]) => {
+  const index = items.map(item => ({ item, name: normalize(names(item).join(' ')) }))
   return (query: string) => {
     const needle = normalize(query)
     return index.filter(({ name }) => name.includes(needle)).map(({ item }) => item)
   }
 }
 
-export function freezeData<T>(value: T): T {
+/** Рекурсивно защищает исходные данные от изменений. */
+export const freezeData = <T>(value: T): T => {
   if (value && typeof value === 'object') {
     for (const child of Object.values(value)) freezeData(child)
     Object.freeze(value)

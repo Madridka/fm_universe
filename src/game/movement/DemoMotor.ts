@@ -1,15 +1,19 @@
-import { pitch } from '../config/pitch.config'
-import { motionSpeed, movementAngle, wrapAngle, type PlayerMotion } from './PlayerMotion'
+import { pitch } from '@/game/config/pitch.config'
+import { motionSpeed, movementAngle, wrapAngle } from '@/game/movement/PlayerMotion'
+
+import type { PlayerMotion } from '@/game/movement/PlayerMotion'
 
 // Оставляем по метру для выноса ноги за проекцию центра.
 const halfX = pitch.length / 2 - 1
 const halfZ = pitch.width / 2 - 1
 
-function clamp(value: number, limit: number) {
+/** Ограничивает величину диапазоном. */
+const clamp = (value: number, limit: number) => {
   return Math.max(-limit, Math.min(value, limit))
 }
 
-function toEdge(position: number, direction: number, limit: number) {
+/** Рассчитывает расстояние до границы. */
+const toEdge = (position: number, direction: number, limit: number) => {
   if (Math.abs(direction) < 1e-10) return Infinity
   return (Math.sign(direction) * limit - position) / direction
 }
@@ -41,6 +45,7 @@ export class DemoMotor {
     return motionSpeed(this.state)
   }
 
+  /** Возвращает исходные параметры режима. */
   reset(x = 0, z = 0, yaw = 0) {
     this.state.positionX = clamp(x, halfX)
     this.state.positionZ = clamp(z, halfZ)
@@ -48,6 +53,7 @@ export class DemoMotor {
     this.halt()
   }
 
+  /** Останавливает активное движение. */
   protected halt() {
     const s = this.state
     this.targetSpeed = s.velocityX = s.velocityZ = s.acceleration = s.turnRate = 0
@@ -55,6 +61,7 @@ export class DemoMotor {
 
   // v·dt + v²/(2b) <= d. При замедлении за такт до достижения v
   // игрок проходит дополнительно до b·dt²/2. Оставляем этот запас.
+  /** Определяет скорость с учётом оставшегося пути торможения. */
   private speedToStop(distance: number, dt: number, before: number) {
     const b = Math.max(0.01, this.deceleration)
     const limit = Math.sqrt((b * dt) ** 2 + 2 * b * distance) - b * dt
@@ -62,6 +69,7 @@ export class DemoMotor {
     return before > limit ? Math.max(0, Math.sqrt(2 * b * distance) - 1.05 * b * dt) : limit
   }
 
+  /** Обновляет состояние текущего кадра. */
   update(dt: number, course: number, speed: number, facing: number, stopDistance = Infinity) {
     if (!(dt > 0) || !Number.isFinite(dt + course + speed + facing)) return
     const s = this.state

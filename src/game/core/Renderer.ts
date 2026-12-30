@@ -1,7 +1,9 @@
 import { NeutralToneMapping, PCFShadowMap, SRGBColorSpace, WebGLRenderer } from 'three'
-import { lighting } from '../config/lighting.config'
 
-export function createRenderer(antialias = true) {
+import { lighting } from '@/game/config/lighting.config'
+
+/** Настраивает WebGL с учётом качества. */
+export const createRenderer = (antialias = true) => {
   const renderer = new WebGLRenderer({ antialias, powerPreference: 'high-performance' })
   renderer.outputColorSpace = SRGBColorSpace
   renderer.toneMapping = NeutralToneMapping

@@ -1,4 +1,6 @@
-import { type Cut, uefaReport } from './cuts'
+import { uefaReport } from '@/data/football/historical/cuts'
+
+import type { Cut } from '@/data/football/historical/cuts'
 
 export default [
   {

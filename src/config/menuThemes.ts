@@ -1,5 +1,9 @@
+import controlsRu from '@/locales/ru/controls.json'
+import menuRu from '@/locales/ru/menu.json'
+
 export type MainMenuTheme = 'retro' | 'panorama' | 'tactics'
 
+/** Настройки фона, ориентации и миниатюры выбранной темы. */
 export interface MainMenuThemeConfig {
   id: MainMenuTheme
   title: string
@@ -9,12 +13,13 @@ export interface MainMenuThemeConfig {
   orientation: 'horizontal' | 'vertical'
 }
 
-function theme(
+/** Связывает тему с фоном и миниатюрой. */
+const theme = (
   id: MainMenuTheme,
   title: string,
   description: string,
   orientation: MainMenuThemeConfig['orientation'],
-): MainMenuThemeConfig {
+): MainMenuThemeConfig => {
   return {
     id,
     title,
@@ -26,7 +31,7 @@ function theme(
 }
 
 export const menuThemes = [
-  theme('retro', 'Ретро', 'Винтажная атмосфера классического футбола.', 'vertical'),
-  theme('panorama', 'Панорама', 'Вид на стадион в лучах заходящего солнца.', 'horizontal'),
-  theme('tactics', 'Доска', 'Классическая тренерская доска и тактическая схема.', 'vertical'),
+  theme('retro', menuRu.retro, menuRu.theVintageFeelOfClassicFootball, 'vertical'),
+  theme('panorama', menuRu.panorama, menuRu.aStadiumBathedInTheLight, 'horizontal'),
+  theme('tactics', menuRu.tacticsBoard, controlsRu.aClassicCoachingBoardWithA, 'vertical'),
 ]

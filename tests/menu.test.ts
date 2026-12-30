@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test'
-import { menuItems, modes } from '../src/config/menuItems'
-import { menuThemes } from '../src/config/menuThemes'
-import { shellHints } from '../src/config/navigation'
-import { allControlHints } from '../src/config/controls'
+
+import { allControlHints } from '@/config/controls'
+import { menuItems, modes } from '@/config/menuItems'
+import { menuThemes } from '@/config/menuThemes'
+import { shellHints } from '@/config/navigation'
 
 test('Меню показывает только четыре игровых режима до появления сохранения', () => {
   const items = menuItems()
@@ -29,16 +30,18 @@ test('У каждой темы есть собственный фон и отд�
 })
 
 test('Справка учитывает ориентацию меню и не показывает команды редактора на старте', () => {
+  /** Перечисляет сочетания клавиш. */
   const keys = (horizontal: boolean) => shellHints(horizontal).map(({ keys }) => keys.join('+'))
   expect(keys(true)).toEqual(['H', 'Esc', 'Tab', '←', '→', 'Enter'])
   expect(keys(false)).toEqual(['H', 'Esc', 'Tab', '↑', '↓', 'Enter'])
-  expect(shellHints().every((item) => item.category === 'Общие')).toBe(true)
+  expect(shellHints().every(item => item.category === 'Общие')).toBe(true)
 })
 
 test('Настройки собирают команды обоих режимов сцены без DOM и WebGL', () => {
   const assignments = allControlHints()
+  /** Ищет соответствие в справочнике. */
   const lookup = (category: string, keys: string) =>
-    assignments.find((hint) => hint.category === category && hint.keys.join('+') === keys)?.label
+    assignments.find(hint => hint.category === category && hint.keys.join('+') === keys)?.label
   expect(lookup('Главное меню', 'Enter')).toBe('Открыть')
   expect(lookup('Камера', '7')).toBe('Team Preview')
   expect(lookup('Лаборатория', '7')).toBe('All 22')

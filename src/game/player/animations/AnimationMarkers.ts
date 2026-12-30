@@ -8,13 +8,14 @@ import {
   Points,
   PointsMaterial,
   SkeletonHelper,
-  type Group,
-  type SkinnedMesh,
 } from 'three'
-import type { Marker } from './AnimationView'
-import type { Footstep } from './Footstep'
 
-function dots(geometry: BufferGeometry, color: number, size: number) {
+import type { Marker } from '@/game/player/animations/AnimationView'
+import type { Footstep } from '@/game/player/animations/Footstep'
+import type { Group, SkinnedMesh } from 'three'
+
+/** Формирует набор точек. */
+const dots = (geometry: BufferGeometry, color: number, size: number) => {
   const mesh = new Points(
     geometry,
     new PointsMaterial({
@@ -32,7 +33,8 @@ function dots(geometry: BufferGeometry, color: number, size: number) {
   return mesh
 }
 
-function positions(values: number[]) {
+/** Собирает координаты вершин. */
+const positions = (values: number[]) => {
   return new BufferGeometry().setAttribute('position', new Float32BufferAttribute(values, 3))
 }
 
@@ -55,6 +57,7 @@ export class AnimationMarkers {
     private mesh: SkinnedMesh,
   ) {}
 
+  /** Перестраивает ресурсы изменившейся модели. */
   rebuild() {
     this.helper?.removeFromParent()
     this.helper?.dispose()
@@ -73,14 +76,17 @@ export class AnimationMarkers {
     this.attach()
   }
 
+  /** Подключает объект к родительскому узлу. */
   attach() {
     if (this.helper) this.group.parent?.add(this.helper)
   }
 
+  /** Отсоединяет объект от родителя. */
   detach() {
     this.helper?.removeFromParent()
   }
 
+  /** Переключает активность режима. */
   toggle(marker?: Marker) {
     const flags = this.flags
     if (!marker) flags.skeleton = flags.joints = !(flags.skeleton && flags.joints)
@@ -105,6 +111,7 @@ export class AnimationMarkers {
     } else this.rebuild()
   }
 
+  /** Обновляет состояние текущего кадра. */
   update(feet: Footstep[], active: boolean) {
     if (!this.contacts || !this.flags.contacts) return
     const geometry = this.contacts.geometry
@@ -120,6 +127,7 @@ export class AnimationMarkers {
     geometry.setDrawRange(0, count)
   }
 
+  /** Освобождает графический контекст. */
   releaseContext() {
     this.joints?.material.dispose()
     this.helper?.dispose()
@@ -130,6 +138,7 @@ export class AnimationMarkers {
     }
   }
 
+  /** Освобождает ресурсы экземпляра при завершении работы. */
   dispose() {
     this.detach()
     this.arrow?.removeFromParent()

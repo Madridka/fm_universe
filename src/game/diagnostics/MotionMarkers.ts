@@ -7,9 +7,13 @@ import {
   MeshBasicMaterial,
   RingGeometry,
 } from 'three'
-import { motionSpeed, movementAngle, type PlayerMotion } from '../movement/PlayerMotion'
 
-function marker(geometry: BufferGeometry, color: number) {
+import { motionSpeed, movementAngle } from '@/game/movement/PlayerMotion'
+
+import type { PlayerMotion } from '@/game/movement/PlayerMotion'
+
+/** Размещает диагностический маркер. */
+const marker = (geometry: BufferGeometry, color: number) => {
   return new Mesh(geometry, new MeshBasicMaterial({ color, side: DoubleSide, toneMapped: false }))
 }
 
@@ -47,6 +51,7 @@ export class MotionMarkers extends Group {
     this.selection.rotation.x = this.target.rotation.x = -Math.PI / 2
   }
 
+  /** Обновляет видимость объекта. */
   show(state: PlayerMotion, gaze: number, arrows: boolean) {
     this.position.set(state.positionX, 0.015, state.positionZ)
     this.selection.scale.setScalar(arrows ? 1.15 : 1)
@@ -60,6 +65,7 @@ export class MotionMarkers extends Group {
     if (point) this.target.position.set(point.x - state.positionX, 0, point.z - state.positionZ)
   }
 
+  /** Освобождает ресурсы экземпляра при завершении работы. */
   dispose() {
     this.removeFromParent()
     this.arrow.dispose()

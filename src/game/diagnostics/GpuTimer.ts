@@ -16,12 +16,14 @@ export class GpuTimer {
     private readonly ext: TimerExtension,
   ) {}
 
+  /** Подготавливает ресурсы экземпляра. */
   static create(context: WebGLRenderingContext | WebGL2RenderingContext) {
     if (!('createQuery' in context)) return null
     const ext = context.getExtension('EXT_disjoint_timer_query_webgl2')
     return ext ? new GpuTimer(context, ext) : null
   }
 
+  /** Читает доступный результат без ожидания завершения GPU. */
   private poll() {
     const { gl, ext } = this
     while (this.pending) {
@@ -42,6 +44,7 @@ export class GpuTimer {
     }
   }
 
+  /** Открывает очередной интервал измерения. */
   begin() {
     this.poll()
     if (!this.queries.length) {
@@ -57,6 +60,7 @@ export class GpuTimer {
     this.querying = true
   }
 
+  /** Завершает интервал измерения. */
   end() {
     if (!this.querying) return
     this.gl.endQuery(this.ext.TIME_ELAPSED_EXT)
@@ -65,6 +69,7 @@ export class GpuTimer {
   }
 
   // Незавершённые запросы старого сценария не должны попасть в следующий.
+  /** Возвращает исходные параметры режима. */
   reset() {
     this.end()
     for (const query of this.queries) this.gl.deleteQuery(query)

@@ -3,12 +3,22 @@ import { mkdir, mkdtemp, rename, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+
 import { build } from 'vite'
 
 const root = resolve(import.meta.dir, '..')
 const target = join(root, 'screenshots', 'player')
 const shots = [
-  'broadcast', 'front', 'angle', 'side', 'back', 'head', 'boots', 'skeleton', 'joints', 'team',
+  'broadcast',
+  'front',
+  'angle',
+  'side',
+  'back',
+  'head',
+  'boots',
+  'skeleton',
+  'joints',
+  'team',
 ]
 const browser = [
   Bun.env.CHROME_PATH,
@@ -27,6 +37,7 @@ try {
   await build({
     root,
     configFile: false,
+    resolve: { alias: { '@': join(root, 'src') } },
     publicDir: false,
     logLevel: 'error',
     build: {
@@ -42,11 +53,22 @@ try {
     },
   })
   const html = join(scratch, 'gallery.html')
-  await Bun.write(html, '<!doctype html><meta charset="utf-8"><body><script src="gallery.js"></script>')
-  const proc = Bun.spawn([
-    browser, '--headless', '--no-first-run', '--no-default-browser-check',
-    '--user-data-dir=' + join(scratch, 'profile'), '--dump-dom', pathToFileURL(html).href,
-  ], { stdout: 'pipe', stderr: 'inherit' })
+  await Bun.write(
+    html,
+    '<!doctype html><meta charset="utf-8"><body><script src="gallery.js"></script>',
+  )
+  const proc = Bun.spawn(
+    [
+      browser,
+      '--headless',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--user-data-dir=' + join(scratch, 'profile'),
+      '--dump-dom',
+      pathToFileURL(html).href,
+    ],
+    { stdout: 'pipe', stderr: 'inherit' },
+  )
   const timeout = setTimeout(() => proc.kill(), 120_000)
   let dom: string
   try {
@@ -59,11 +81,15 @@ try {
   if (!payload) throw new Error(dom.match(/<pre id="error">([^<]+)/)?.[1] ?? 'Нет кадров WebGL.')
   const frames = JSON.parse(payload) as Record<string, string>
   // Проверяем всю серию до первой записи. Имена определяет только этот список.
-  const images = shots.map((name) => {
+  const images = shots.map(name => {
     const data = frames[name]?.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/)?.[1]
     if (!data) throw new Error('Отсутствует кадр ' + name)
     const bytes = Buffer.from(data, 'base64')
-    if (bytes.length < 50_000 || bytes.readUInt16BE() !== 0xffd8 || bytes.readUInt16BE(bytes.length - 2) !== 0xffd9) {
+    if (
+      bytes.length < 50_000 ||
+      bytes.readUInt16BE() !== 0xffd8 ||
+      bytes.readUInt16BE(bytes.length - 2) !== 0xffd9
+    ) {
       throw new Error('Некорректный JPEG ' + name)
     }
     return { name, bytes }

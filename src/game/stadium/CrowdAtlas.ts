@@ -1,5 +1,6 @@
 import { CanvasTexture, Color, SRGBColorSpace } from 'three'
-import { crowdConfig as palette } from '../config/crowd.config'
+
+import { crowdConfig as palette } from '@/game/config/crowd.config'
 
 // Соседние ячейки каждой пары показывают одного человека спереди и со спины.
 export const atlas = { columns: 10, rows: 10, width: 88, height: 184, sole: 180 }
@@ -8,7 +9,8 @@ const shade = 'rgba(11, 12, 39, .33)'
 const glint = 'rgba(255, 246, 230, .17)'
 type Pose = 'lap' | 'clap' | 'cheer' | 'scarf' | 'wave'
 
-function choosePose(roll: number): Pose {
+/** Выбирает позу для текущего режима. */
+const choosePose = (roll: number): Pose => {
   if (roll < 0.025) return 'scarf'
   if (roll < 0.08) return 'cheer'
   if (roll < 0.18) return 'wave'
@@ -16,7 +18,9 @@ function choosePose(roll: number): Pose {
   return 'lap'
 }
 
-function fanStyle(random: () => number) {
+/** Подбирает оформление зрителя. */
+const fanStyle = (random: () => number) => {
+  /** Выбирает элемент набора. */
   const pick = (items: string[]) => items[Math.floor(random() * items.length)]
   const pose = choosePose(random())
   const shirt = pick(random() < 0.05 ? palette.accents : palette.shirts)
@@ -35,8 +39,14 @@ function fanStyle(random: () => number) {
   }
 }
 
-function drawFan(ctx: CanvasRenderingContext2D, fan: ReturnType<typeof fanStyle>, back: boolean) {
+/** Рисует зрителя в атласе. */
+const drawFan = (
+  ctx: CanvasRenderingContext2D,
+  fan: ReturnType<typeof fanStyle>,
+  back: boolean,
+) => {
   const { shirt, trim, skin, hair, pose } = fan
+  /** Формирует многоугольник. */
   const polygon = (color: string, ...points: number[]) => {
     ctx.fillStyle = color
     ctx.beginPath()
@@ -44,10 +54,12 @@ function drawFan(ctx: CanvasRenderingContext2D, fan: ReturnType<typeof fanStyle>
     for (let i = 2; i < points.length; i += 2) ctx.lineTo(points[i], points[i + 1])
     ctx.fill()
   }
+  /** Формирует прямоугольную область. */
   const rect = (color: string, x: number, y: number, w: number, h: number) => {
     ctx.fillStyle = color
     ctx.fillRect(x, y, w, h)
   }
+  /** Собирает сегменты конечности. */
   const limb = (color: string, width: number, x: number, y: number, ex: number, ey: number) => {
     ctx.strokeStyle = color
     ctx.lineWidth = width
@@ -139,7 +151,8 @@ function drawFan(ctx: CanvasRenderingContext2D, fan: ReturnType<typeof fanStyle>
   }
 }
 
-export function createCrowdAtlas(random: () => number) {
+/** Объединяет варианты зрителей в атлас. */
+export const createCrowdAtlas = (random: () => number) => {
   const canvas = document.createElement('canvas')
   canvas.width = atlas.width * atlas.columns * 2
   canvas.height = atlas.height * atlas.rows

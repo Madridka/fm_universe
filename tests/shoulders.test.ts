@@ -1,15 +1,44 @@
 import { expect, test } from 'bun:test'
 import { DoubleSide, Ray, Raycaster, SkinnedMesh, Vector3 } from 'three'
-import { setStance } from '../src/game/player/animations/Poses'
-import { resolveAppearance, type AppearanceOverrides } from '../src/game/player/appearance'
-import { athleticBody, reach, sleeveFit, upperArmLength } from '../src/game/player/body.config'
-import { bodyGeometryKey, createBodyGeometry } from '../src/game/player/geometry/BodyGeometry'
-import { paintUV } from '../src/game/player/materials/KitTexture'
-import { armAngle, createRig, type PlayerRig } from '../src/game/player/PlayerSkeleton'
-import { bodyTypes, playerConfig, sleeveTypes } from '../src/game/player/player.config'
-import { clothIntersections } from './meshIntersections'
 
-function specimen(changes: AppearanceOverrides) {
+import { clothIntersections } from './meshIntersections'
+import { setStance } from '@/game/player/animations/Poses'
+import { resolveAppearance } from '@/game/player/appearance'
+import { athleticBody, reach, sleeveFit, upperArmLength } from '@/game/player/body.config'
+import { bodyGeometryKey, createBodyGeometry } from '@/game/player/geometry/BodyGeometry'
+import { paintUV } from '@/game/player/materials/KitTexture'
+import { bodyTypes, playerConfig, sleeveTypes } from '@/game/player/player.config'
+import { armAngle, createRig } from '@/game/player/PlayerSkeleton'
+
+import type { AppearanceOverrides } from '@/game/player/appearance'
+import type { PlayerRig } from '@/game/player/PlayerSkeleton'
+
+/** Задаёт положение рук. */
+const poseArms = (rig: PlayerRig, pose: string | number) => {
+  rig.skeleton.pose()
+  if (pose === 'idle' || pose === 'test') setStance(rig, 0.89, pose === 'test')
+  for (const { sign, shoulder, upperArm } of rig.sides) {
+    if (pose === 'forward' || pose === 'halfForward') {
+      const half = pose === 'halfForward'
+      const turn = sign * (half ? 0.09 : 0.17)
+      shoulder.rotation.y = -turn
+      upperArm.rotation.set(
+        half ? -Math.PI / 4 : -Math.PI / 2,
+        turn,
+        -sign * armAngle * (half ? 0.75 : 1),
+        'YXZ',
+      )
+    } else if (pose === 'up' || typeof pose === 'number') {
+      const lift = pose === 'up' ? 0.72 : pose === 90 ? 0.18 : 0
+      const angle = pose === 'up' ? Math.PI - 0.12 : (pose * Math.PI) / 180
+      shoulder.rotation.z = sign * lift
+      upperArm.rotation.z = sign * (angle - armAngle - lift)
+    }
+  }
+}
+
+/** Готовит образец для сравнения. */
+const specimen = (changes: AppearanceOverrides) => {
   const appearance = resolveAppearance(changes)
   const config = { ...playerConfig, appearance }
   const rig = createRig(appearance)
@@ -20,6 +49,7 @@ function specimen(changes: AppearanceOverrides) {
   const { position, uv } = geometry.attributes
   // Номер строки атласа позволяет найти сечение независимо от числа
   // вершин манжеты, напульсника и остальных частей общей сетки.
+  /** Формирует один ряд. */
   const row = (v: number) => {
     const indices = []
     for (let i = 0; i < uv.count; i++) {
@@ -28,12 +58,13 @@ function specimen(changes: AppearanceOverrides) {
     return indices
   }
   const deltoid = row(appearance.accessories.sleeveType === 'short' ? 942 : 894)
-  function measure() {
+  /** Выполняет замер сценария. */
+  const measure = () => {
     setStance(rig, 0)
     mesh.updateMatrixWorld(true)
     const point = new Vector3()
-    const x = deltoid.map((i) => mesh.getVertexPosition(i, point).x)
-    const peak = Math.max(...row(875).map((i) => mesh.getVertexPosition(i, point).y))
+    const x = deltoid.map(i => mesh.getVertexPosition(i, point).x)
+    const peak = Math.max(...row(875).map(i => mesh.getVertexPosition(i, point).y))
     return { width: Math.max(...x) - Math.min(...x), peak }
   }
   return { rig, mesh, measure, row, deltoid, position, uv, key: bodyGeometryKey(config) }
@@ -79,9 +110,9 @@ test('В стойке сохраняется ширина плеч, рукав �
       for (const { sign, upperArm } of rig.sides) {
         const axis = new Vector3(sign * Math.cos(armAngle), Math.sin(armAngle), 0)
         const normal = axis.clone().transformDirection(upperArm.matrixWorld)
-        const ring = deltoid.filter((i) => sign * position.getX(i) > 0)
-        const bind = ring.map((i) => new Vector3().fromBufferAttribute(position, i).dot(axis))
-        const posed = ring.map((i) => mesh.getVertexPosition(i, new Vector3()).dot(normal))
+        const ring = deltoid.filter(i => sign * position.getX(i) > 0)
+        const bind = ring.map(i => new Vector3().fromBufferAttribute(position, i).dot(axis))
+        const posed = ring.map(i => mesh.getVertexPosition(i, new Vector3()).dot(normal))
         const width = Math.max(...bind) - Math.min(...bind)
         const relaxed = Math.max(...posed) - Math.min(...posed)
         expect(relaxed).toBeGreaterThan(0.8 * width)
@@ -98,6 +129,7 @@ test('Боковой шов под проймой не выступает в с�
       poseArms(rig, pose)
       mesh.updateMatrixWorld(true)
       const chest = rig.chest.matrixWorld.clone().invert()
+      /** Строит точку поверхности. */
       const point = (i: number) => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(chest)
       for (const { sign } of rig.sides) {
         const seam = new Map<number, Vector3>()
@@ -113,7 +145,7 @@ test('Боковой шов под проймой не выступает в с�
         expect(Math.abs(middle.x - x)).toBeLessThan(0.003)
         // Передняя складка огибает грудь и в проекции может заходить за шов.
         // В 3D измеряем расстояние от шва до ближайшего ребра сечения рукава.
-        const sleeve = deltoid.filter((i) => sign * position.getX(i) > 0).map(point)
+        const sleeve = deltoid.filter(i => sign * position.getX(i) > 0).map(point)
         const side = new Ray(middle, upper.clone().sub(middle).normalize())
         let gap = Infinity
         for (let j = 1; j < sleeve.length; j++) {
@@ -124,7 +156,7 @@ test('Боковой шов под проймой не выступает в с�
         expect(gap).toBeGreaterThan(0.002)
         if (pose === 'idle') {
           expect(gap).toBeLessThan(sleeveFit.clearance * rig.size.build.waist)
-          const visible = Math.min(...sleeve.map((p) => sign * p.x)) - sign * middle.x
+          const visible = Math.min(...sleeve.map(p => sign * p.x)) - sign * middle.x
           expect(visible).toBeLessThan(bodyType === 'athletic' ? 0.003 : 0.007)
         } else expect(gap).toBeGreaterThan(0.025)
       }
@@ -153,29 +185,6 @@ test('Настройки плеч меняют ключ геометрии и с
   }
 })
 
-function poseArms(rig: PlayerRig, pose: string | number) {
-  rig.skeleton.pose()
-  if (pose === 'idle' || pose === 'test') setStance(rig, 0.89, pose === 'test')
-  for (const { sign, shoulder, upperArm } of rig.sides) {
-    if (pose === 'forward' || pose === 'halfForward') {
-      const half = pose === 'halfForward'
-      const turn = sign * (half ? 0.09 : 0.17)
-      shoulder.rotation.y = -turn
-      upperArm.rotation.set(
-        half ? -Math.PI / 4 : -Math.PI / 2,
-        turn,
-        -sign * armAngle * (half ? 0.75 : 1),
-        'YXZ',
-      )
-    } else if (pose === 'up' || typeof pose === 'number') {
-      const lift = pose === 'up' ? 0.72 : pose === 90 ? 0.18 : 0
-      const angle = pose === 'up' ? Math.PI - 0.12 : (pose * Math.PI) / 180
-      shoulder.rotation.z = sign * lift
-      upperArm.rotation.z = sign * (angle - armAngle - lift)
-    }
-  }
-}
-
 test('При подъёме и сгибании рук внешняя ткань не пересекает рукав, руку и корпус', () => {
   const cases: AppearanceOverrides[] = [
     { bodyType: 'athletic' },
@@ -191,7 +200,7 @@ test('При подъёме и сгибании рук внешняя ткань
       weight: 140,
       shoulders: { width: -10, slope: 8, deltoid: 8, sleeveAllowance: 4 },
     },
-    ...[-10, 10].map((width) => ({
+    ...[-10, 10].map(width => ({
       bodyType: 'stocky' as const,
       height: 2.05,
       weight: 45,
@@ -202,10 +211,12 @@ test('При подъёме и сгибании рук внешняя ткань
     for (const sleeveType of sleeveTypes) {
       const { mesh, rig, uv } = specimen({ ...changes, accessories: { sleeveType } })
       const { skinIndex } = mesh.geometry.attributes
+      /** Формирует профиль рукава. */
       const sleeve = (i: number) => {
         const row = (1 - uv.getY(i)) * 1024
         return row >= 842 && row <= 995 && uv.getX(i) * 1024 < 806
       }
+      /** Строит поверхность кожи. */
       const skin = (i: number) =>
         uv.getX(i) * 1024 === paintUV.skin[0] &&
         rig.sides.some(({ upperArm, foreArm }) =>
@@ -216,13 +227,14 @@ test('При подъёме и сгибании рук внешняя ткань
       for (let i = 0; i < index.length; i += 3) {
         const face = [index[i], index[i + 1], index[i + 2]]
         // Подгиб заходит под кожу. Проверяем только внешнюю сторону ткани.
-        if (face.every(sleeve) || face.every(skin) || face.every((j) => uv.getY(j) > 0.5))
+        if (face.every(sleeve) || face.every(skin) || face.every(j => uv.getY(j) > 0.5))
           faces.push(face)
       }
-      expect(faces.some((face) => face.every(sleeve))).toBe(true)
+      expect(faces.some(face => face.every(sleeve))).toBe(true)
       for (const pose of ['idle', 'test', 30, 45, 90, 'halfForward', 'forward']) {
         poseArms(rig, pose)
         mesh.updateMatrixWorld(true)
+        /** Строит точку поверхности. */
         const point = (i: number) => mesh.getVertexPosition(i, new Vector3())
         expect(
           clothIntersections(faces, point, sleeve),
@@ -291,13 +303,13 @@ test('В стойке локти сгибаются вперёд без боко
       expect(lower.z).toBeLessThan(0.075)
       expect(sign * wrist.x).toBeGreaterThan(0.25)
       expect(sign * wrist.x).toBeLessThan(0.28)
-      const sleeve = deltoid.filter((i) => sign * position.getX(i) > 0)
+      const sleeve = deltoid.filter(i => sign * position.getX(i) > 0)
       let previous = 0
       for (const angle of [15, 30, 45, 90]) {
         poseArms(rig, angle)
         mesh.updateMatrixWorld(true)
         const inside = Math.min(
-          ...sleeve.map((i) => sign * mesh.getVertexPosition(i, new Vector3()).x),
+          ...sleeve.map(i => sign * mesh.getVertexPosition(i, new Vector3()).x),
         )
         expect(inside).toBeGreaterThan(previous + 0.005)
         previous = inside
@@ -316,13 +328,13 @@ test('Кромка короткого рукава свободно охваты
         const elbow = foreArm.getWorldPosition(new Vector3())
         const axis = upperArm.getWorldPosition(new Vector3()).sub(elbow).normalize()
         const cuff = row(995)
-          .filter((i) => sign * position.getX(i) > 0)
-          .map((i) => mesh.getVertexPosition(i, new Vector3()))
-        const xs = cuff.map((p) => sign * p.x)
+          .filter(i => sign * position.getX(i) > 0)
+          .map(i => mesh.getVertexPosition(i, new Vector3()))
+        const xs = cuff.map(p => sign * p.x)
         const width = Math.max(...xs) - Math.min(...xs)
         expect(width).toBeGreaterThan(2 * athleticBody.upperArmRadius * rig.size.build.arms)
         // При сгибании локтя передняя часть кромки слегка приподнимается.
-        const distances = cuff.map((p) => p.clone().sub(elbow).dot(axis) / rig.size.armScale)
+        const distances = cuff.map(p => p.clone().sub(elbow).dot(axis) / rig.size.armScale)
         expect(Math.min(...distances)).toBeGreaterThan(0.03)
         expect(Math.max(...distances)).toBeLessThan(0.06)
         const outside = xs.indexOf(Math.max(...xs))
@@ -362,7 +374,7 @@ test('В разных позах пройма остаётся замкнуто�
         accessories: { sleeveType },
       })
       mesh.material.side = DoubleSide
-      const seam = row(842).map((i) => {
+      const seam = row(842).map(i => {
         a.fromBufferAttribute(position, i)
         for (let j = 0; j < position.count; j++) {
           const collar = uv.getX(j) * 1024 === paintUV.white[0]
@@ -383,8 +395,8 @@ test('В разных позах пройма остаётся замкнуто�
         for (const { upperArm, sign } of rig.sides) {
           if (pose === 'up') {
             const x = deltoid
-              .filter((i) => position.getX(i) * sign > 0)
-              .map((i) => mesh.getVertexPosition(i, a).x)
+              .filter(i => position.getX(i) * sign > 0)
+              .map(i => mesh.getVertexPosition(i, a).x)
             expect(Math.max(...x) - Math.min(...x)).toBeGreaterThan(0.08 * rig.size.build.arms)
           }
           upperArm.getWorldPosition(ray.ray.origin)

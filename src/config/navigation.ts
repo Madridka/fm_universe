@@ -1,59 +1,64 @@
-import { helpKey, hint, type Gesture, type Shortcut } from '../game/core/Shortcuts'
+import { helpKey, hint } from '@/game/core/Shortcuts'
+
+import controlsRu from '@/locales/ru/controls.json'
+import laboratoryRu from '@/locales/ru/laboratory.json'
+
+import type { Gesture, Shortcut } from '@/game/core/Shortcuts'
 
 export const navigation = {
   help: helpKey,
   back: {
     code: 'Escape',
     category: 'Общие',
-    label: 'Назад',
-    description: 'Закрыть диалог или вернуться к предыдущей странице',
+    label: laboratoryRu.back,
+    description: controlsRu.closeTheDialogOrReturnTo,
     context: 'global',
   },
   tab: {
     gesture: 'Tab',
     category: 'Общие',
-    label: 'Фокус',
-    description: 'Перейти к следующей кнопке',
+    label: controlsRu.focus,
+    description: controlsRu.moveToTheNextButton,
   },
   tabs: {
     gesture: '← / →',
     category: 'Общие',
-    label: 'Вкладки настроек',
-    description: 'Выбрать соседнюю вкладку, когда фокус на её заголовке',
+    label: controlsRu.settingsTabs,
+    description: controlsRu.selectTheAdjacentTabWhileIts,
   },
   left: {
     code: 'ArrowLeft',
     category: 'Главное меню',
-    label: 'Предыдущий',
-    description: 'В теме «Панорама»',
+    label: controlsRu.previous,
+    description: controlsRu.inPanorama,
     allowRepeat: true,
   },
   right: {
     code: 'ArrowRight',
     category: 'Главное меню',
-    label: 'Следующий',
-    description: 'В теме «Панорама»',
+    label: controlsRu.next,
+    description: controlsRu.inPanorama,
     allowRepeat: true,
   },
   up: {
     code: 'ArrowUp',
     category: 'Главное меню',
-    label: 'Предыдущий',
-    description: 'В темах «Ретро» и «Доска»',
+    label: controlsRu.previous,
+    description: controlsRu.inRetroAndTacticsBoard,
     allowRepeat: true,
   },
   down: {
     code: 'ArrowDown',
     category: 'Главное меню',
-    label: 'Следующий',
-    description: 'В темах «Ретро» и «Доска»',
+    label: controlsRu.next,
+    description: controlsRu.inRetroAndTacticsBoard,
     allowRepeat: true,
   },
   open: {
     code: 'Enter',
     category: 'Главное меню',
-    label: 'Открыть',
-    description: 'Перейти к выбранному режиму',
+    label: controlsRu.open,
+    description: controlsRu.enterTheSelectedMode,
   },
 } satisfies Record<string, Omit<Shortcut, 'action'> | Gesture>
 
@@ -61,25 +66,26 @@ const databaseCommands: Gesture[] = [
   {
     gesture: 'Ctrl + K',
     category: 'Лаборатория',
-    label: 'Поиск игрока',
-    description: 'Перейти к поиску в базе футбольного мира',
+    label: controlsRu.playerSearch,
+    description: controlsRu.goToFootballDatabaseSearch,
   },
   {
     gesture: 'Enter',
     category: 'Лаборатория',
-    label: 'Выбрать',
-    description: 'Открыть запись или выполнить действие в фокусе',
+    label: controlsRu.select,
+    description: controlsRu.openTheRecordOrActivateThe,
   },
   {
     ...navigation.tabs,
     category: 'Лаборатория',
-    label: 'Вкладки базы',
+    label: controlsRu.databaseTabs,
   },
 ]
 
 export const databaseHints = databaseCommands.map(hint)
 
-export function shellHints(horizontal?: boolean, settings = false) {
+/** Выбирает команды с учётом ориентации меню. */
+export const shellHints = (horizontal?: boolean, settings = false) => {
   const { help, back, tab, left, right, up, down, open } = navigation
   const commands = [help, back, tab]
   if (settings) return [...commands, navigation.tabs].map(hint)

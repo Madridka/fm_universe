@@ -1,27 +1,37 @@
-import type { CameraManager, MovementView } from '../camera/CameraManager'
-import { MovementPlayground, type FacingMode, type Route } from '../movement/MovementPlayground'
-import { TeamMovement, type TeamMode } from '../movement/TeamMovement'
-import { movementAngle, wrapAngle } from '../movement/PlayerMotion'
-import type { PlayerAnimationState } from '../player/animations/AnimationView'
-import { MotionMarkers } from './MotionMarkers'
-import { testPlacement, type TestSquad } from './TestSquad'
+import { MotionMarkers } from '@/game/diagnostics/MotionMarkers'
+import { testPlacement } from '@/game/diagnostics/TestSquad'
+import { MovementPlayground } from '@/game/movement/MovementPlayground'
+import { movementAngle, wrapAngle } from '@/game/movement/PlayerMotion'
+import { TeamMovement } from '@/game/movement/TeamMovement'
+
+import animationRu from '@/locales/ru/animation.json'
+import equipmentRu from '@/locales/ru/equipment.json'
+import laboratoryRu from '@/locales/ru/laboratory.json'
+import playerRu from '@/locales/ru/player.json'
+import sceneRu from '@/locales/ru/scene.json'
+
+import type { CameraManager, MovementView } from '@/game/camera/CameraManager'
+import type { TestSquad } from '@/game/diagnostics/TestSquad'
+import type { FacingMode, Route } from '@/game/movement/MovementPlayground'
+import type { TeamMode } from '@/game/movement/TeamMovement'
+import type { PlayerAnimationState } from '@/game/player/animations/AnimationView'
 
 export const gazeModes = {
-  idle: 'Свободный взгляд',
-  forward: 'Прямо по корпусу',
-  angle: 'Угол на поле',
-  point: 'Точка на поле',
-  moving: 'Движущаяся точка',
+  idle: sceneRu.freeGaze,
+  forward: sceneRu.alongBodyAxis,
+  angle: sceneRu.pitchAngle,
+  point: sceneRu.pointOnPitch,
+  moving: sceneRu.movingPoint,
 }
 type GazeMode = keyof typeof gazeModes
 export const settings = {
-  speed: ['Скорость', 'м/с', 0.5, 10, 0.1],
-  maxSpeed: ['Максимум', 'м/с', 1, 10, 0.1],
-  strafeSpeed: ['Боком', 'м/с', 0.5, 4, 0.1],
-  backpedalSpeed: ['Спиной', 'м/с', 0.5, 3, 0.1],
-  acceleration: ['Разгон', 'м/с²', 1, 10, 0.5],
-  deceleration: ['Торможение', 'м/с²', 1, 12, 0.5],
-  turnSpeed: ['Поворот', '°/с', 45, 360, 15],
+  speed: [animationRu.speed, animationRu.mSAlt, 0.5, 10, 0.1],
+  maxSpeed: [sceneRu.maximum, animationRu.mSAlt, 1, 10, 0.1],
+  strafeSpeed: [sceneRu.sideways, animationRu.mSAlt, 0.5, 4, 0.1],
+  backpedalSpeed: [sceneRu.backward, animationRu.mSAlt, 0.5, 3, 0.1],
+  acceleration: [sceneRu.acceleration, laboratoryRu.mS, 1, 10, 0.5],
+  deceleration: [sceneRu.braking, laboratoryRu.mS, 1, 12, 0.5],
+  turnSpeed: [sceneRu.turning, sceneRu.s, 45, 360, 15],
 } as const
 type Setting = keyof typeof settings
 export type MovementCommand =
@@ -70,7 +80,11 @@ export class MovementDemo {
     if (this.players.length === 22) {
       const slots = this.players.map((_, i) => testPlacement(i))
       this.names = slots.map(({ number, goalkeeper }, i) =>
-        [i < 11 ? 'А' : 'Б', '№' + number, goalkeeper ? 'Вратарь' : 'Полевой'].join(' · '),
+        [
+          i < 11 ? 'А' : 'Б',
+          '№' + number,
+          goalkeeper ? playerRu.goalkeeper : equipmentRu.outfield,
+        ].join(' · '),
       )
       this.team = new TeamMovement(slots, seed)
       this.motors = this.team.motors
@@ -95,6 +109,7 @@ export class MovementDemo {
     return this.single?.paused ?? this.team?.paused ?? false
   }
 
+  /** Возвращает исходные параметры режима. */
   private reset() {
     this.time = this.sum = this.ms = this.samples = this.lastSample = 0
     for (const [i, player] of this.players.entries()) {
@@ -105,6 +120,7 @@ export class MovementDemo {
     this.track()
   }
 
+  /** Обновляет отслеживаемый показатель. */
   private track() {
     this.markers.show(
       this.motors[this.selected].state,
@@ -114,6 +130,7 @@ export class MovementDemo {
     this.cameras.trackMovement(this.current, this.arrows)
   }
 
+  /** Передаёт команду контроллеру выбранного режима. */
   command(command: MovementCommand) {
     const { single, team } = this
     switch (command.type) {
@@ -188,6 +205,7 @@ export class MovementDemo {
     this.track()
   }
 
+  /** Обновляет состояние текущего кадра. */
   update(dt: number) {
     if (this.paused || dt <= 0) return false
     this.time += dt
@@ -226,6 +244,7 @@ export class MovementDemo {
     return true
   }
 
+  /** Снимает состояние для интерфейса. */
   snapshot() {
     const { single, current, team } = this
     const motor = this.motors[this.selected]
@@ -282,6 +301,7 @@ export class MovementDemo {
     }
   }
 
+  /** Освобождает ресурсы экземпляра при завершении работы. */
   dispose() {
     this.single?.keys.clear()
     this.markers.dispose()

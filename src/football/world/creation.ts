@@ -1,65 +1,76 @@
-import type { FootballDatabase } from '../database/repository'
-import {
-  checkDate,
-  containsDate,
-  worldClubId,
-  worldPlayerId,
-  worldModes,
-  type DatabaseSnapshotId,
-  type GameWorld,
-  type PlayerId,
-  type TeamSelection,
-  type WorldClub,
-  type WorldConfig,
-  type WorldPlayer,
-} from '../domain'
-import { newWorldId } from './services'
+import { checkDate, containsDate, worldClubId, worldModes, worldPlayerId } from '@/football/domain'
+import { FootballError } from '@/football/domain/errors'
+import { newWorldId } from '@/football/world/services'
 
-function requirePoint(db: FootballDatabase, id: DatabaseSnapshotId) {
+import type { FootballDatabase } from '@/football/database/repository'
+import type {
+  DatabaseSnapshotId,
+  GameWorld,
+  PlayerId,
+  TeamSelection,
+  WorldClub,
+  WorldConfig,
+  WorldPlayer,
+} from '@/football/domain'
+
+/** Требует доступный исторический срез. */
+const requirePoint = (db: FootballDatabase, id: DatabaseSnapshotId) => {
   const point = db.getStartPoint(id)
   if (!point || !db.getSeason(point.seasonId)?.availableDataSnapshots.includes(id)) {
-    throw new Error(`Исторический срез «${id}» недоступен в этой базе.`)
+    throw new FootballError(
+      'snapshotUnavailable',
+      `Исторический срез «${id}» недоступен в этой базе.`,
+      { id },
+    )
   }
   return point
 }
 
-export function createGameWorld(db: FootballDatabase, config: WorldConfig): GameWorld {
+/** Формирует независимые составы мира по историческим срезам без переноса будущих переходов. */
+export const createGameWorld = (db: FootballDatabase, config: WorldConfig): GameWorld => {
   const { mode, seasonId, databaseSnapshotId, startDate, selectedClubId, selectedTeams, seed } =
     config
-  if (!worldModes.includes(mode)) throw new Error('Неизвестный режим игры.')
+  if (!worldModes.includes(mode))
+    throw new FootballError('unknownMode', 'Неизвестный режим игры.', {})
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff)
-    throw new Error('Введите целый seed от 0 до 4294967295.')
+    throw new FootballError('invalidSeed', 'Введите целый seed от 0 до 4294967295.', {})
   const season = db.getSeason(seasonId)
   const point = requirePoint(db, databaseSnapshotId)
-  if (!season || point.seasonId !== seasonId) throw new Error('Срез недоступен в выбранном сезоне.')
+  if (!season || point.seasonId !== seasonId)
+    throw new FootballError('seasonMismatch', 'Срез недоступен в выбранном сезоне.', {})
   checkDate(startDate)
   if (!containsDate(startDate, season.startDate, season.endDate))
-    throw new Error('Дата старта вне выбранного сезона.')
+    throw new FootballError('invalidStart', 'Дата старта вне выбранного сезона.', {})
   if (mode === 'evolutions' && (!selectedTeams || selectedTeams.length < 2)) {
-    throw new Error('Выберите хотя бы две исторические команды.')
+    throw new FootballError('twoTeams', 'Выберите хотя бы две исторические команды.', {})
   }
   if (selectedTeams && (!Array.isArray(selectedTeams) || selectedTeams.length === 0))
-    throw new Error('Пустой выбор команд.')
+    throw new FootballError('emptyTeams', 'Пустой выбор команд.', {})
 
   const selections: readonly TeamSelection[] =
     selectedTeams ??
     db.data.clubs
-      .filter((c) => db.getClubSnapshot(c.id, point.date))
-      .map((c) => ({ clubId: c.id, databaseSnapshotId }))
+      .filter(c => db.getClubSnapshot(c.id, point.date))
+      .map(c => ({ clubId: c.id, databaseSnapshotId }))
   const clubs: WorldClub[] = []
   const players: WorldPlayer[] = []
   const identities = new Set<PlayerId>()
   const instances = new Set<string>()
   for (const team of selections) {
     if (mode !== 'evolutions' && team.databaseSnapshotId !== databaseSnapshotId) {
-      throw new Error('Смешивать эпохи можно только в режиме «Эволюции».')
+      throw new FootballError('mixedEras', 'Смешивать эпохи можно только в режиме «Эволюции».', {})
     }
     const cut = requirePoint(db, team.databaseSnapshotId)
     const club = db.getClubById(team.clubId)
     const snapshot = db.getClubSnapshot(team.clubId, cut.date)
-    if (!club || !snapshot) throw new Error(`Нет данных клуба «${team.clubId}» на ${cut.date}.`)
+    if (!club || !snapshot)
+      throw new FootballError('missingClub', `Нет данных клуба «${team.clubId}» на ${cut.date}.`, {
+        clubId: team.clubId,
+        date: cut.date,
+      })
     const id = worldClubId(snapshot.id, cut.date)
-    if (instances.has(id)) throw new Error('Один и тот же состав выбран дважды.')
+    if (instances.has(id))
+      throw new FootballError('duplicateSquad', 'Один и тот же состав выбран дважды.', {})
     instances.add(id)
     const instance: WorldClub = {
       id,
@@ -73,9 +84,15 @@ export function createGameWorld(db: FootballDatabase, config: WorldConfig): Game
       const player = db.getPlayerById(registration.playerId)
       const state = db.getPlayerSnapshot(registration.playerId, cut.date)
       if (!player || !state)
-        throw new Error(`Нет данных игрока «${registration.playerId}» на ${cut.date}.`)
+        throw new FootballError(
+          'missingPlayer',
+          `Нет данных игрока «${registration.playerId}» на ${cut.date}.`,
+          { playerId: registration.playerId, date: cut.date },
+        )
       if (mode !== 'evolutions' && identities.has(player.id))
-        throw new Error(`Дублирование игрока «${player.id}».`)
+        throw new FootballError('duplicatePlayer', `Дублирование игрока «${player.id}».`, {
+          id: player.id,
+        })
       identities.add(player.id)
       const age = db.getPlayerAgeAtDate(player.id, mode === 'evolutions' ? cut.date : startDate)
       players.push({
@@ -92,9 +109,9 @@ export function createGameWorld(db: FootballDatabase, config: WorldConfig): Game
     }
   }
   if (!clubs.length || !players.length)
-    throw new Error('На выбранную дату нет данных для создания мира.')
-  if (selectedClubId !== undefined && !clubs.some((c) => c.clubId === selectedClubId)) {
-    throw new Error('Выбранный клуб отсутствует в срезе.')
+    throw new FootballError('emptySnapshot', 'На выбранную дату нет данных для создания мира.', {})
+  if (selectedClubId !== undefined && !clubs.some(c => c.clubId === selectedClubId)) {
+    throw new FootballError('clubOutside', 'Выбранный клуб отсутствует в срезе.', {})
   }
 
   return {

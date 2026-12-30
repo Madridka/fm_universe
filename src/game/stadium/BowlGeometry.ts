@@ -1,5 +1,6 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Vector3 } from 'three'
-import { stadium } from '../config/stadium.config'
+
+import { stadium } from '@/game/config/stadium.config'
 
 // Одна геометрия на сторону чаши вместо отдельных объектов для ступеней и ограждений.
 export class SurfaceBatch {
@@ -8,6 +9,7 @@ export class SurfaceBatch {
   private readonly indices: number[] = []
   private readonly tint = new Color()
 
+  /** Разбивает четырёхугольник на треугольники. */
   quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, start: number, end = start) {
     const i = this.positions.length / 3
     this.positions.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, d.x, d.y, d.z)
@@ -18,6 +20,7 @@ export class SurfaceBatch {
     this.colors.push(t.r, t.g, t.b, t.r, t.g, t.b)
   }
 
+  /** Собирает буферы геометрии для отрисовки. */
   geometry() {
     const result = new BufferGeometry()
     result.setAttribute('position', new Float32BufferAttribute(this.positions, 3))
@@ -28,7 +31,8 @@ export class SurfaceBatch {
   }
 }
 
-export function sectorCount(side: number, corners: number) {
+/** Рассчитывает число секторов. */
+export const sectorCount = (side: number, corners: number) => {
   if (side % 2) return corners
   return side % 4 === 0 ? stadium.longSideSectors : stadium.shortSideSectors
 }
@@ -67,14 +71,17 @@ export class Sector {
     }
   }
 
+  /** Определяет ширину доступной области. */
   width(r: number) {
     return this.length + r * this.arc
   }
 
+  /** Определяет угол вокруг вертикальной оси. */
   yaw(u: number) {
     return Math.PI + this.azimuth + u * this.arc
   }
 
+  /** Вычисляет точку поверхности. */
   point(u: number, r: number, y: number) {
     // Все детали сектора следуют одним и тем же хордам, в том числе у краёв проёмов.
     const step = (u + 0.5) * this.segments
@@ -90,6 +97,7 @@ export class Sector {
     )
   }
 
+  /** Соединяет ряды вершин полосой граней. */
   strip(
     batch: SurfaceBatch,
     from: [number, number],

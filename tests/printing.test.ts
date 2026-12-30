@@ -1,20 +1,23 @@
 import { expect, test } from 'bun:test'
-import { defaultKit, updateKit } from '../src/game/player/kit/config'
-import { crestPlacements, kitFonts, type KitPrinting } from '../src/game/player/kit/markings'
-import { brandingArea, fitPrint, letteringAreas } from '../src/game/player/kit/printLayout'
-import { inkKey, kitTextureKey } from '../src/game/player/materials/KitTexture'
-import { teamTextureKey } from '../src/game/player/materials/TeamTexture'
-import { playerConfig } from '../src/game/player/player.config'
+
+import { defaultKit, updateKit } from '@/game/player/kit/config'
+import { crestPlacements, kitFonts } from '@/game/player/kit/markings'
+import { brandingArea, fitPrint, letteringAreas } from '@/game/player/kit/printLayout'
+import { inkKey, kitTextureKey } from '@/game/player/materials/KitTexture'
+import { teamTextureKey } from '@/game/player/materials/TeamTexture'
+import { playerConfig } from '@/game/player/player.config'
+
+import type { KitPrinting } from '@/game/player/kit/markings'
 
 test('При крайних смещениях и масштабе печать не выходит за границы своего участка', () => {
-  const branding = defaultKit.branding.map((b) => ({ ...b, enabled: true }))
+  const branding = defaultKit.branding.map(b => ({ ...b, enabled: true }))
   for (const placement of Object.keys(crestPlacements) as (keyof typeof crestPlacements)[]) {
-    const crest = branding.find((b) => b.id === 'crest')!
+    const crest = branding.find(b => b.id === 'crest')!
     crest.placement = placement
     const print = letteringAreas(branding)
-    const areas = branding.map((b) => brandingArea(b, branding))
+    const areas = branding.map(b => brandingArea(b, branding))
     const main = brandingArea(
-      branding.find((b) => b.id === 'main')!,
+      branding.find(b => b.id === 'main')!,
       branding,
     )
     expect(main.y + main.height / 2).toBeLessThan(print.chest.y - print.chest.height / 2)
@@ -39,6 +42,7 @@ test('При крайних смещениях и масштабе печать 
 
 test('Участки печати независимы, цвета обновляются без перерисовки маски, эмблема общая', () => {
   const { appearance, kit } = playerConfig
+  /** Формирует маску участка. */
   const mask = (design: typeof defaultKit) => kitTextureKey({ ...kit, design }, appearance)
   const initial = mask(defaultKit)
   const atlas = teamTextureKey(defaultKit)
@@ -51,16 +55,16 @@ test('Участки печати независимы, цвета обновл�
     expect(inkKey(colored)).not.toBe(inkKey(defaultKit))
     expect(
       new Set(
-        Object.keys(kitFonts).map((font) =>
+        Object.keys(kitFonts).map(font =>
           mask(updateKit(defaultKit, { printing: { [part]: { font } } })),
         ),
       ).size,
     ).toBe(4)
   }
-  const branding = defaultKit.branding.map((b) => ({ ...b, scale: 50 }))
+  const branding = defaultKit.branding.map(b => ({ ...b, scale: 50 }))
   const crest = updateKit(defaultKit, { branding })
   expect(teamTextureKey(crest)).not.toBe(atlas)
   expect(mask(crest)).toBe(initial)
-  const sponsors = updateKit(crest, { branding: branding.map((b) => ({ ...b, enabled: true })) })
+  const sponsors = updateKit(crest, { branding: branding.map(b => ({ ...b, enabled: true })) })
   expect(mask(sponsors)).not.toBe(initial)
 })

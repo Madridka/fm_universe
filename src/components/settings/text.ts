@@ -1,48 +1,122 @@
+import { i18n } from '@/i18n'
+
 export const settingsText = {
-  title: 'Настройки',
-  tabs: {
-    interface: 'Интерфейс',
-    graphics: 'Графика',
-    controls: 'Управление',
-    developer: 'Дополнительно',
+  get title() {
+    return i18n.global.t('menu.settings')
   },
-  themes: 'Оформление главного меню',
-  preview: 'Предпросмотр',
-  closePreview: 'Закрыть просмотр',
+  tabs: {
+    get interface() {
+      return i18n.global.t('settings.interface')
+    },
+    get graphics() {
+      return i18n.global.t('settings.graphics')
+    },
+    get controls() {
+      return i18n.global.t('laboratory.controls')
+    },
+    get developer() {
+      return i18n.global.t('settings.advanced')
+    },
+  },
+  get themes() {
+    return i18n.global.t('settings.mainMenuTheme')
+  },
+  get preview() {
+    return i18n.global.t('settings.preview')
+  },
+  get closePreview() {
+    return i18n.global.t('settings.closePreview')
+  },
   interface: {
-    scale: 'Масштаб интерфейса',
-    showHints: 'Показывать подсказки',
-    reducedMotion: 'Уменьшить анимации интерфейса',
-    fullscreen: 'Полноэкранный режим',
-    unsupported: 'Недоступен',
-    showFps: 'Счётчик FPS в 3D-сценах',
+    get scale() {
+      return i18n.global.t('settings.interfaceScale')
+    },
+    get showHints() {
+      return i18n.global.t('settings.showHints')
+    },
+    get reducedMotion() {
+      return i18n.global.t('settings.reduceInterfaceMotion')
+    },
+    get fullscreen() {
+      return i18n.global.t('settings.fullscreenMode')
+    },
+    get unsupported() {
+      return i18n.global.t('settings.unavailable')
+    },
+    get showFps() {
+      return i18n.global.t('settings.fpsCounterIn3dScenes')
+    },
   },
   graphics: {
-    title: 'Изображение',
-    scale: 'Масштаб рендеринга',
-    pixelRatioLimit: 'Ограничение pixel ratio',
-    antialias: 'Сглаживание',
-    shadows: 'Тени',
-    shadowResolution: 'Разрешение теней',
-    stadium: 'Стадион',
-    audience: 'Зрители',
-    animateAudience: 'Анимация зрителей',
-    boards: 'Рекламные панели',
-    animateBoards: 'Анимация рекламных панелей',
+    get title() {
+      return i18n.global.t('settings.image')
+    },
+    get scale() {
+      return i18n.global.t('settings.renderScale')
+    },
+    get pixelRatioLimit() {
+      return i18n.global.t('settings.pixelRatioLimit')
+    },
+    get antialias() {
+      return i18n.global.t('settings.antialiasing')
+    },
+    get shadows() {
+      return i18n.global.t('settings.shadows')
+    },
+    get shadowResolution() {
+      return i18n.global.t('settings.shadowResolution')
+    },
+    get stadium() {
+      return i18n.global.t('settings.stadium')
+    },
+    get audience() {
+      return i18n.global.t('settings.crowd')
+    },
+    get animateAudience() {
+      return i18n.global.t('settings.animateCrowd')
+    },
+    get boards() {
+      return i18n.global.t('laboratory.advertisingBoards')
+    },
+    get animateBoards() {
+      return i18n.global.t('settings.animateAdvertisingBoards')
+    },
   },
   developer: {
-    title: 'Инструменты',
-    showTools: 'Показывать инструменты разработчика',
-    laboratory: 'Открыть лабораторию',
-    version: 'Версия приложения',
+    get title() {
+      return i18n.global.t('settings.tools')
+    },
+    get showTools() {
+      return i18n.global.t('settings.showDeveloperTools')
+    },
+    get laboratory() {
+      return i18n.global.t('settings.openLaboratory')
+    },
+    get version() {
+      return i18n.global.t('settings.applicationVersion')
+    },
   },
   reset: {
-    interface: 'Сбросить настройки интерфейса',
-    graphics: 'Сбросить настройки графики',
-    all: 'Восстановить настройки по умолчанию',
-    message: 'Сохранённые комплекты формы и загруженные изображения останутся на месте.',
-    confirm: 'Восстановить',
-    cancel: 'Отмена',
+    get interface() {
+      return i18n.global.t('settings.resetInterfaceSettings')
+    },
+    get graphics() {
+      return i18n.global.t('settings.resetGraphicsSettings')
+    },
+    get all() {
+      return i18n.global.t('settings.restoreDefaults')
+    },
+    get message() {
+      return i18n.global.t('settings.savedKitsAndUploadedImagesWill')
+    },
+    get confirm() {
+      return i18n.global.t('settings.restore')
+    },
+    get cancel() {
+      return i18n.global.t('editor.cancel')
+    },
   },
-  storageError: 'Хранилище браузера недоступно. Изменения действуют до перезагрузки.',
+  get storageError() {
+    return i18n.global.t('settings.browserStorageUnavailableChangesLastUntil')
+  },
 }

@@ -1,13 +1,7 @@
 import { CanvasTexture, SRGBColorSpace } from 'three'
-import { brandSurface, drawBranding } from '../kit/branding'
-import {
-  resolveColor,
-  supportsSleevePattern,
-  type CuffConfig,
-  type FootballKitConfig,
-  type KitColors,
-  type ShoulderConfig,
-} from '../kit/config'
+
+import { brandSurface, drawBranding } from '@/game/player/kit/branding'
+import { resolveColor, supportsSleevePattern } from '@/game/player/kit/config'
 import {
   atlasSize,
   rightSleeveOffset,
@@ -17,13 +11,21 @@ import {
   sleeveTop,
   sleeveWidth,
   sockUV,
-} from '../kit/layout'
-import { drawJersey, drawPattern } from '../kit/patterns'
-import type { SleeveType } from '../player.config'
+} from '@/game/player/kit/layout'
+import { drawJersey, drawPattern } from '@/game/player/kit/patterns'
+
+import type {
+  CuffConfig,
+  FootballKitConfig,
+  KitColors,
+  ShoulderConfig,
+} from '@/game/player/kit/config'
+import type { SleeveType } from '@/game/player/player.config'
 
 type Context = CanvasRenderingContext2D
 
-function stripes(
+/** Рисует последовательность полос. */
+const stripes = (
   ctx: Context,
   colors: KitColors,
   config: Omit<ShoulderConfig, 'length'>,
@@ -31,7 +33,7 @@ function stripes(
   y: number,
   height: number,
   scale = 1,
-) {
+) => {
   const { type, color, width, gap } = config
   if (type === 'none') return
   const count = type === 'triple' ? 3 : type === 'double' ? 2 : 1
@@ -43,7 +45,8 @@ function stripes(
   }
 }
 
-function edge(
+/** Определяет границу участка. */
+const edge = (
   ctx: Context,
   colors: KitColors,
   config: CuffConfig,
@@ -51,7 +54,7 @@ function edge(
   width: number,
   bottom: number,
   scale = 1,
-) {
+) => {
   const { type, color, secondary, thickness, gap } = config
   if (type === 'none') return
   const h = thickness * scale * (type === 'wide' ? 3 : 1)
@@ -63,7 +66,8 @@ function edge(
   }
 }
 
-function sleeves(ctx: Context, kit: FootballKitConfig, type: SleeveType) {
+/** Формирует пару рукавов. */
+const sleeves = (ctx: Context, kit: FootballKitConfig, type: SleeveType) => {
   const { colors, jersey } = kit
   const { sleeves, shoulder, pattern } = jersey
   const { x, length } = sleeveLayout[type]
@@ -146,7 +150,8 @@ function sleeves(ctx: Context, kit: FootballKitConfig, type: SleeveType) {
   ctx.restore()
 }
 
-function shorts(ctx: Context, { colors, shorts }: FootballKitConfig) {
+/** Формирует элементы шорт. */
+const shorts = (ctx: Context, { colors, shorts }: FootballKitConfig) => {
   ctx.fillStyle = resolveColor(colors, shorts.color)
   ctx.fillRect(0, 512, 1024, 314)
   // Центры развёрток соответствуют наружным швам, а не середине переда.
@@ -158,7 +163,8 @@ function shorts(ctx: Context, { colors, shorts }: FootballKitConfig) {
   edge(ctx, colors, shorts.hem, 0, 1024, 804, 0.78)
 }
 
-function socks(ctx: Context, { socks, colors }: FootballKitConfig) {
+/** Формирует гетры. */
+const socks = (ctx: Context, { socks, colors }: FootballKitConfig) => {
   const { type, thickness, gap } = socks
   const [, top] = sockUV(0.446)
   ctx.fillStyle = resolveColor(colors, socks.color)
@@ -187,17 +193,20 @@ function socks(ctx: Context, { socks, colors }: FootballKitConfig) {
 
 // Отдельные ключи участков позволяют перекрасить, например, только гетры.
 // Ключи принадлежат самой текстуре и исчезают при освобождении слота.
-function regions({ colors, jersey, shorts, socks, badgeColor, branding }: FootballKitConfig) {
+/** Разбивает поверхность на области. */
+const regions = ({ colors, jersey, shorts, socks, badgeColor, branding }: FootballKitConfig) => {
   const { color, pattern, back, side, collar, sleeves, shoulder } = jersey
   const repeat = sleeves.repeat && supportsSleevePattern(pattern.type)
+  /** Наносит отметки. */
   const marks = (region: ReturnType<typeof brandSurface>) => {
-    const active = branding.filter((item) => item.enabled && brandSurface(item) === region)
-    return active.some((item) => item.assetId === 'demo:shield')
+    const active = branding.filter(item => item.enabled && brandSurface(item) === region)
+    return active.some(item => item.assetId === 'demo:shield')
       ? [active, badgeColor, color]
       : active
   }
   // В ключ попадают только те цвета палитры, на которые ссылается участок.
-  function key(...fields: unknown[]) {
+  /** Формирует ключ для поиска. */
+  const key = (...fields: unknown[]) => {
     return JSON.stringify(fields, (_, value: unknown) =>
       value === 'primary' || value === 'secondary' || value === 'accent' ? colors[value] : value,
     )
@@ -216,26 +225,8 @@ function regions({ colors, jersey, shorts, socks, badgeColor, branding }: Footba
   }
 }
 
-export function teamTextureKey(kit: FootballKitConfig) {
-  return Object.values(regions(kit)).join('\n')
-}
-
-export function createTeamTexture(kit: FootballKitConfig) {
-  const canvas = document.createElement('canvas')
-  canvas.width = atlasSize.width
-  canvas.height = atlasSize.height
-  const ctx = canvas.getContext('2d')!
-  ctx.fillStyle = '#fff'
-  ctx.fillRect(0, 0, canvas.width, canvas.height)
-  const texture = new CanvasTexture(canvas)
-  texture.channel = 1
-  texture.colorSpace = SRGBColorSpace
-  texture.anisotropy = 4
-  updateTeamTexture(texture, kit)
-  return texture
-}
-
-export function updateTeamTexture(texture: CanvasTexture, kit: FootballKitConfig) {
+/** Перерисовывает общую текстуру команды. */
+export const updateTeamTexture = (texture: CanvasTexture, kit: FootballKitConfig) => {
   const ctx = texture.image.getContext('2d')!
   const before = texture.userData.regions as ReturnType<typeof regions> | undefined
   const next = regions(kit)
@@ -276,4 +267,25 @@ export function updateTeamTexture(texture: CanvasTexture, kit: FootballKitConfig
   if (before?.socks !== next.socks) socks(ctx, kit)
   texture.userData.regions = next
   texture.needsUpdate = true
+}
+
+/** Строит ключ общей текстуры команды. */
+export const teamTextureKey = (kit: FootballKitConfig) => {
+  return Object.values(regions(kit)).join('\n')
+}
+
+/** Создаёт общую текстуру формы команды. */
+export const createTeamTexture = (kit: FootballKitConfig) => {
+  const canvas = document.createElement('canvas')
+  canvas.width = atlasSize.width
+  canvas.height = atlasSize.height
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  const texture = new CanvasTexture(canvas)
+  texture.channel = 1
+  texture.colorSpace = SRGBColorSpace
+  texture.anisotropy = 4
+  updateTeamTexture(texture, kit)
+  return texture
 }

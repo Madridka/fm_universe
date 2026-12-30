@@ -1,9 +1,11 @@
 import { MathUtils } from 'three'
-import type { CollarConfig } from '../kit/config'
-import type { PlayerRig } from '../PlayerSkeleton'
-import type { Surface } from './Surface'
 
-export function neckline(front: number) {
+import type { Surface } from '@/game/player/geometry/Surface'
+import type { CollarConfig } from '@/game/player/kit/config'
+import type { PlayerRig } from '@/game/player/PlayerSkeleton'
+
+/** Задаёт линию горловины. */
+export const neckline = (front: number) => {
   return 1.558 - 0.052 * Math.max(0, front) ** 4 - 0.008 * Math.max(0, -front)
 }
 
@@ -16,7 +18,8 @@ const lapel = [
 
 // Поперечный профиль от шва футболки через свободный край и сгиб к шее.
 // Стойка и обе полы образуют с окантовкой одну непрерывную поверхность.
-export function addCollar(surface: Surface, rig: PlayerRig, collar: CollarConfig) {
+/** Строит воротник по горловине. */
+export const addCollar = (surface: Surface, rig: PlayerRig, collar: CollarConfig) => {
   const { level, build } = rig.size
   const thickness = MathUtils.clamp(collar.thickness, 0.7, 1.4)
   const base: [number, number] = [928, 1320]

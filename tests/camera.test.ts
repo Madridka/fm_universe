@@ -1,9 +1,13 @@
 import { expect, test } from 'bun:test'
 import { Vector3 } from 'three'
-import { CameraManager, closeUps, directions, type PreviewView } from '../src/game/camera/CameraManager'
+
+import { CameraManager, closeUps, directions } from '@/game/camera/CameraManager'
+
+import type { PreviewView } from '@/game/camera/CameraManager'
 
 // OrbitControls регистрирует слушатели, но расчёт проекции не требует WebGL.
-function preview() {
+/** Формирует предварительный просмотр. */
+const preview = () => {
   const canvas = Object.assign(new EventTarget(), {
     style: {},
     ownerDocument: new EventTarget(),
@@ -54,12 +58,12 @@ test('В Team Preview крайние фигуры остаются в свобо
     for (const sign of [-1, 1]) {
       for (const y of [0, team.height]) {
         for (const z of [-0.38, 0.38]) {
-          const point = new Vector3(sign * team.width / 2, y, z)
+          const point = new Vector3((sign * team.width) / 2, y, z)
             .applyAxisAngle(camera.up, team.yaw)
             .add(team.position)
             .project(camera)
-          const px = (1 + point.x) * width / 2
-          const py = (1 - point.y) * height / 2
+          const px = ((1 + point.x) * width) / 2
+          const py = ((1 - point.y) * height) / 2
           expect(px).toBeGreaterThan(0)
           expect(px).toBeLessThan(width - right)
           expect(py).toBeGreaterThan(0)
@@ -83,7 +87,13 @@ test('Смена игрока сохраняет направление порт
   const distance = manager.camera.position.distanceTo(next.position)
   manager.reset()
   expect(manager.camera.position.distanceTo(next.position)).toBeGreaterThan(distance)
-  for (const [index, title] of ['Broadcast', 'Tactical', 'Behind Goal', 'Corner', 'Free'].entries()) {
+  for (const [index, title] of [
+    'Broadcast',
+    'Tactical',
+    'Behind Goal',
+    'Corner',
+    'Free',
+  ].entries()) {
     manager.select(index)
     expect(manager.name).toBe(title)
     expect(manager.camera.projectionMatrix.elements.every(Number.isFinite)).toBe(true)

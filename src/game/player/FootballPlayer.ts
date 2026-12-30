@@ -1,15 +1,21 @@
-import { Group, type BufferGeometry, type Scene } from 'three'
-import { lookAngle, motionSpeed, movementAngle, type PlayerMotion } from '../movement/PlayerMotion'
-import { AnimationMarkers } from './animations/AnimationMarkers'
-import { AnimationPreview } from './animations/AnimationPreview'
-import type { AnimationCommand } from './animations/AnimationView'
-import { PlayerAnimation, type PlayerAnimationInput } from './animations/PlayerAnimation'
-import { setStance, type Pose } from './animations/Poses'
-import { PlayerModel } from './PlayerModel'
-import { ankleZ } from './PlayerSkeleton'
-import type { PlayerResources } from './PlayerResources'
-import type { PlayerConfig } from './player.config'
-import type { EquipmentLayers } from './geometry/ArmEquipment'
+import { Group } from 'three'
+
+import { lookAngle, motionSpeed, movementAngle } from '@/game/movement/PlayerMotion'
+import { AnimationMarkers } from '@/game/player/animations/AnimationMarkers'
+import { AnimationPreview } from '@/game/player/animations/AnimationPreview'
+import { PlayerAnimation } from '@/game/player/animations/PlayerAnimation'
+import { setStance } from '@/game/player/animations/Poses'
+import { PlayerModel } from '@/game/player/PlayerModel'
+import { ankleZ } from '@/game/player/PlayerSkeleton'
+
+import type { PlayerMotion } from '@/game/movement/PlayerMotion'
+import type { AnimationCommand } from '@/game/player/animations/AnimationView'
+import type { PlayerAnimationInput } from '@/game/player/animations/PlayerAnimation'
+import type { Pose } from '@/game/player/animations/Poses'
+import type { EquipmentLayers } from '@/game/player/geometry/ArmEquipment'
+import type { PlayerConfig } from '@/game/player/player.config'
+import type { PlayerResources } from '@/game/player/PlayerResources'
+import type { BufferGeometry, Scene } from 'three'
 
 export class FootballPlayer {
   // Начало координат — на газоне между стопами, взгляд вдоль локальной +Z.
@@ -47,16 +53,19 @@ export class FootballPlayer {
     return (this.playback ??= new AnimationPreview(this.animation, this.group, this.markers))
   }
 
+  /** Подключает объект к родительскому узлу. */
   attach(scene: Scene) {
     scene.add(this.group)
     this.markers.attach()
   }
 
+  /** Отсоединяет объект от родителя. */
   detach() {
     this.group.removeFromParent()
     this.markers.detach()
   }
 
+  /** Применяет выбранные параметры к модели. */
   apply(config: PlayerConfig, seed = this.seed) {
     const previousRig = this.model.rig
     const shadowChanged = this.model.apply(config)
@@ -81,6 +90,7 @@ export class FootballPlayer {
     return this.model.height
   }
 
+  /** Согласует видимость элементов модели со слоями сцены. */
   setLayers(
     options: EquipmentLayers & { face: boolean; hair: boolean; beard: boolean },
     shadows: boolean,
@@ -91,11 +101,13 @@ export class FootballPlayer {
     this.footprints.material.visible = shadows
   }
 
+  /** Актуализирует опорное состояние. */
   updateReference(delta: number) {
     this.referenceTime += delta
     setStance(this.model.rig, this.referenceTime)
   }
 
+  /** Обновляет состояние текущего кадра. */
   update(input: number | PlayerAnimationInput) {
     if (this.pose || this.animation.paused) return false
     const moving =
@@ -105,6 +117,7 @@ export class FootballPlayer {
   }
 
   // Готовый снимок симуляции. Ни перемещение, ни ускорение повторно не интегрируются.
+  /** Переносит рассчитанное движение на визуальную модель. */
   applyMotion(state: PlayerMotion, deltaTime: number) {
     const input = (this.motionInput ??= { deltaTime, speed: 0, facingAngle: 0, movementAngle: 0 })
     this.position.set(state.positionX, 0, state.positionZ)
@@ -120,6 +133,7 @@ export class FootballPlayer {
     this.update(input)
   }
 
+  /** Обновляет анимируемые элементы сцены. */
   animate(command: AnimationCommand) {
     if (this.pose && !['marker', 'diagnostics', 'rate', 'mode', 'follow'].includes(command.type)) {
       this.pose = undefined
@@ -129,6 +143,7 @@ export class FootballPlayer {
     this.details()
   }
 
+  /** Показывает диагностическую позу. */
   private showPose() {
     const { rig } = this.model
     if (this.pose === 'bind') rig.skeleton.pose()
@@ -136,6 +151,7 @@ export class FootballPlayer {
     this.details()
   }
 
+  /** Обновляет детализацию модели. */
   private details() {
     const { animation, footprints, restShadow } = this
     this.model.setBlink(this.pose ? 0 : animation.blink)
@@ -171,16 +187,19 @@ export class FootballPlayer {
     position.needsUpdate = color.needsUpdate = true
   }
 
+  /** Переключает диагностическую позу. */
   togglePose(requested: 'bind' | 'test') {
     this.pose = this.pose === requested ? undefined : requested
     this.animation.rebind(this.model.rig, this.seed)
     this.showPose()
   }
 
+  /** Переключает каркасное отображение модели. */
   toggleWireframe() {
     this.model.toggleWireframe()
   }
 
+  /** Переключает видимость костей. */
   toggleSkeleton() {
     this.markers.toggle()
   }
@@ -203,12 +222,14 @@ export class FootballPlayer {
     return lines.join('\n')
   }
 
+  /** Освобождает графический контекст. */
   releaseContext() {
     this.model.rig.skeleton.dispose()
     this.movingShadow?.dispose()
     this.markers.releaseContext()
   }
 
+  /** Освобождает ресурсы экземпляра при завершении работы. */
   dispose() {
     this.detach()
     this.controller?.dispose()

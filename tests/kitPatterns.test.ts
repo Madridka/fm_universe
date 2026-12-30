@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
-import { createBodyGeometry } from '../src/game/player/geometry/BodyGeometry'
+
+import { createBodyGeometry } from '@/game/player/geometry/BodyGeometry'
 import {
   atlasSize,
   jerseyMargin,
@@ -9,9 +10,9 @@ import {
   sleevePatternTop,
   sleeveTop,
   sleeveWidth,
-} from '../src/game/player/kit/layout'
-import { createRig } from '../src/game/player/PlayerSkeleton'
-import { bodyTypes, playerConfig, sleeveTypes } from '../src/game/player/player.config'
+} from '@/game/player/kit/layout'
+import { bodyTypes, playerConfig, sleeveTypes } from '@/game/player/player.config'
+import { createRig } from '@/game/player/PlayerSkeleton'
 
 test('Оба края каждого бокового шва совпадают по положению, высоте рисунка и весам костей', () => {
   for (const bodyType of bodyTypes) {
@@ -21,6 +22,7 @@ test('Оба края каждого бокового шва совпадают 
       const rig = createRig(config.appearance)
       const geometry = createBodyGeometry(rig, config)
       const { uv1, position, skinIndex, skinWeight } = geometry.attributes
+      /** Определяет границу участка. */
       const edge = (u: number) => {
         const points: number[][] = []
         for (let i = 0; i < uv1.count; i++) {
@@ -59,8 +61,10 @@ test('Высота полос на окате и на груди совпада�
       const rig = createRig(config.appearance)
       const geometry = createBodyGeometry(rig, config)
       const { uv, uv1, position } = geometry.attributes
+      /** Определяет расположение объекта. */
       const location = (i: number) =>
         [position.getX(i), position.getY(i), position.getZ(i)].join('/')
+      /** Вычисляет вертикальную координату узора. */
       const patternV = (i: number) => (1 - uv1.getY(i)) * atlasSize.height
       const torso = new Map<string, number>()
       for (let i = 0; i < position.count; i++) {
@@ -91,7 +95,7 @@ test('Треугольники не пересекают припуски, пе�
     const geometry = createBodyGeometry(rig, config)
     const { uv, uv1, position } = geometry.attributes
     expect(uv1.count).toBe(position.count)
-    expect(uv1.array.every((v) => v >= 0 && v <= 1)).toBe(true)
+    expect(uv1.array.every(v => v >= 0 && v <= 1)).toBe(true)
     const { x, length } = sleeveLayout[sleeveType]
     let hems = 0
     const panels: number[] = []

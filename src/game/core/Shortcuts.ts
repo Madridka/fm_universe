@@ -1,3 +1,7 @@
+import controlsRu from '@/locales/ru/controls.json'
+import laboratoryRu from '@/locales/ru/laboratory.json'
+
+/** Описание доступной команды без исполняемого обработчика. */
 export interface CommandHint {
   label: string
   description: string
@@ -34,8 +38,8 @@ type Definition = Shortcut | Gesture
 export const helpKey = {
   code: 'KeyH',
   category: 'Общие',
-  label: 'Управление',
-  description: 'Показать или скрыть справку',
+  label: laboratoryRu.controls,
+  description: controlsRu.showOrHideHelp,
   context: 'global',
 } satisfies Omit<Shortcut, 'action'>
 
@@ -59,13 +63,15 @@ const fieldSelector = [
   '[role=searchbox]',
 ].join(',')
 
-function binding(code: string, shift = false) {
+/** Нормализует сочетание клавиш. */
+const binding = (code: string, shift = false) => {
   if (code === 'ShiftLeft' || code === 'ShiftRight') return 'Shift'
   const physical = code.replace(/^Numpad(?=\d$)/, 'Digit')
   return (shift ? 'Shift+' : '') + physical
 }
 
-export function hint(command: Omit<Shortcut, 'action' | 'enabled'> | Gesture): CommandHint {
+/** Преобразует команду в подсказку без обработчика. */
+export const hint = (command: Omit<Shortcut, 'action' | 'enabled'> | Gesture): CommandHint => {
   const { label, description, category } = command
   const keys =
     'gesture' in command
@@ -89,7 +95,7 @@ export class ShortcutRegistry {
       const group = this.bindings.get(key) ?? []
       if (
         group.some(
-          (other) =>
+          other =>
             other.context === 'global' ||
             command.context === 'global' ||
             (other.context === 'help') === (command.context === 'help'),
@@ -102,10 +108,12 @@ export class ShortcutRegistry {
     }
   }
 
+  /** Собирает подсказки только для доступных команд. */
   hints() {
-    return this.commands.filter((command) => command.enabled?.() ?? true).map(hint)
+    return this.commands.filter(command => command.enabled?.() ?? true).map(hint)
   }
 
+  /** Проверяет контекст ввода и передаёт сочетание активному обработчику. */
   dispatch(event: KeyboardEvent, help: boolean) {
     if (
       event.defaultPrevented ||
@@ -118,7 +126,7 @@ export class ShortcutRegistry {
     const group =
       this.bindings.get(binding(event.code, event.shiftKey)) ??
       (event.shiftKey
-        ? this.bindings.get(binding(event.code))?.filter((item) => item.allowShift)
+        ? this.bindings.get(binding(event.code))?.filter(item => item.allowShift)
         : undefined)
     if (!group) return
     const target = event.target instanceof Element ? event.target : null

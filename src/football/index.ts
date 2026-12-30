@@ -1,13 +1,16 @@
-import { loadFootballData } from '../data/football'
-import type { SeasonId } from './domain'
-import { createFootballDatabase } from './database/repository'
+import { loadFootballData } from '@/data/football'
+import { createFootballDatabase } from '@/football/database/repository'
 
-export * from './domain'
-export * from './database/repository'
-export * from './database/validation'
-export * from './world/creation'
-export * from './world/services'
+import type { SeasonId } from '@/football/domain'
 
-export async function loadFootballDatabase(seasonIds?: readonly SeasonId[]) {
+export * from '@/football/domain'
+export { FootballError } from '@/football/domain/errors'
+export * from '@/football/database/repository'
+export * from '@/football/database/validation'
+export * from '@/football/world/creation'
+export * from '@/football/world/services'
+
+/** Загружает пакеты и создаёт индексированный репозиторий. */
+export const loadFootballDatabase = async (seasonIds?: readonly SeasonId[]) => {
   return createFootballDatabase(await loadFootballData(seasonIds))
 }

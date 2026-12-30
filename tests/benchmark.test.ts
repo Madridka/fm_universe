@@ -1,41 +1,40 @@
 import { expect, test } from 'bun:test'
-import { DirectionalLight, type WebGLRenderer } from 'three'
-import {
-  Benchmark,
-  difference,
-  groups,
-  testSequence,
-  type Plan,
-  type Result,
-} from '../src/game/diagnostics/Benchmark'
-import { MemoryTest, sustainedGrowth, type MemorySample } from '../src/game/diagnostics/MemoryTest'
-import { Monitor } from '../src/game/diagnostics/Monitor'
-import { csv, reading, textReport } from '../src/game/diagnostics/Report'
-import { defaultOptions } from '../src/game/diagnostics/SceneDiagnostics'
+import { DirectionalLight } from 'three'
+
+import { Benchmark, difference, groups, testSequence } from '@/game/diagnostics/Benchmark'
+import { MemoryTest, sustainedGrowth } from '@/game/diagnostics/MemoryTest'
+import { Monitor } from '@/game/diagnostics/Monitor'
+import { csv, reading, textReport } from '@/game/diagnostics/Report'
+import { defaultOptions } from '@/game/diagnostics/SceneDiagnostics'
+
+import type { Plan, Result } from '@/game/diagnostics/Benchmark'
+import type { MemorySample } from '@/game/diagnostics/MemoryTest'
+import type { WebGLRenderer } from 'three'
 
 test('Каждая группа запускается со своим эталоном без дубликатов и накопления исключений', () => {
   expect(testSequence([])).toEqual([])
   const all = testSequence([...groups])
-  expect(all.map((s) => s.id)).toEqual(Array.from({ length: 23 }, (_, i) => i + 1))
-  expect(testSequence(['Baseline']).map((s) => s.players)).toEqual([0, 1, 11, 22, 25])
+  expect(all.map(s => s.id)).toEqual(Array.from({ length: 23 }, (_, i) => i + 1))
+  expect(testSequence(['Baseline']).map(s => s.players)).toEqual([0, 1, 11, 22, 25])
   const isolation = testSequence(['Isolation', 'Stress'])
-  expect(isolation.map((s) => s.id)).toEqual([4, 6, 7, 8, 9, 10, 11, 12, 13, 23])
-  expect(isolation.every((s) => s.reference === 4 && s.camera === 'Broadcast')).toBe(true)
+  expect(isolation.map(s => s.id)).toEqual([4, 6, 7, 8, 9, 10, 11, 12, 13, 23])
+  expect(isolation.every(s => s.reference === 4 && s.camera === 'Broadcast')).toBe(true)
   expect(isolation[1].changes).toEqual({ audience: false })
   expect(isolation[2].changes).toEqual({ shadows: false })
   expect(all[3].reference).toBe(1)
-  expect(testSequence(['Resolution']).map((s) => s.changes.scale)).toEqual([1, 0.75, 0.5, 0.25])
+  expect(testSequence(['Resolution']).map(s => s.changes.scale)).toEqual([1, 0.75, 0.5, 0.25])
   for (const group of groups) {
     const sequence = testSequence([group])
     for (const [i, scenario] of sequence.entries()) {
-      expect(sequence.slice(0, i + 1).some((s) => s.id === scenario.reference)).toBe(true)
+      expect(sequence.slice(0, i + 1).some(s => s.id === scenario.reference)).toBe(true)
     }
   }
 })
 
 // Синтетические метки времени и счётчики. Границы выборки проводит тот же
 // Monitor, который используется в Game, без ожидания реальных таймеров.
-function syntheticRun(mode: Plan['mode']) {
+/** Подготавливает искусственную серию измерений. */
+const syntheticRun = (mode: Plan['mode']) => {
   const plan: Plan = { mode, groups: ['Stress'], seed: 777, scale: 0.75, pixelRatioLimit: 1.5 }
   const prepared: number[] = []
   const renderer = {
@@ -48,7 +47,7 @@ function syntheticRun(mode: Plan['mode']) {
   const run = new Benchmark(
     plan,
     monitor,
-    (s) => prepared.push(s.id),
+    s => prepared.push(s.id),
     (s, sample): Result => ({
       ...s,
       ...sample,
@@ -61,7 +60,8 @@ function syntheticRun(mode: Plan['mode']) {
       groupMs: null,
     }),
   )
-  function frame(now: number) {
+  /** Обрабатывает очередной кадр. */
+  const frame = (now: number) => {
     const done = run.tick(now)
     monitor.endRender(now, 2, 1, 1, 3)
     return done
@@ -75,7 +75,8 @@ for (const [mode, warmup, measure] of [
 ] as const) {
   test(mode + ' исключает подготовку, прогрев и прерванные кадры при скрытии вкладки', () => {
     const { run, prepared, frame } = syntheticRun(mode)
-    function start(time: number) {
+    /** Начинает выбранный сценарий. */
+    const start = (time: number) => {
       frame(time)
       frame(time + 15000)
       frame(time + 16000)
@@ -146,8 +147,8 @@ for (const mode of ['lifecycle', 'changes'] as const) {
     let frame = 0
     const run = new MemoryTest(
       mode,
-      (count) => generated.push(count),
-      (n) => changed.push(n),
+      count => generated.push(count),
+      n => changed.push(n),
       () => {
         recorded.push(frame)
         expect(generated.at(-1)).toBe(mode === 'changes' ? 1 : 0)
@@ -185,6 +186,7 @@ test('Рост памяти после прогрева учитывается �
 
 test('Отсутствующие элементы пропускаются без генерации и замеров', () => {
   const { run } = syntheticRun('Quick')
+  /** Обрабатывает неожиданный результат. */
   const unexpected = () => {
     throw new Error('Вызов для отсутствующего элемента')
   }
@@ -197,6 +199,6 @@ test('Отсутствующие элементы пропускаются бе�
   )
   expect(skipped.tick(1)).toBe(false)
   expect(skipped.tick(2)).toBe(true)
-  expect(skipped.skipped.map((item) => item.id)).toEqual([4, 23])
+  expect(skipped.skipped.map(item => item.id)).toEqual([4, 23])
   expect(skipped.results).toHaveLength(0)
 })

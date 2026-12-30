@@ -1,9 +1,11 @@
-import { generatePlayerAppearance, type AppearanceOverrides } from '../../game/player/appearance'
-import { updateKit } from '../../game/player/kit/config'
-import type { SavedKit } from '../../game/player/kit/kitFile'
-import { goalkeeperPresets, kitPresets } from '../../game/player/kit/presets'
-import type { PlayerAccessories, PlayerConfig, PlayerKit } from '../../game/player/player.config'
-import type { ClubSnapshot, PlayerId, PlayerIdentity, PlayerSnapshot } from '../domain'
+import { generatePlayerAppearance } from '@/game/player/appearance'
+import { updateKit } from '@/game/player/kit/config'
+import { goalkeeperPresets, kitPresets } from '@/game/player/kit/presets'
+
+import type { ClubSnapshot, PlayerId, PlayerIdentity, PlayerSnapshot } from '@/football/domain'
+import type { AppearanceOverrides } from '@/game/player/appearance'
+import type { SavedKit } from '@/game/player/kit/kitFile'
+import type { PlayerAccessories, PlayerConfig, PlayerKit } from '@/game/player/player.config'
 
 export interface VisualProfiles {
   appearances?: ReadonlyMap<string, AppearanceOverrides>
@@ -21,13 +23,18 @@ export interface PlayerVisualInput {
 }
 
 // FNV-1a даёт стабильный 32-битный seed по постоянному ID, независимо от языка и сезона.
-function appearanceSeed(id: PlayerId) {
+/** Определяет начальное значение генератора внешности. */
+const appearanceSeed = (id: PlayerId) => {
   let seed = 0x811c9dc5
   for (let i = 0; i < id.length; i++) seed = Math.imul(seed ^ id.charCodeAt(i), 0x01000193)
   return seed >>> 0
 }
 
-export function resolvePlayerAppearance(snapshot: PlayerSnapshot, profiles: VisualProfiles = {}) {
+/** Согласует внешность игрока с историческими данными. */
+export const resolvePlayerAppearance = (
+  snapshot: PlayerSnapshot,
+  profiles: VisualProfiles = {},
+) => {
   const { playerId, heightCm, weightKg, appearanceProfileId, equipmentProfileId } = snapshot
   const seed = appearanceSeed(playerId)
   const profile = profiles.appearances?.get(appearanceProfileId ?? playerId)
@@ -45,15 +52,16 @@ export function resolvePlayerAppearance(snapshot: PlayerSnapshot, profiles: Visu
 
 const fieldDefaults = { home: kitPresets[0], away: kitPresets[6], third: kitPresets[4] }
 
-export function resolvePlayerEquipment(
+/** Выбирает экипировку игрока. */
+export const resolvePlayerEquipment = (
   { player, snapshot, club, shirtNumber, kit = 'home', goalkeeperKit }: PlayerVisualInput,
   profiles: VisualProfiles = {},
-): PlayerKit {
+): PlayerKit => {
   const { primaryPosition, positions, equipmentProfileId } = snapshot
   const goalkeeper = primaryPosition
     ? primaryPosition === 'GK'
     : positions.length
-      ? positions.every((position) => position === 'GK')
+      ? positions.every(position => position === 'GK')
       : shirtNumber === 1
   const keeperIndex = (goalkeeperKit ?? kit) === 'away' ? 1 : 0
   const id = goalkeeper ? club.goalkeeperKitIds?.[keeperIndex] : club[`${kit}KitId`]
@@ -63,7 +71,7 @@ export function resolvePlayerEquipment(
   const design =
     custom?.goalkeeper === goalkeeper
       ? custom.config
-      : (presets.find((preset) => preset.id === id) ?? fallback)
+      : (presets.find(preset => preset.id === id) ?? fallback)
   const gear = profiles.equipment?.get(equipmentProfileId ?? player.id)
   return {
     goalkeeper,
@@ -83,7 +91,11 @@ export function resolvePlayerEquipment(
   }
 }
 
-export function createPlayerVisualConfig(input: PlayerVisualInput, profiles: VisualProfiles = {}) {
+/** Преобразует футбольную запись в параметры визуальной модели. */
+export const createPlayerVisualConfig = (
+  input: PlayerVisualInput,
+  profiles: VisualProfiles = {},
+) => {
   if (input.player.id !== input.snapshot.playerId) {
     throw new Error('Срез внешности относится к другому футболисту.')
   }

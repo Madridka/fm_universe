@@ -1,12 +1,14 @@
 import { Vector3 } from 'three'
-import { CameraManager } from '../src/game/camera/CameraManager'
-import { createRenderer } from '../src/game/core/Renderer'
-import { createScene, disposeResources } from '../src/game/core/Scene'
-import { PlayerGroup } from '../src/game/player/PlayerGroup'
+
+import { CameraManager } from '@/game/camera/CameraManager'
+import { createRenderer } from '@/game/core/Renderer'
+import { createScene, disposeResources } from '@/game/core/Scene'
+import { PlayerGroup } from '@/game/player/PlayerGroup'
 
 // Отдельная точка входа для документации. Снимаем один и тот же кадр Idle,
 // без цикла приложения, панелей, изменения настроек стадиона и внешних ассетов.
-function capture() {
+/** Сохраняет кадр ракурса. */
+const capture = () => {
   const renderer = createRenderer()
   const canvas = renderer.domElement
   const { scene } = createScene()
@@ -18,14 +20,16 @@ function capture() {
   renderer.setSize(1920, 1080, false)
   cameras.resize(1920, 1080)
 
-  function shot(name: string) {
+  /** Подготавливает кадр выбранного ракурса. */
+  const shot = (name: string) => {
     renderer.shadowMap.needsUpdate = true
     renderer.render(scene, camera)
     if (renderer.getContext().isContextLost()) throw new Error('Потерян контекст WebGL.')
     frames[name] = canvas.toDataURL('image/jpeg', 0.96)
   }
 
-  function orbit(angle: number, y: number, distance: number, lift: number, forward = 0) {
+  /** Управляет орбитой камеры. */
+  const orbit = (angle: number, y: number, distance: number, lift: number, forward = 0) => {
     const target = new Vector3(0, y, forward)
       .applyAxisAngle(camera.up, player.yaw)
       .add(player.position)

@@ -1,45 +1,56 @@
 <script setup lang="ts">
+/** Выбирает тему меню и показывает её перед применением. */
+
 import { ref } from 'vue'
-import { menuThemes, type MainMenuTheme } from '../../config/menuThemes'
-import MainMenu from '../menu/MainMenu.vue'
-import { settingsText as text } from './text'
+
+import MainMenu from '@/components/menu/MainMenu.vue'
+
+import { settingsText as text } from '@/components/settings/text'
+import { translateLabel } from '@/i18n'
+
+import { menuThemes } from '@/config/menuThemes'
+
+import type { MainMenuTheme } from '@/config/menuThemes'
 
 const theme = defineModel<MainMenuTheme>({ required: true })
 const preview = ref<MainMenuTheme>()
 const dialog = ref<HTMLDialogElement>()
 
-function showPreview(id: MainMenuTheme) {
+/** Показывает тему без изменения настроек. */
+const showPreview = (id: MainMenuTheme) => {
   preview.value = id
   dialog.value?.showModal()
 }
 </script>
 
 <template>
-  <div class="themes" role="radiogroup" :aria-label="text.themes">
+  <div class="themes tw:grid tw:gap-4" role="radiogroup" :aria-label="text.themes">
     <div
       v-for="item in menuThemes"
       :key="item.id"
-      class="theme"
+      class="theme tw:relative tw:rounded-md"
       :class="{ active: theme === item.id }"
     >
-      <label>
-        <img :src="item.preview" alt="" />
-        <strong>
+      <label class="tw:block tw:h-full tw:cursor-pointer">
+        <img class="tw:block tw:w-full" :src="item.preview" alt="" />
+        <strong class="tw:flex tw:items-center tw:font-semibold">
           <input
             v-model="theme"
             :value="item.id"
             type="radio"
             name="menu-theme"
-            :aria-label="item.title"
+            :aria-label="translateLabel(item.title)"
             :aria-describedby="'description-' + item.id"
           />
-          {{ item.title }}
+          {{ translateLabel(item.title) }}
         </strong>
-        <span :id="'description-' + item.id">{{ item.description }}</span>
+        <span class="tw:block tw:pb-3 tw:text-muted" :id="'description-' + item.id">{{
+          translateLabel(item.description)
+        }}</span>
       </label>
       <button
-        class="preview"
-        :aria-label="text.preview + ' — ' + item.title"
+        class="preview tw:absolute tw:right-1.5 tw:rounded-sm tw:p-1.5"
+        :aria-label="text.preview + ' — ' + translateLabel(item.title)"
         :title="text.preview"
         aria-haspopup="dialog"
         @click="showPreview(item.id)"
@@ -54,22 +65,23 @@ function showPreview(id: MainMenuTheme) {
   <Teleport to="body">
     <dialog ref="dialog" :aria-label="text.preview" @keydown.stop @close="preview = undefined">
       <MainMenu v-if="preview" preview :theme="preview" />
-      <button class="close" @click="dialog?.close()">{{ text.closePreview }}</button>
+      <button
+        class="close tw:absolute tw:top-4 tw:whitespace-nowrap tw:text-white"
+        @click="dialog?.close()"
+      >
+        {{ text.closePreview }}
+      </button>
     </dialog>
   </Teleport>
 </template>
 
 <style scoped>
 .themes {
-  display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
 }
 .theme {
-  position: relative;
   container-type: inline-size;
   border: 1px solid var(--line);
-  border-radius: 6px;
   background: var(--surface);
 }
 .theme:hover {
@@ -82,25 +94,16 @@ function showPreview(id: MainMenuTheme) {
   outline: 2px solid white;
   outline-offset: 3px;
 }
-label {
-  display: block;
-  height: 100%;
-  cursor: pointer;
-}
+
 img {
-  display: block;
-  width: 100%;
   aspect-ratio: 16 / 9;
   object-fit: cover;
   border-radius: 5px 5px 0 0;
   background: #10171d;
 }
 strong {
-  display: flex;
-  align-items: center;
   gap: 9px;
   margin: 11px 48px 5px 13px;
-  font-weight: 600;
 }
 input {
   appearance: none;
@@ -117,10 +120,7 @@ input:checked {
   box-shadow: inset 0 0 0 3px var(--surface);
 }
 span {
-  display: block;
   margin: 0 13px;
-  padding-bottom: 12px;
-  color: var(--muted);
   font-size: 13px;
   line-height: 1.4;
   text-wrap: pretty;
@@ -130,12 +130,8 @@ button {
   color: inherit;
 }
 .preview {
-  position: absolute;
   top: calc(56.25cqw + 6px);
-  right: 6px;
-  padding: 6px;
   border: none;
-  border-radius: 4px;
   background: none;
 }
 .preview:hover,
@@ -161,20 +157,16 @@ dialog {
   background: #0e151d;
 }
 .close {
-  position: absolute;
   z-index: 1;
-  top: 16px;
   left: 50%;
   transform: translateX(-50%);
   background: #0e151de6;
   border: 1px solid #ffffff52;
   border-radius: 5px;
-  color: white;
   font:
     500 14px system-ui,
     sans-serif;
   padding: 8px 13px;
-  white-space: nowrap;
 }
 .close:hover {
   background: #19222c;

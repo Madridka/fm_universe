@@ -1,8 +1,11 @@
 import { expect, test } from 'bun:test'
-import { DirectionalLight, type WebGLRenderer } from 'three'
-import { frameStats, FrameWindow } from '../src/game/diagnostics/FrameStats'
-import { GpuTimer } from '../src/game/diagnostics/GpuTimer'
-import { Monitor } from '../src/game/diagnostics/Monitor'
+import { DirectionalLight } from 'three'
+
+import { frameStats, FrameWindow } from '@/game/diagnostics/FrameStats'
+import { GpuTimer } from '@/game/diagnostics/GpuTimer'
+import { Monitor } from '@/game/diagnostics/Monitor'
+
+import type { WebGLRenderer } from 'three'
 
 test('1% Low берёт среднее время худшего процента, пороги строгие', () => {
   const samples = new Float64Array(200).fill(10)
@@ -39,7 +42,8 @@ test('Монитор ограничен 600 кадрами и не перено�
   expect(window.snapshot().stats).toBeNull()
 })
 
-function fakeRenderer(context = {}) {
+/** Подменяет рендерер в тесте. */
+const fakeRenderer = (context = {}) => {
   return {
     info: {
       render: { calls: 10, triangles: 500, lines: 0, points: 2 },
@@ -97,7 +101,8 @@ test('Длинная серия отделена от кольцевого бу�
   expect(monitor.finishMeasurement(21000)).toBeNull()
 })
 
-function fakeGL() {
+/** Имитирует графический контекст. */
+const fakeGL = () => {
   const state = { available: false, disjoint: false, started: 0, deleted: 0, reads: 0 }
   const gl = {
     QUERY_RESULT_AVAILABLE: 1,
@@ -145,6 +150,7 @@ test('GPU timer не читает неготовые результаты, ог�
 test('Поздние ответы GPU из прогрева и предыдущего сценария не искажают новый замер', () => {
   const { gl, state } = fakeGL()
   const monitor = new Monitor(fakeRenderer(gl), new DirectionalLight())
+  /** Обрабатывает очередной кадр. */
   const frame = (now: number) => {
     monitor.beginRender()
     monitor.endRender(now, 0, 0, 0, 10)

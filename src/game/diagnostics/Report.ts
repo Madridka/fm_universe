@@ -1,51 +1,55 @@
-import type { Result } from './Benchmark'
-import { timings } from './Benchmark'
-import type { Report } from './Diagnostics'
+import { timings } from '@/game/diagnostics/Benchmark'
+
+import diagnosticsRu from '@/locales/ru/diagnostics.json'
+
+import type { Result } from '@/game/diagnostics/Benchmark'
+import type { Report } from '@/game/diagnostics/Diagnostics'
 
 export const columns = {
   id: '№',
   name: 'Сценарий',
-  players: 'Игроки',
+  players: diagnosticsRu.players,
   camera: 'Камера',
-  scale: 'Масштаб, %',
+  scale: diagnosticsRu.scale,
   resolution: 'Буфер',
   fps: 'Ср. FPS',
-  minFps: 'Мин. FPS',
+  minFps: diagnosticsRu.minFps,
   lowFps: '1% Low',
   frameMs: 'Кадр, мс',
-  reference: 'К №',
-  deltaMs: 'Δ мс',
+  reference: diagnosticsRu.ref,
+  deltaMs: diagnosticsRu.deltaMs,
   deltaPct: 'Δ %',
-  p95Ms: 'P95 мс',
-  p99Ms: 'P99 мс',
+  p95Ms: diagnosticsRu.p95Ms,
+  p99Ms: diagnosticsRu.p99Ms,
   calls: 'Draw calls',
   triangles: '△',
   geometries: 'Геометрии',
   textures: 'Текстуры',
-  programs: 'Программы',
-  cpuMs: 'CPU мс',
-  gpuMs: 'GPU мс',
-  gpuSamples: 'Замеры GPU',
-  heapUsed: 'Heap МиБ',
-  singleMs: '1 игрок, мс',
-  groupMs: 'Создание группы, мс',
-  frames: 'Кадры',
-  updateMs: 'Обновление, мс',
-  playersMs: 'Игроки, мс',
-  logicMs: 'Логика, мс',
-  renderMs: 'Отправка, мс',
-  maxMs: 'Макс. кадр, мс',
-  maxFps: 'Макс. FPS',
-  over16: '>16,67 мс',
-  over33: '>33,33 мс',
-  over50: '>50 мс',
-  longFrames: '>2 медиан',
+  programs: diagnosticsRu.programs,
+  cpuMs: diagnosticsRu.cpuMs,
+  gpuMs: diagnosticsRu.gpuMs,
+  gpuSamples: diagnosticsRu.gpuSamples,
+  heapUsed: diagnosticsRu.heapMibAlt,
+  singleMs: diagnosticsRu.onePlayerMs,
+  groupMs: diagnosticsRu.groupGenerationMs,
+  frames: diagnosticsRu.frames,
+  updateMs: diagnosticsRu.updateMs,
+  playersMs: diagnosticsRu.playersMs,
+  logicMs: diagnosticsRu.logicMs,
+  renderMs: diagnosticsRu.submissionMs,
+  maxMs: diagnosticsRu.maxFrameMs,
+  maxFps: diagnosticsRu.maxFps,
+  over16: diagnosticsRu.value1667Ms,
+  over33: diagnosticsRu.value3333Ms,
+  over50: diagnosticsRu.value50Ms,
+  longFrames: diagnosticsRu.value2Medians,
 } satisfies Partial<Record<keyof Result, string>>
 
 export type Column = keyof typeof columns
 export const keys = Object.keys(columns) as Column[]
 
-export function reading(row: Result, column: Column) {
+/** Получает показание счётчика. */
+export const reading = (row: Result, column: Column) => {
   const value = row[column]
   if (value === null) return 'N/A'
   if (typeof value !== 'number') return value
@@ -53,11 +57,13 @@ export function reading(row: Result, column: Column) {
   return String(Number(n.toFixed(3)))
 }
 
-function quote(value: string | number | boolean | null) {
+/** Экранирует поле при экспорте. */
+const quote = (value: string | number | boolean | null) => {
   return '"' + String(value ?? 'N/A').replaceAll('"', '""') + '"'
 }
 
-export function csv(report: Report) {
+/** Формирует строки отчёта CSV. */
+export const csv = (report: Report) => {
   const { date, plan, complete, results } = report
   const environment = results[0]?.environment ?? {}
   const headers = [
@@ -71,9 +77,9 @@ export function csv(report: Report) {
   ]
   return [
     headers.map(quote).join(','),
-    ...results.map((row) =>
+    ...results.map(row =>
       [
-        ...keys.map((key) => reading(row, key)),
+        ...keys.map(key => reading(row, key)),
         date,
         plan.mode,
         plan.seed,
@@ -87,10 +93,10 @@ export function csv(report: Report) {
   ].join('\r\n')
 }
 
-export const interpretation =
-  'Δ = время кадра минус эталон. Отрицательное значение означает более короткий кадр. Частота экрана и requestAnimationFrame могут скрывать разницу в загрузке GPU.'
+export const interpretation = diagnosticsRu.deltaIsTheFrameTimeMinus
 
-export function textReport(report: Report) {
+/** Формирует текстовый отчёт. */
+export const textReport = (report: Report) => {
   const { results, plan, date, complete } = report
   const { warmup, measure } = timings[plan.mode]
   const environment = results[0]?.environment ?? {}
@@ -106,13 +112,14 @@ export function textReport(report: Report) {
     'FPS = 1000 / среднее время кадра в мс. 1% Low = 1000 / среднее время самого медленного 1%.',
     'CPU включает обновление и отправку команд. GPU измерен асинхронно при наличии расширения. Draw calls и треугольники усреднены.',
     interpretation,
-    ...(report.skipped ?? []).map((item) => item.id + '. ' + item.name + ' · недоступно'),
+    ...(report.skipped ?? []).map(item => item.id + '. ' + item.name + ' · недоступно'),
     Object.values(columns).join(' | '),
-    ...results.map((row) => keys.map((key) => reading(row, key)).join(' | ')),
+    ...results.map(row => keys.map(key => reading(row, key)).join(' | ')),
   ].join('\n')
 }
 
-export function download(report: Report, format: 'csv' | 'json') {
+/** Подготавливает файл к скачиванию. */
+export const download = (report: Report, format: 'csv' | 'json') => {
   const data = format === 'csv' ? '\uFEFF' + csv(report) : JSON.stringify(report, null, 2)
   const type = format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json'
   const url = URL.createObjectURL(new Blob([data], { type }))

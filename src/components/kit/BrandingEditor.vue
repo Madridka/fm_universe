@@ -1,28 +1,38 @@
 <script setup lang="ts">
+/** Размещает на форме эмблемы, спонсоров и нашивки. */
+
 import { computed, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
-import { discardAsset, loadAsset } from '../../game/player/kit/assets'
-import { brandingImage } from '../../game/player/kit/branding'
-import { updateKit, type FootballKitConfig } from '../../game/player/kit/config'
+import { useI18n } from 'vue-i18n'
+
+import KitColor from '@/components/kit/KitColor.vue'
+import KitRange from '@/components/kit/KitRange.vue'
+import KitSelect from '@/components/kit/KitSelect.vue'
+
+import { discardAsset, loadAsset } from '@/game/player/kit/assets'
+import { brandingImage } from '@/game/player/kit/branding'
+import { updateKit } from '@/game/player/kit/config'
 import {
   crestPlacements,
   defaultBranding,
   demoAssets,
   sleevePlacements,
   sponsorLabels,
-  type KitBrandingElement,
-} from '../../game/player/kit/markings'
-import KitColor from './KitColor.vue'
-import KitRange from './KitRange.vue'
-import KitSelect from './KitSelect.vue'
+} from '@/game/player/kit/markings'
+import { translateLabel } from '@/i18n'
+
+import type { FootballKitConfig } from '@/game/player/kit/config'
+import type { KitBrandingElement } from '@/game/player/kit/markings'
+
+const { t } = useI18n()
 
 const props = defineProps<{ kit: FootballKitConfig; crest: boolean }>()
 const emit = defineEmits<{ change: [kit: FootballKitConfig] }>()
 const sponsor = ref<keyof typeof sponsorLabels>('main')
 const id = computed(() => (props.crest ? 'crest' : sponsor.value))
-const item = computed(() => props.kit.branding.find((b) => b.id === id.value)!)
-const initial = computed(() => defaultBranding.find((b) => b.id === id.value)!)
+const item = computed(() => props.kit.branding.find(b => b.id === id.value)!)
+const initial = computed(() => defaultBranding.find(b => b.id === id.value)!)
 const originalImage = computed(() => item.value.assetId.startsWith('demo:'))
-const allShown = computed(() => props.kit.branding.every((b) => b.type === 'crest' || b.enabled))
+const allShown = computed(() => props.kit.branding.every(b => b.type === 'crest' || b.enabled))
 const file = ref<HTMLInputElement>()
 const preview = ref<HTMLCanvasElement>()
 const error = ref('')
@@ -43,20 +53,23 @@ watchEffect(() => {
   }
 })
 
-function edit(changes: Partial<KitBrandingElement>) {
-  const branding = props.kit.branding.map((b) => (b.id === id.value ? { ...b, ...changes } : b))
+/** Передаёт изменения редактора. */
+const edit = (changes: Partial<KitBrandingElement>) => {
+  const branding = props.kit.branding.map(b => (b.id === id.value ? { ...b, ...changes } : b))
   emit('change', updateKit(props.kit, { branding }))
 }
 
-function toggleAll() {
-  const branding = props.kit.branding.map((b) =>
+/** Меняет видимость всей группы. */
+const toggleAll = () => {
+  const branding = props.kit.branding.map(b =>
     b.type === 'crest' ? b : { ...b, enabled: !allShown.value },
   )
   emit('change', updateKit(props.kit, { branding }))
 }
 
 let request = 0
-function cancel() {
+/** Отменяет текущее действие. */
+const cancel = () => {
   request++
   error.value = ''
   busy.value = false
@@ -64,7 +77,8 @@ function cancel() {
 watch(item, cancel)
 onBeforeUnmount(cancel)
 
-async function upload(event: Event) {
+/** Читает выбранный файл. */
+const upload = async (event: Event) => {
   const input = event.target as HTMLInputElement
   const image = input.files?.[0]
   input.value = ''
@@ -79,7 +93,8 @@ async function upload(event: Event) {
     else discardAsset(assetId)
   } catch (reason) {
     if (request === current)
-      error.value = reason instanceof Error ? reason.message : 'Ошибка загрузки изображения.'
+      error.value =
+        reason instanceof Error ? translateLabel(reason.message) : t('equipment.imageUploadFailed')
   } finally {
     if (request === current) busy.value = false
   }
@@ -87,13 +102,13 @@ async function upload(event: Event) {
 </script>
 
 <template>
-  <div class="fields branding">
+  <div class="fields branding tw:pt-3">
     <template v-if="!crest">
       <button @click="toggleAll">
-        {{ allShown ? 'Скрыть всех спонсоров и нашивки' : 'Показать все образцы' }}
+        {{ allShown ? t('equipment.hideAllSponsorsAndPatches') : t('equipment.showAllSamples') }}
       </button>
       <KitSelect
-        label="Размещение"
+        :label="t('equipment.placement')"
         :options="sponsorLabels"
         :value="sponsor"
         @change="sponsor = $event"
@@ -101,18 +116,18 @@ async function upload(event: Event) {
     </template>
     <label class="check">
       <input type="checkbox" :checked="item.enabled" @change="edit({ enabled: !item.enabled })" />
-      {{ crest ? 'Показывать эмблему' : 'Показывать на форме' }}
+      {{ crest ? t('equipment.showCrest') : t('equipment.showOnKit') }}
     </label>
     <KitSelect
       v-if="crest"
-      label="Положение"
+      :label="t('equipment.position')"
       :options="crestPlacements"
       :value="item.placement as keyof typeof crestPlacements"
       @change="edit({ placement: $event })"
     />
     <KitSelect
       v-else-if="id === 'tournament'"
-      label="Рукав"
+      :label="t('equipment.sleeve')"
       :options="sleevePlacements"
       :value="item.placement as keyof typeof sleevePlacements"
       @change="edit({ placement: $event })"
@@ -123,40 +138,50 @@ async function upload(event: Event) {
         width="216"
         height="132"
         role="img"
-        aria-label="Предпросмотр изображения"
+        :aria-label="t('equipment.imagePreview')"
       ></canvas>
-      <div class="upload">
+      <div class="upload tw:grid">
         <input
           ref="file"
           type="file"
           hidden
           accept="image/png,image/webp,image/jpeg"
-          aria-label="Файл логотипа"
+          :aria-label="t('equipment.logoFile')"
           @change="upload"
         />
         <button class="primary" :disabled="busy" @click="file?.click()">
-          {{ busy ? 'Загрузка…' : originalImage ? 'Загрузить файл' : 'Заменить файл' }}
+          {{
+            busy
+              ? t('equipment.loading')
+              : originalImage
+                ? t('equipment.uploadFile')
+                : t('equipment.replaceFile')
+          }}
         </button>
         <button @click="edit({ enabled: false, assetId: initial.assetId })">
-          Удалить изображение
+          {{ t('equipment.removeImage') }}
         </button>
       </div>
     </div>
-    <small>PNG, WebP или JPEG до 3 МБ и 2048 × 2048 пикселей. Файл остаётся на устройстве.</small>
+    <small>{{ t('equipment.pngWebpOrJpegUpTo') }}</small>
     <span v-if="error" role="alert">{{ error }}</span>
     <label class="line">
-      Образец
+      {{ t('equipment.sample') }}
       <select
         :value="item.assetId"
         @change="edit({ assetId: ($event.target as HTMLSelectElement).value, enabled: true })"
       >
-        <option v-if="!originalImage" :value="item.assetId" disabled>Своё изображение</option>
-        <option v-for="(label, key) in demoAssets" :key="key" :value="key">{{ label }}</option>
+        <option v-if="!originalImage" :value="item.assetId" disabled>
+          {{ t('equipment.customImage') }}
+        </option>
+        <option v-for="(label, key) in demoAssets" :key="key" :value="key">
+          {{ translateLabel(label) }}
+        </option>
       </select>
     </label>
     <KitColor
       v-if="item.assetId === 'demo:shield'"
-      label="Цвет щита"
+      :label="t('equipment.shieldColour')"
       :colors="kit.colors"
       :value="kit.badgeColor"
       @change="emit('change', updateKit(kit, { badgeColor: $event }))"
@@ -167,39 +192,36 @@ async function upload(event: Event) {
         :checked="item.keepAspect"
         @change="edit({ keepAspect: !item.keepAspect })"
       />
-      Сохранять пропорции
+      {{ t('equipment.keepAspectRatio') }}
     </label>
     <KitRange
-      label="Размер"
+      :label="t('equipment.size')"
       :min="20"
       :max="180"
       :value="item.scale"
       @change="edit({ scale: $event })"
     />
     <KitRange
-      label="По горизонтали"
+      :label="t('equipment.horizontal')"
       :min="-100"
       :max="100"
       :value="item.offsetX"
       @change="edit({ offsetX: $event })"
     />
     <KitRange
-      label="По вертикали"
+      :label="t('equipment.vertical')"
       :min="-100"
       :max="100"
       :value="item.offsetY"
       @change="edit({ offsetY: $event })"
     />
     <button @click="edit(initial)">
-      {{ crest ? 'Вернуть стандартную эмблему' : 'Сбросить настройки этой нашивки' }}
+      {{ crest ? t('equipment.restoreDefaultCrest') : t('equipment.resetThisPatch') }}
     </button>
   </div>
 </template>
 
 <style scoped>
-.branding {
-  padding-top: 12px;
-}
 canvas {
   width: 35%;
   height: auto;
@@ -209,7 +231,6 @@ canvas {
 }
 .upload {
   flex: 1;
-  display: grid;
   gap: 5px;
 }
 [role='alert'] {

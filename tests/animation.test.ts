@@ -1,13 +1,16 @@
 import { expect, test } from 'bun:test'
 import { Group, Quaternion, SkinnedMesh, Vector3 } from 'three'
-import { createRig } from '../src/game/player/PlayerSkeleton'
-import { AnimationMarkers } from '../src/game/player/animations/AnimationMarkers'
-import { AnimationPreview } from '../src/game/player/animations/AnimationPreview'
-import { stateSpeeds, type PlayerAnimationState } from '../src/game/player/animations/AnimationView'
-import { PlayerAnimation } from '../src/game/player/animations/PlayerAnimation'
-import { setStance } from '../src/game/player/animations/Poses'
-import { createBodyGeometry } from '../src/game/player/geometry/BodyGeometry'
-import { playerConfig } from '../src/game/player/player.config'
+
+import { AnimationMarkers } from '@/game/player/animations/AnimationMarkers'
+import { AnimationPreview } from '@/game/player/animations/AnimationPreview'
+import { stateSpeeds } from '@/game/player/animations/AnimationView'
+import { PlayerAnimation } from '@/game/player/animations/PlayerAnimation'
+import { setStance } from '@/game/player/animations/Poses'
+import { createBodyGeometry } from '@/game/player/geometry/BodyGeometry'
+import { playerConfig } from '@/game/player/player.config'
+import { createRig } from '@/game/player/PlayerSkeleton'
+
+import type { PlayerAnimationState } from '@/game/player/animations/AnimationView'
 
 const states = ['walk', 'jog', 'run', 'sprint'] as const
 const sequence: PlayerAnimationState[] = [
@@ -22,12 +25,13 @@ const sequence: PlayerAnimationState[] = [
   'run',
   'static',
 ]
+/** Подготавливает экземпляр для сценария. */
 const make = (seed = 7) => new PlayerAnimation(createRig(playerConfig.appearance), seed)
 
 test('Переключения сохраняют фазу, Static полностью восстанавливает утверждённую стойку', () => {
   const rig = createRig(playerConfig.appearance)
   setStance(rig, 0)
-  const neutral = rig.skeleton.bones.map((b) => ({
+  const neutral = rig.skeleton.bones.map(b => ({
     p: b.position.clone(),
     q: b.quaternion.clone(),
   }))
@@ -64,7 +68,7 @@ test('Новая команда в середине перехода продо�
   animation.reset()
   for (const state of ['sprint', 'idle', 'run', 'static', 'jog', 'walk', 'sprint'] as const) {
     const { phase, speed } = animation
-    const rotations = rig.skeleton.bones.map((bone) => bone.quaternion.clone())
+    const rotations = rig.skeleton.bones.map(bone => bone.quaternion.clone())
     animation.setState(state)
     expect(animation.phase).toBe(phase)
     expect(animation.speed).toBe(speed)
@@ -86,7 +90,8 @@ test('Новая команда в середине перехода продо�
 })
 
 test('Одинаковые скорость, фаза и пройденный путь при 30, 60, 120 и 180 FPS', () => {
-  function sample(fps: number) {
+  /** Получает очередную выборку. */
+  const sample = (fps: number) => {
     const animation = make()
     let distance = 0
     const frames = []
@@ -115,9 +120,9 @@ test('Опора и полёт на реальной геометрии, кон�
     mesh.add(rig.root)
     mesh.bind(rig.skeleton)
     const { position, skinIndex } = mesh.geometry.attributes
-    const shoes = rig.sides.map((limb) =>
+    const shoes = rig.sides.map(limb =>
       Array.from({ length: position.count }, (_, i) => i).filter(
-        (i) => skinIndex.getX(i) === limb.foot.index,
+        i => skinIndex.getX(i) === limb.foot.index,
       ),
     )
     const p = new Vector3()

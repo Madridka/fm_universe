@@ -1,6 +1,7 @@
-import { paintUV } from '../materials/PlayerPalette'
-import type { PlayerAccessories } from '../player.config'
-import type { Point, Surface } from './Surface'
+import { paintUV } from '@/game/player/materials/PlayerPalette'
+
+import type { Point, Surface } from '@/game/player/geometry/Surface'
+import type { PlayerAccessories } from '@/game/player/player.config'
 
 type Panel = 'glove' | 'padding' | 'palm' | 'strap' | 'detail'
 // Координаты и радиусы в мм. У внешней половины есть собственные
@@ -16,24 +17,27 @@ type Section = [
   bend?: number,
 ]
 
-export function addGoalkeeperGlove(
+/** Добавляет вратарскую перчатку. */
+export const addGoalkeeperGlove = (
   surface: Surface,
   sign: number,
   design: PlayerAccessories['gloveDesign'],
   point: (d: number, r: number, z: number, shade?: number) => Point,
   cuffScale: number,
-) {
+) => {
   const modern = design === 'modern'
   const minimal = design === 'minimal'
   const mirror = sign < 0
 
   // Латекс ладони и тыльная защита используют общие контуры, но раздельные
   // UV. Вся кисть повторяет привязку руки, включая сгиб у запястья.
-  function shell(rows: Section[], segments: number, strap = false) {
+  /** Формирует внешнюю оболочку. */
+  const shell = (rows: Section[], segments: number, strap = false) => {
     for (const palm of [false, true]) {
       let prev: number[] | undefined
       let finish: Panel | undefined
-      function half([d, x, z, radius, depth, , relief = 0, bend = 0]: Section, zone: Panel) {
+      /** Определяет половину участка. */
+      const half = ([d, x, z, radius, depth, , relief = 0, bend = 0]: Section, zone: Panel) => {
         return Array.from({ length: segments + 1 }, (_, i) => {
           const angle = Math.PI * (i / segments + Number(palm))
           const sin = Math.sin(angle)

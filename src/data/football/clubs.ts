@@ -1,7 +1,9 @@
-import type { ClubIdentity } from '../../football/domain'
-import { source } from './sources'
+import { source } from '@/data/football/sources'
 
-function uefaClub(id: string) {
+import type { ClubIdentity } from '@/football/domain'
+
+/** Связывает клуб с источником УЕФА. */
+const uefaClub = (id: string) => {
   return {
     externalIds: { uefa: id },
     sourceMetadata: source('UEFA', `https://www.uefa.com/uefachampionsleague/clubs/${id}/`),

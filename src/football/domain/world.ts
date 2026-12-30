@@ -1,3 +1,4 @@
+import type { PlayerRegistration, Position } from '@/football/domain/history'
 import type {
   ClubId,
   ClubSnapshotId,
@@ -5,28 +6,31 @@ import type {
   PlayerId,
   PlayerSnapshotId,
   SeasonId,
-} from './identity'
-import type { PlayerRegistration, Position } from './history'
+} from '@/football/domain/identity'
 
 export type WorldId = `world-${string}`
 export type WorldPlayerId = `wp-${string}`
 export type WorldClubId = `wc-${string}`
 // Один срез клуба может действовать несколько месяцев, а состав меняться внутри него.
-export function worldClubId(snapshot: ClubSnapshotId, date: string): WorldClubId {
+/** Формирует идентификатор клуба в мире. */
+export const worldClubId = (snapshot: ClubSnapshotId, date: string): WorldClubId => {
   return `wc-${snapshot}@${date}`
 }
 
-export function worldPlayerId(snapshot: PlayerSnapshotId, date: string): WorldPlayerId {
+/** Формирует идентификатор игрока в мире. */
+export const worldPlayerId = (snapshot: PlayerSnapshotId, date: string): WorldPlayerId => {
   return `wp-${snapshot}@${date}`
 }
 
 export const worldModes = ['career', 'quick-match', 'what-if', 'evolutions'] as const
 
+/** Выбор клуба вместе с конкретным историческим срезом. */
 export interface TeamSelection {
   clubId: ClubId
   databaseSnapshotId: DatabaseSnapshotId
 }
 
+/** Параметры создания мира из независимых исторических источников. */
 export interface WorldConfig {
   mode: (typeof worldModes)[number]
   seasonId: SeasonId
@@ -37,6 +41,7 @@ export interface WorldConfig {
   seed: number
 }
 
+/** Экземпляр клуба со ссылками на исходный срез. */
 export interface WorldClub {
   id: WorldClubId
   clubId: ClubId
@@ -45,6 +50,7 @@ export interface WorldClub {
   displayName: string
 }
 
+/** Изменяемые данные футболиста внутри одного игрового мира. */
 export interface WorldPlayer {
   id: WorldPlayerId
   playerId: PlayerId
@@ -57,6 +63,7 @@ export interface WorldPlayer {
   squadType?: PlayerRegistration['squadType']
 }
 
+/** Сериализуемый мир. Изменения даты и регистраций изолированы от справочников. */
 export interface GameWorld extends Omit<WorldConfig, 'selectedTeams'> {
   id: WorldId
   schemaVersion: number

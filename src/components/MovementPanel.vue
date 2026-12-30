@@ -1,184 +1,235 @@
 <script setup lang="ts">
-import { movementViews, type MovementView } from '../game/camera/CameraManager'
-import { stateLabels } from '../game/core/AnimationShortcuts'
-import {
-  gazeModes,
-  settings,
-  type MovementCommand,
-  type MovementSnapshot,
-} from '../game/diagnostics/MovementDemo'
-import { routes, type FacingMode, type Route } from '../game/movement/MovementPlayground'
-import { teamModes, type TeamMode } from '../game/movement/TeamMovement'
-import { pitch } from '../game/config/pitch.config'
+/** Управляет маршрутом, стойкой и направлением взгляда в демонстрации движения. */
+
+import { useI18n } from 'vue-i18n'
+
+import { movementViews } from '@/game/camera/CameraManager'
+import { pitch } from '@/game/config/pitch.config'
+import { stateLabels } from '@/game/core/AnimationShortcuts'
+import { gazeModes, settings } from '@/game/diagnostics/MovementDemo'
+import { routes } from '@/game/movement/MovementPlayground'
+import { teamModes } from '@/game/movement/TeamMovement'
+import { translateLabel } from '@/i18n'
+
+import type { MovementView } from '@/game/camera/CameraManager'
+import type { MovementCommand, MovementSnapshot } from '@/game/diagnostics/MovementDemo'
+import type { FacingMode, Route } from '@/game/movement/MovementPlayground'
+import type { TeamMode } from '@/game/movement/TeamMovement'
+
+const { t } = useI18n()
 
 defineProps<{ view: MovementSnapshot }>()
 const emit = defineEmits<{ command: [command: MovementCommand] }>()
 const sectors = {
-  forward: 'Вперёд',
-  forwardLeft: 'Вперёд влево',
-  forwardRight: 'Вперёд вправо',
-  backward: 'Назад',
-  backwardLeft: 'Назад влево',
-  backwardRight: 'Назад вправо',
-  left: 'Влево',
-  right: 'Вправо',
+  get forward() {
+    return t('laboratory.forward')
+  },
+  get forwardLeft() {
+    return t('laboratory.forwardLeft')
+  },
+  get forwardRight() {
+    return t('laboratory.forwardRight')
+  },
+  get backward() {
+    return t('laboratory.back')
+  },
+  get backwardLeft() {
+    return t('laboratory.backLeft')
+  },
+  get backwardRight() {
+    return t('laboratory.backRight')
+  },
+  get left() {
+    return t('laboratory.left')
+  },
+  get right() {
+    return t('laboratory.right')
+  },
 }
 const modes = {
-  locked: 'Сохранять корпус',
-  free: 'Свободно по полю',
-  auto: 'Поворот по движению',
+  get locked() {
+    return t('laboratory.keepBodyOrientation')
+  },
+  get free() {
+    return t('laboratory.freeMovement')
+  },
+  get auto() {
+    return t('laboratory.turnWithMovement')
+  },
 }
 const axes = { x: pitch.length / 2, z: pitch.width / 2 }
-function field(event: Event) {
+/** Обрабатывает поле записи. */
+const field = (event: Event) => {
   return (event.target as HTMLSelectElement | HTMLInputElement).value
 }
-function degrees(value: number) {
+/** Переводит угол в градусы. */
+const degrees = (value: number) => {
   return Math.round(value) + '°'
 }
 </script>
 
 <template>
-  <section class="movement" aria-label="Тестирование движения">
+  <section class="movement tw:flex tw:min-h-0" :aria-label="t('animation.movementTesting')">
     <header>
-      <div class="row heading">
-        <strong>{{ view.team ? 'Team Movement Demo' : 'Тестирование движения' }}</strong>
-        <button title="Вернуться к анимациям (Esc)" @click="emit('command', { type: 'exit' })">
-          ← Назад
+      <div class="row heading tw:justify-between">
+        <strong>{{ view.team ? 'Team Movement Demo' : t('animation.movementTesting') }}</strong>
+        <button
+          :title="t('laboratory.backToAnimationsEsc')"
+          @click="emit('command', { type: 'exit' })"
+        >
+          {{ t('laboratory.backAlt') }}
         </button>
       </div>
       <label v-if="view.single" class="line">
-        Маршрут
+        {{ t('laboratory.route') }}
         <select
           :value="view.single.route"
           @change="emit('command', { type: 'route', value: field($event) as Route | 'manual' })"
         >
-          <option value="manual">Ручное управление</option>
-          <option v-for="(label, key) in routes" :key="key" :value="key">{{ label }}</option>
+          <option value="manual">{{ t('laboratory.manualControl') }}</option>
+          <option v-for="(label, key) in routes" :key="key" :value="key">
+            {{ translateLabel(label) }}
+          </option>
         </select>
       </label>
       <template v-else>
         <label class="line"
-          >Сценарий
+          >{{ t('laboratory.scenario') }}
           <select
             :value="view.team"
             @change="emit('command', { type: 'team', value: field($event) as TeamMode })"
           >
-            <option v-for="(label, key) in teamModes" :key="key" :value="key">{{ label }}</option>
+            <option v-for="(label, key) in teamModes" :key="key" :value="key">
+              {{ translateLabel(label) }}
+            </option>
           </select>
         </label>
         <label class="line"
-          >Игрок
+          >{{ t('editor.player') }}
           <select
             :value="view.selected"
             @change="emit('command', { type: 'select', value: Number(field($event)) })"
           >
-            <option v-for="(name, i) in view.names" :key="i" :value="i">{{ name }}</option>
+            <option v-for="(name, i) in view.names" :key="i" :value="i">
+              {{ translateLabel(name) }}
+            </option>
           </select>
         </label>
       </template>
       <label class="line"
-        >Камера
+        >{{ t('laboratory.camera') }}
         <select
           :value="view.camera"
           @change="emit('command', { type: 'camera', value: field($event) as MovementView })"
         >
           <template v-for="(label, key, i) in movementViews" :key="key">
             <option v-if="view.team || key !== 'all'" :value="key">
-              {{ i + 1 }} · {{ label }}
+              {{ i + 1 }} · {{ translateLabel(label) }}
             </option>
           </template>
         </select>
       </label>
-      <div class="row transport">
+      <div class="row transport tw:justify-between">
         <button class="primary" @click="emit('command', { type: 'pause' })">
-          {{ view.finished || view.paused ? 'Запуск' : 'Пауза' }}
+          {{ view.finished || view.paused ? t('animation.start') : t('animation.pause') }}
         </button>
         <button
           v-if="view.single && view.single.route !== 'manual'"
           :disabled="view.finished"
           @click="emit('command', { type: 'stop' })"
         >
-          Стоп
+          {{ t('laboratory.stop') }}
         </button>
-        <button @click="emit('command', { type: 'repeat' })">Повтор</button>
-        <button @click="emit('command', { type: 'home' })">В начало</button>
+        <button @click="emit('command', { type: 'repeat' })">{{ t('laboratory.repeat') }}</button>
+        <button @click="emit('command', { type: 'home' })">{{ t('laboratory.rewind') }}</button>
       </div>
     </header>
-    <div class="scroll">
+    <div class="scroll tw:overflow-auto">
       <div v-if="view.single" class="fields">
         <template v-if="view.single.route === 'manual'">
-          <p>
-            W A S D · движение &nbsp; Shift · ускорение<br />Q / E · поворот корпуса &nbsp; X ·
-            разворот
+          <p class="tw:m-0">
+            {{ t('laboratory.wASDMoveShift') }}<br />{{ t('laboratory.qETurnBodyXTurn') }}
           </p>
           <label class="line"
-            >Направление
+            >{{ t('laboratory.direction') }}
             <select
               :value="view.single.mode"
               @change="emit('command', { type: 'mode', value: field($event) as FacingMode })"
             >
-              <option v-for="(label, key) in modes" :key="key" :value="key">{{ label }}</option>
+              <option v-for="(label, key) in modes" :key="key" :value="key">
+                {{ translateLabel(label) }}
+              </option>
             </select>
           </label>
         </template>
         <div
           v-if="view.single.route !== 'defense'"
-          class="row modes"
+          class="row modes tw:justify-between"
           role="group"
-          aria-label="Стойка"
+          :aria-label="t('laboratory.stance')"
         >
           <button
             :aria-pressed="!view.single.defensive"
             @click="view.single.defensive && emit('command', { type: 'stance' })"
           >
-            Обычная
+            {{ t('editor.standard') }}
           </button>
           <button
             :aria-pressed="view.single.defensive"
             @click="!view.single.defensive && emit('command', { type: 'stance' })"
           >
-            Защитная
+            {{ t('laboratory.defensive') }}
           </button>
         </div>
-        <p v-else>Защитная стойка · корпус направлен к центру поля</p>
+        <p class="tw:m-0" v-else>{{ t('laboratory.defensiveStanceFaceTheCentreOf') }}</p>
       </div>
 
       <div class="readings fields">
-        <div class="row">
-          <strong>{{ stateLabels[view.state] }}</strong>
-          <span>{{ view.speed ? sectors[view.sector] : 'На месте' }}</span>
+        <div class="row tw:justify-between">
+          <strong>{{ translateLabel(stateLabels[view.state]) }}</strong>
+          <span>{{ view.speed ? sectors[view.sector] : t('animation.inPlace') }}</span>
         </div>
-        <dl>
-          <dt>Скорость</dt>
-          <dd>{{ view.speed.toFixed(2) }} м/с · {{ (view.speed * 3.6).toFixed(1) }} км/ч</dd>
-          <dt>Цель · ускорение</dt>
-          <dd>{{ view.target.toFixed(1) }} м/с · {{ view.acceleration.toFixed(1) }} м/с²</dd>
-          <dt>Фаза цикла</dt>
-          <dd>{{ (view.phase * 100).toFixed(1) }}%</dd>
-          <dt>Поле X / Z</dt>
-          <dd>{{ view.x.toFixed(2) }} / {{ view.z.toFixed(2) }} м</dd>
-          <dt>Отн. угол</dt>
-          <dd>{{ view.speed ? degrees(view.relative) : '—' }}</dd>
+        <dl class="tw:m-0 tw:grid">
+          <dt>{{ t('animation.speed') }}</dt>
+          <dd class="tw:m-0 tw:text-right">
+            {{ view.speed.toFixed(2) }} {{ t('animation.mS') }} {{ (view.speed * 3.6).toFixed(1) }}
+            {{ t('animation.kmH') }}
+          </dd>
+          <dt>{{ t('laboratory.targetAcceleration') }}</dt>
+          <dd class="tw:m-0 tw:text-right">
+            {{ view.target.toFixed(1) }} {{ t('animation.mS') }} {{ view.acceleration.toFixed(1) }}
+            {{ t('laboratory.mS') }}
+          </dd>
+          <dt>{{ t('animation.cyclePhase') }}</dt>
+          <dd class="tw:m-0 tw:text-right">{{ (view.phase * 100).toFixed(1) }}%</dd>
+          <dt>{{ t('laboratory.pitchXZ') }}</dt>
+          <dd class="tw:m-0 tw:text-right">
+            {{ view.x.toFixed(2) }} / {{ view.z.toFixed(2) }} {{ t('animation.m') }}
+          </dd>
+          <dt>{{ t('laboratory.relativeAngle') }}</dt>
+          <dd class="tw:m-0 tw:text-right">{{ view.speed ? degrees(view.relative) : '—' }}</dd>
         </dl>
-        <div class="row directions">
-          <span>Ход {{ view.speed ? degrees(view.movement) : '—' }}</span>
-          <span>Корпус {{ degrees(view.facing) }}</span>
-          <span>Взгляд {{ degrees(view.look) }}</span>
+        <div class="row directions tw:flex-wrap tw:justify-between tw:font-semibold">
+          <span>{{ t('laboratory.motion') }} {{ view.speed ? degrees(view.movement) : '—' }}</span>
+          <span>{{ t('laboratory.body') }} {{ degrees(view.facing) }}</span>
+          <span>{{ t('laboratory.gaze') }} {{ degrees(view.look) }}</span>
         </div>
         <button :aria-pressed="view.arrows" @click="emit('command', { type: 'arrows' })">
-          {{ view.arrows ? 'Скрыть стрелки' : 'Показать стрелки' }}
+          {{ view.arrows ? t('laboratory.hideArrows') : t('laboratory.showArrows') }}
         </button>
       </div>
 
       <template v-if="view.single">
         <details :open="view.single.route !== 'manual'">
           <summary>
-            Параметры движения <small>{{ view.single.settings.speed.toFixed(1) }} м/с</small>
+            {{ t('laboratory.movementSettings') }}
+            <small>{{ view.single.settings.speed.toFixed(1) }} {{ t('animation.mSAlt') }}</small>
           </summary>
           <div class="fields">
             <label v-for="([label, unit, min, max, step], key) in settings" :key="key">
-              <span class="row"
-                >{{ label }} <b>{{ +view.single.settings[key].toFixed(1) }} {{ unit }}</b></span
+              <span class="row tw:justify-between"
+                >{{ translateLabel(label) }}
+                <b>{{ +view.single.settings[key].toFixed(1) }} {{ translateLabel(unit) }}</b></span
               >
               <input
                 type="range"
@@ -194,11 +245,12 @@ function degrees(value: number) {
         </details>
         <details>
           <summary>
-            Корпус и взгляд <small>{{ degrees(view.facing) }} / {{ degrees(view.look) }}</small>
+            {{ t('laboratory.bodyAndGaze') }}
+            <small>{{ degrees(view.facing) }} / {{ degrees(view.look) }}</small>
           </summary>
           <div class="fields">
             <template v-if="view.single.route === 'manual'">
-              <div class="row transport">
+              <div class="row transport tw:justify-between">
                 <button
                   v-for="turn in [45, 90, 180, -90, -45]"
                   :key="turn"
@@ -208,7 +260,7 @@ function degrees(value: number) {
                 </button>
               </div>
               <label
-                >Целевой угол корпуса · {{ degrees(view.single.facingTarget) }}
+                >{{ t('laboratory.targetBodyAngle') }} {{ degrees(view.single.facingTarget) }}
                 <input
                   type="range"
                   min="-180"
@@ -219,7 +271,7 @@ function degrees(value: number) {
               </label>
             </template>
             <label class="line"
-              >Взгляд
+              >{{ t('laboratory.gaze') }}
               <select
                 :value="view.single.gaze"
                 @change="
@@ -227,12 +279,12 @@ function degrees(value: number) {
                 "
               >
                 <option v-for="(label, key) in gazeModes" :key="key" :value="key">
-                  {{ label }}
+                  {{ translateLabel(label) }}
                 </option>
               </select>
             </label>
             <label v-if="view.single.gaze === 'angle'"
-              >Цель взгляда · {{ degrees(view.single.angle) }}
+              >{{ t('laboratory.gazeTarget') }} {{ degrees(view.single.angle) }}
               <input
                 type="range"
                 min="-180"
@@ -243,7 +295,7 @@ function degrees(value: number) {
             </label>
             <template v-if="view.single.gaze === 'point'">
               <label v-for="(limit, axis) in axes" :key="axis"
-                >{{ axis.toUpperCase() }} · {{ view.single.point[axis] }} м
+                >{{ axis.toUpperCase() }} · {{ view.single.point[axis] }} {{ t('animation.m') }}
                 <input
                   type="range"
                   :min="-limit"
@@ -254,27 +306,31 @@ function degrees(value: number) {
                 />
               </label>
             </template>
-            <p>0° вдоль +Z, 90° вдоль +X. Поворот шеи ограничен.</p>
+            <p class="tw:m-0">{{ t('laboratory.value0AlongZ90AlongX') }}</p>
           </div>
         </details>
       </template>
       <div v-else class="fields">
-        <div class="row">
-          <strong>Две команды · 4-3-3</strong><small>Seed {{ view.seed }}</small>
+        <div class="row tw:justify-between">
+          <strong>{{ t('laboratory.twoTeams433') }}</strong><small>Seed {{ view.seed }}</small>
         </div>
-        <p>← / → · выбрать игрока. Для слежения используйте камеру 3, 5 или 6.</p>
-        <dl>
-          <dt>Активных контроллеров</dt>
-          <dd>{{ view.active }} / 22</dd>
-          <dt>Обновление всей группы</dt>
-          <dd>{{ view.totalMs.toFixed(3) }} мс</dd>
-          <dt>В среднем на игрока</dt>
-          <dd>{{ view.averageMs.toFixed(3) }} мс</dd>
+        <p class="tw:m-0">{{ t('laboratory.selectPlayerUseCamera35') }}</p>
+        <dl class="tw:m-0 tw:grid">
+          <dt>{{ t('laboratory.activeControllers') }}</dt>
+          <dd class="tw:m-0 tw:text-right">{{ view.active }} / 22</dd>
+          <dt>{{ t('laboratory.groupUpdate') }}</dt>
+          <dd class="tw:m-0 tw:text-right">
+            {{ view.totalMs.toFixed(3) }} {{ t('animation.ms') }}
+          </dd>
+          <dt>{{ t('laboratory.averagePerPlayer') }}</dt>
+          <dd class="tw:m-0 tw:text-right">
+            {{ view.averageMs.toFixed(3) }} {{ t('animation.ms') }}
+          </dd>
         </dl>
-        <dl>
+        <dl class="tw:m-0 tw:grid">
           <template v-for="(n, key) in view.count" :key="key">
-            <dt>{{ stateLabels[key] }}</dt>
-            <dd>{{ n }}</dd>
+            <dt>{{ translateLabel(stateLabels[key]) }}</dt>
+            <dd class="tw:m-0 tw:text-right">{{ n }}</dd>
           </template>
         </dl>
       </div>
@@ -284,13 +340,10 @@ function degrees(value: number) {
 
 <style scoped>
 .movement {
-  display: flex;
   flex-direction: column;
-  min-height: 0;
   font-variant-numeric: tabular-nums;
 }
 .scroll {
-  overflow: auto;
   scrollbar-width: thin;
   scrollbar-color: #50627d transparent;
   overscroll-behavior: contain;
@@ -308,9 +361,7 @@ header,
 .movement .line {
   grid-template-columns: 29% 1fr;
 }
-.row {
-  justify-content: space-between;
-}
+
 .movement .heading button {
   width: auto;
   padding: 2px 8px;
@@ -347,22 +398,12 @@ dd {
 p {
   color: #b7c8e0;
   line-height: 1.55;
-  margin: 0;
 }
 dl {
-  display: grid;
   grid-template-columns: 1fr auto;
-  margin: 0;
   gap: 3px;
 }
-dd {
-  text-align: right;
-  margin: 0;
-}
-.directions {
-  font-weight: 600;
-  flex-wrap: wrap;
-}
+
 .directions span:first-child {
   color: #74fd96;
 }

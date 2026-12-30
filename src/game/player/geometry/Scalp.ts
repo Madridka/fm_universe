@@ -1,5 +1,6 @@
 import { MathUtils } from 'three'
-import type { Coordinates } from './HeadShape'
+
+import type { Coordinates } from '@/game/player/geometry/HeadShape'
 
 // Сечения черепа общие для поверхности головы и коротко подстриженных волос.
 // Номер столбца идёт от середины лица (0) до середины затылка (12).
@@ -84,7 +85,8 @@ export const scalp: Record<string, Coordinates[]> = {
 const sections = [scalp.upper, scalp.cheeks, scalp.forehead, scalp.temples, scalp.crown]
 const top: Coordinates = [0, 179, -10]
 
-function sample(column: number, height: number): Coordinates {
+/** Получает очередную выборку. */
+const sample = (column: number, height: number): Coordinates => {
   let low = sections[0][column]
   for (let i = 1; i <= sections.length; i++) {
     const high = sections[i]?.[column] ?? top
@@ -97,7 +99,8 @@ function sample(column: number, height: number): Coordinates {
   return top
 }
 
-export function scalpPoint(column: number, height: number): Coordinates {
+/** Проецирует точку на поверхность головы. */
+export const scalpPoint = (column: number, height: number): Coordinates => {
   const left = sample(Math.floor(column), height)
   if (Number.isInteger(column)) return left
   const right = sample(Math.ceil(column), height)

@@ -1,0 +1,76 @@
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme) prefix(tw);
+@import 'tailwindcss/utilities.css' layer(utilities) source(none);
+@source '../../**/*.vue';
+
+@theme inline {
+  --spacing: 4px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-xl: 12px;
+  --color-surface: var(--surface);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-muted: var(--muted);
+  --color-page: #0e151d;
+  --color-copy: #f3f5f8;
+  --text-control: 14px;
+  --radius-panel: 8px;
+  --shadow-dialog: 0 16px 70px #03081673;
+  --ease-panel: ease-out;
+}
+
+:root {
+  --layer-dialog: 100;
+  --surface: #19222c;
+  --line: #ffffff21;
+  --accent: #c8f135;
+  --muted: #a9b5c3;
+  --ui-scale: 1;
+  color-scheme: dark;
+}
+html,
+body,
+#app {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  color: #f3f5f8;
+  background: #0e151d;
+  font:
+    15px/1.45 system-ui,
+    sans-serif;
+}
+:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+}
+.page-enter-active,
+.page-leave-active {
+  transition: opacity 0.16s ease;
+}
+.page-enter-from,
+.page-leave-to {
+  opacity: 0;
+}
+.page-leave-active {
+  pointer-events: none;
+}
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
+  transition-duration: 0s !important;
+  animation-duration: 0s !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}

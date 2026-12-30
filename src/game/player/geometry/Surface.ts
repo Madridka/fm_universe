@@ -1,10 +1,13 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Uint16BufferAttribute } from 'three'
-import type { Joint } from '../PlayerSkeleton'
-import { paintUV } from '../materials/KitTexture'
-import { atlasSize, neutralUV } from '../kit/layout'
+
+import { atlasSize, neutralUV } from '@/game/player/kit/layout'
+import { paintUV } from '@/game/player/materials/KitTexture'
+
+import type { Joint } from '@/game/player/PlayerSkeleton'
 
 // Две соседние кости и доля влияния второй. Оставляем четыре слота под skinning Three.js.
 type Binding = Joint | [Joint, Joint, number]
+/** Вершина сетки с координатами, привязкой к костям и развёрткой текстуры. */
 export interface Point {
   x: number
   y: number
@@ -36,6 +39,7 @@ export class Surface {
   private lastVertex = 0
   private lastIndex = 0
 
+  /** Фиксирует число вершин и граней добавленной части без разделения общей сетки. */
   finishPart(part: keyof Surface['parts']) {
     this.parts[part].vertices += this.positions.length / 3 - this.lastVertex
     this.parts[part].triangles += (this.indices.length - this.lastIndex) / 3
@@ -43,6 +47,7 @@ export class Surface {
     this.lastIndex = this.indices.length
   }
 
+  /** Добавляет вершину и возвращает её индекс. */
   vertex({
     x,
     y,
@@ -64,6 +69,7 @@ export class Surface {
     return index
   }
 
+  /** Сравнивает длины диагоналей по квадратам расстояний без извлечения корня. */
   private distanceSq(a: number, b: number) {
     const p = this.positions
     const i = a * 3,
@@ -72,6 +78,7 @@ export class Surface {
   }
 
   // Кольца идут снизу вверх, от +Z к +X. У зеркальной половины меняется обход.
+  /** Соединяет соседние кольца по короткой диагонали с сохранением ориентации нормалей. */
   join(lower: number[], upper: number[], mirror = false) {
     for (let i = 0; i < lower.length - 1; i++) {
       const a = lower[i],
@@ -90,6 +97,7 @@ export class Surface {
     }
   }
 
+  /** Закрывает контур веером треугольников с учётом зеркального обхода. */
   fan(center: number, edge: number[], mirror = false) {
     for (let i = 1; i < edge.length; i++) {
       if (mirror) this.indices.push(center, edge[i], edge[i - 1])
@@ -97,6 +105,7 @@ export class Surface {
     }
   }
 
+  /** Обходит сечения профиля с шагом в радианах и замыкает каждое кольцо общей вершиной. */
   rings<T>(
     profile: T[],
     segments: number,
@@ -116,6 +125,7 @@ export class Surface {
     }
   }
 
+  /** Собирает буферы геометрии для отрисовки. */
   geometry() {
     const result = new BufferGeometry()
     result.setIndex(this.indices)

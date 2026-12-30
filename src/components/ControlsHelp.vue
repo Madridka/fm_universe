@@ -1,6 +1,14 @@
 <script setup lang="ts">
+/** Группирует доступные сочетания клавиш в модальном окне справки. */
+
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import type { CommandHint } from '../game/core/Shortcuts'
+import { useI18n } from 'vue-i18n'
+
+import { translateLabel } from '@/i18n'
+
+import type { CommandHint } from '@/game/core/Shortcuts'
+
+const { t } = useI18n()
 
 const props = defineProps<{ hints: CommandHint[]; scene?: boolean }>()
 defineEmits<{ close: []; monitor: [] }>()
@@ -30,21 +38,31 @@ onBeforeUnmount(() => dialog.value?.close())
     @click.self="$emit('close')"
   >
     <article>
-      <header>
-        <h2 id="controls-title">Управление</h2>
-        <button v-if="scene" class="monitor" @click="$emit('monitor')">Performance Monitor</button>
-        <button aria-label="Закрыть справку" @click="$emit('close')">×</button>
+      <header
+        class="tw:sticky tw:top-0 tw:flex tw:items-center tw:justify-between tw:px-5.5 tw:py-3.5"
+      >
+        <h2 class="tw:m-0" id="controls-title">{{ t('laboratory.controls') }}</h2>
+        <button v-if="scene" class="monitor tw:px-2.5 tw:py-0" @click="$emit('monitor')">
+          Performance Monitor
+        </button>
+        <button :aria-label="t('laboratory.closeHelp')" @click="$emit('close')">×</button>
       </header>
-      <div class="columns">
+      <div class="columns tw:grid tw:gap-x-8">
         <div v-for="(groups, index) in columns" :key="index">
           <section v-for="[category, commands] in groups" :key="category">
-            <h3>{{ category }}</h3>
-            <div v-for="command in commands" :key="command.label" class="command">
-              <span class="keys">
-                <kbd v-for="key in command.keys" :key="key">{{ key }}</kbd>
+            <h3 class="tw:uppercase">{{ translateLabel(category) }}</h3>
+            <div
+              v-for="command in commands"
+              :key="command.label"
+              class="command tw:grid tw:items-center tw:gap-2"
+            >
+              <span class="keys tw:flex tw:gap-1">
+                <kbd class="tw:text-center" v-for="key in command.keys" :key="key">{{
+                  translateLabel(key)
+                }}</kbd>
               </span>
-              <strong>{{ command.label }}</strong>
-              <span class="description">{{ command.description }}</span>
+              <strong>{{ translateLabel(command.label) }}</strong>
+              <span class="description">{{ translateLabel(command.description) }}</span>
             </div>
           </section>
         </div>
@@ -83,17 +101,10 @@ dialog.compact {
   color: var(--accent);
 }
 header {
-  position: sticky;
-  top: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 22px;
   background: #0c152e;
   border-bottom: 1px solid #c5e0ff22;
 }
 h2 {
-  margin: 0;
   font-size: 19px;
   letter-spacing: -0.02em;
 }
@@ -115,29 +126,22 @@ button:focus-visible {
 .monitor {
   width: auto;
   margin: 0 8px 0 auto;
-  padding: 0 10px;
   font: inherit;
   font-size: 13px;
   color: #54edd7;
 }
 .columns {
-  display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   padding: 0 22px 22px;
-  column-gap: 32px;
 }
 h3 {
   color: #54edd7;
   font-size: 12px;
   margin: 16px 0 6px;
-  text-transform: uppercase;
   letter-spacing: 0.1em;
 }
 .command {
-  display: grid;
-  align-items: center;
   grid-template-columns: 76px 135px 1fr;
-  gap: 8px;
   padding: 5px 0;
   font-size: 12px;
   line-height: 1.4;
@@ -151,10 +155,7 @@ strong {
 .description {
   color: #b6c7df;
 }
-.keys {
-  display: flex;
-  gap: 4px;
-}
+
 kbd {
   border: 1px solid #bbd5f747;
   border-bottom-width: 2px;
@@ -164,7 +165,6 @@ kbd {
     600 11px/18px system-ui,
     sans-serif;
   color: #f0faff;
-  text-align: center;
   min-width: 13px;
   padding: 0 5px;
 }

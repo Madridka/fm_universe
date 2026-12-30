@@ -1,9 +1,19 @@
 <script setup lang="ts">
+/** Отображает клубы выбранного среза и передаёт выбор состава. */
+
 import { computed } from 'vue'
-import type { FootballDatabase, ClubId } from '../../football'
-import { resolveClubCrest } from '../../football/integration/assets'
-import type { ClubRow } from './display'
-import FootballImage from './FootballImage.vue'
+import { useI18n } from 'vue-i18n'
+
+import FootballImage from '@/components/football/FootballImage.vue'
+
+import { useCountryNames } from '@/composables/useCountryNames'
+
+import { resolveClubCrest } from '@/football/integration/assets'
+
+import type { ClubRow } from '@/components/football/display'
+import type { ClubId, FootballDatabase } from '@/football'
+
+const { t } = useI18n()
 
 const props = defineProps<{
   db: FootballDatabase
@@ -12,18 +22,16 @@ const props = defineProps<{
 }>()
 defineEmits<{ select: [id: ClubId] }>()
 
-const countries = new Map(
-  props.db.data.countries.map((c) => [c.id, c.localizedNames?.ru ?? c.name]),
-)
-const seasons = new Map(props.db.data.seasons.map((s) => [s.id, s.displayName]))
+const countries = useCountryNames(props.db)
+const seasons = new Map(props.db.data.seasons.map(s => [s.id, s.displayName]))
 const rows = computed(() =>
   props.clubs.map(({ club, name, squad, snapshot }) => ({
     id: club.id,
     name,
-    country: countries.get(club.countryId),
+    country: countries.value.get(club.countryId),
     crest: resolveClubCrest(club, snapshot),
     competitions: snapshot.competitionIds
-      .map((id) => props.db.getCompetitionById(id)?.name)
+      .map(id => props.db.getCompetitionById(id)?.name)
       .join(', '),
     season: seasons.get(snapshot.seasonId),
     size: squad.length,
@@ -31,15 +39,18 @@ const rows = computed(() =>
 )
 </script>
 <template>
-  <div v-if="rows.length" class="grid-scroll">
-    <table aria-label="Клубы на выбранную дату">
+  <div v-if="rows.length" class="grid-scroll tw:my-3 tw:overflow-auto">
+    <table
+      class="tw:w-full tw:text-left tw:text-control"
+      :aria-label="t('controls.clubsOnSelectedDate')"
+    >
       <thead>
         <tr>
-          <th>Клуб</th>
-          <th>Страна</th>
-          <th>Соревнование</th>
-          <th>Сезон состава</th>
-          <th>Игроков в базе</th>
+          <th>{{ t('football.club') }}</th>
+          <th>{{ t('football.country') }}</th>
+          <th>{{ t('football.competition') }}</th>
+          <th>{{ t('football.squadSeason') }}</th>
+          <th>{{ t('football.playersInDatabase') }}</th>
         </tr>
       </thead>
       <tbody>
@@ -63,5 +74,5 @@ const rows = computed(() =>
       </tbody>
     </table>
   </div>
-  <p v-else>На эту дату нет данных о клубах.</p>
+  <p v-else>{{ t('football.noClubDataForThisDate') }}</p>
 </template>

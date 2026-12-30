@@ -1,5 +1,8 @@
-import { BufferGeometry, Color, Float32BufferAttribute, type Vector3Tuple } from 'three'
-import { paintUV } from '../materials/KitTexture'
+import { BufferGeometry, Color, Float32BufferAttribute } from 'three'
+
+import { paintUV } from '@/game/player/materials/KitTexture'
+
+import type { Vector3Tuple } from 'three'
 
 // Сечения от пятки до носка в миллиметрах относительно лодыжки.
 // Носок смещён к большому пальцу, подошва приподнята под сводом и на конце.
@@ -24,7 +27,8 @@ const sections: Section[] = [
   [212, -14, 11, 24, 40, 6],
 ]
 
-function profile([z, x, w, base, top, crown]: Section, side: number): Vector3Tuple[] {
+/** Вычисляет профиль поверхности. */
+const profile = ([z, x, w, base, top, crown]: Section, side: number): Vector3Tuple[] => {
   const ankle = z >= -53 && z < 52
   const slant = z >= 29 && z <= 111 ? 13 : 0
   const sole = base + 11
@@ -42,7 +46,8 @@ function profile([z, x, w, base, top, crown]: Section, side: number): Vector3Tup
 
 type Finish = Color | 'leather' | 'trim' | 'panel' | 'sole' | 'laces' | 'laceShadow'
 
-export function createBootsGeometry(): BufferGeometry {
+/** Формирует сетку бутс. */
+export const createBootsGeometry = (): BufferGeometry => {
   const white = new Color(0xffffff)
   const rubber = new Color(0x111117)
   const cordShadow = new Color(0.42, 0.42, 0.42)
@@ -55,7 +60,8 @@ export function createBootsGeometry(): BufferGeometry {
   const sin = Math.sin(0.12)
 
   for (const foot of [1, -1]) {
-    function vertex([x, y, z]: Vector3Tuple, finish: Finish) {
+    /** Добавляет вершину поверхности. */
+    const vertex = ([x, y, z]: Vector3Tuple, finish: Finish) => {
       const index = positions.length / 3
       positions.push(
         (foot * (155 + x * cos + z * sin)) / 1000,
@@ -70,13 +76,14 @@ export function createBootsGeometry(): BufferGeometry {
       return index
     }
 
-    function triangle(a: number, b: number, c: number, side = 1) {
+    /** Добавляет треугольник по трём вершинам. */
+    const triangle = (a: number, b: number, c: number, side = 1) => {
       if (foot * side > 0) indices.push(a, b, c)
       else indices.push(c, b, a)
     }
 
     for (const side of [-1, 1]) {
-      const halves = sections.map((section) => profile(section, side))
+      const halves = sections.map(section => profile(section, side))
       for (let j = 0; j < 7; j++) {
         let prev: Finish | undefined
         let a = 0
@@ -102,7 +109,7 @@ export function createBootsGeometry(): BufferGeometry {
         }
       }
       for (const end of [-1, 1]) {
-        const cap = halves[end < 0 ? 0 : halves.length - 1].map((p) => vertex(p, 'leather'))
+        const cap = halves[end < 0 ? 0 : halves.length - 1].map(p => vertex(p, 'leather'))
         for (let i = 1; i < cap.length - 1; i++) triangle(cap[0], cap[i], cap[i + 1], end * side)
       }
     }
@@ -112,7 +119,7 @@ export function createBootsGeometry(): BufferGeometry {
       for (const over of [-1, 1]) {
         const [z, x, , , y, w] = sections[over > 0 ? i : i + 1]
         const [z2, x2, , , y2, w2] = sections[over > 0 ? i + 1 : i]
-        const rows = [-2.4, 2.4].map((offset) => {
+        const rows = [-2.4, 2.4].map(offset => {
           const dy = (offset * (y2 - y)) / (z2 - z)
           const light = offset > 0 ? 'laces' : 'laceShadow'
           return [
@@ -133,7 +140,8 @@ export function createBootsGeometry(): BufferGeometry {
       }
     }
 
-    function addStud(x: number, z: number) {
+    /** Размещает шип на подошве. */
+    const addStud = (x: number, z: number) => {
       const start = positions.length / 3
       for (let i = 0; i < 5; i++) {
         const angle = (2 * Math.PI * i) / 5

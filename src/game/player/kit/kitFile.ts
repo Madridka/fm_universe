@@ -1,14 +1,18 @@
-import { assetIds, maxImageBytes, newId, validateImage } from './assets'
-import { defaultKit, templates, type FootballKitConfig, type JerseyPatternConfig } from './config'
-import { isKitBranding, isKitPrinting } from './markings'
+import { assetIds, maxImageBytes, newId, validateImage } from '@/game/player/kit/assets'
+import { defaultKit, templates } from '@/game/player/kit/config'
+import { isKitBranding, isKitPrinting } from '@/game/player/kit/markings'
+
+import diagnosticsRu from '@/locales/ru/diagnostics.json'
+
+import type { FootballKitConfig, JerseyPatternConfig } from '@/game/player/kit/config'
 
 export const kitTypes = {
-  home: 'Домашняя',
-  away: 'Гостевая',
-  third: 'Третья',
-  goalkeeperHome: 'Вратарская домашняя',
-  goalkeeperAway: 'Вратарская гостевая',
-  custom: 'Особая',
+  home: diagnosticsRu.home,
+  away: diagnosticsRu.away,
+  third: diagnosticsRu.third,
+  goalkeeperHome: diagnosticsRu.goalkeeperHome,
+  goalkeeperAway: diagnosticsRu.goalkeeperAway,
+  custom: diagnosticsRu.custom,
 }
 export type KitType = keyof typeof kitTypes
 export interface SavedKit {
@@ -22,40 +26,49 @@ export interface SavedKit {
 const fileVersion = 1
 const maxFileBytes = 40 * 1024 * 1024
 type Check = (value: unknown) => boolean
-function record(value: unknown): value is Record<string, unknown> {
+/** Проверяет структуру записи. */
+const record = (value: unknown): value is Record<string, unknown> => {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 // Схемы полные. При расширении FootballKitConfig компилятор потребует
 // добавить проверку нового поля. Неизвестные ключи из JSON не принимаются.
-function shape<T extends object>(rules: { [K in keyof T]-?: Check }) {
+/** Проверяет поля объекта по схеме. */
+const shape = <T extends object>(rules: { [K in keyof T]-?: Check }) => {
   const keys = Object.keys(rules) as (keyof T & string)[]
   return (value: unknown): value is T =>
     record(value) &&
     Object.keys(value).length === keys.length &&
-    keys.every((key) => Object.hasOwn(value, key) && rules[key](value[key]))
+    keys.every(key => Object.hasOwn(value, key) && rules[key](value[key]))
 }
+/** Проверяет принадлежность набору. */
 const oneOf =
   (...values: string[]): Check =>
-  (v) =>
+  v =>
     typeof v === 'string' && values.includes(v)
+/** Задаёт допустимый диапазон. */
 const range =
   (min: number, max: number, units = 1): Check =>
-  (v) =>
+  v =>
     typeof v === 'number' && v >= min && v <= max && Math.round(v * units) / units === v
-const flag: Check = (v) => typeof v === 'boolean'
-const hex: Check = (v) => typeof v === 'string' && /^#[\da-f]{6}$/i.test(v)
-const id: Check = (v) => typeof v === 'string' && /^[a-f0-9]{32}$/.test(v)
-const name: Check = (v) =>
+/** Принимает только логическое значение без преобразования строк. */
+const flag: Check = v => typeof v === 'boolean'
+/** Проверяет формат цвета с шестью шестнадцатеричными цифрами. */
+const hex: Check = v => typeof v === 'string' && /^#[\da-f]{6}$/i.test(v)
+/** Формирует идентификатор записи. */
+const id: Check = v => typeof v === 'string' && /^[a-f0-9]{32}$/.test(v)
+/** Определяет отображаемое имя. */
+const name: Check = v =>
   typeof v === 'string' && v.length <= 64 && !!v.trim() && !/[\p{Cc}]/u.test(v)
 const custom = shape<{ custom: string }>({ custom: hex })
 const palette = oneOf('primary', 'secondary', 'accent')
-const color: Check = (v) => palette(v) || custom(v)
+/** Определяет цвет элемента. */
+const color: Check = v => palette(v) || custom(v)
 type Jersey = FootballKitConfig['jersey']
 type Shorts = FootballKitConfig['shorts']
 
 const pattern = shape<JerseyPatternConfig>({
-  type: oneOf(...templates.filter((t) => t !== 'contrast')),
+  type: oneOf(...templates.filter(t => t !== 'contrast')),
   color,
   count: range(2, 20),
   width: range(3, 150),
@@ -92,12 +105,12 @@ const stripes = {
 const config = shape<FootballKitConfig>({
   id,
   name,
-  version: (v) => v === defaultKit.version,
+  version: v => v === defaultKit.version,
   colors: shape<FootballKitConfig['colors']>({ primary: hex, secondary: hex, accent: hex }),
   jersey: shape<Jersey>({
     color,
     back: oneOf('repeat', 'solid', 'patch'),
-    pattern: (p) =>
+    pattern: p =>
       pattern(p) && p.start < p.end && p.rows <= p.columns * 1.5 && p.columns <= p.rows * 1.5,
     collar: shape<Jersey['collar']>({
       type: oneOf('round', 'v', 'polo'),
@@ -147,7 +160,8 @@ const saved = shape<SavedKit>({
   updatedAt: timestamp,
 })
 
-export function isSavedKit(value: unknown): value is SavedKit {
+/** Проверяет структуру сохранённого комплекта. */
+export const isSavedKit = (value: unknown): value is SavedKit => {
   return (
     saved(value) &&
     value.createdAt <= value.updatedAt &&
@@ -155,14 +169,15 @@ export function isSavedKit(value: unknown): value is SavedKit {
   )
 }
 
-export function makeSavedKit(
+/** Собирает запись комплекта для хранения. */
+export const makeSavedKit = (
   kit: FootballKitConfig,
   label: string,
   type: KitType,
   goalkeeper: boolean,
   previous?: SavedKit,
-): SavedKit {
-  if (!name(label)) throw new Error('Введите название комплекта от 1 до 64 символов.')
+): SavedKit => {
+  if (!name(label)) throw new Error(diagnosticsRu.enterAKitNameBetween1)
   const now = Date.now()
   const result = {
     config: { ...kit, id: previous?.config.id ?? newId(), name: label.trim() },
@@ -171,25 +186,27 @@ export function makeSavedKit(
     createdAt: previous?.createdAt ?? now,
     updatedAt: previous ? Math.max(now, previous.updatedAt + 1) : now,
   }
-  if (!isSavedKit(result)) throw new Error('Проверьте параметры и тип комплекта.')
+  if (!isSavedKit(result)) throw new Error(diagnosticsRu.checkKitSettingsAndType)
   return result
 }
 
-function dataUrl(blob: Blob) {
+/** Кодирует изображение для встраивания. */
+const dataUrl = (blob: Blob) => {
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(String(reader.result))
-    reader.onerror = () => reject(new Error('Ошибка чтения изображения.'))
+    reader.onerror = () => reject(new Error(diagnosticsRu.imageReadError))
     reader.readAsDataURL(blob)
   })
 }
 
-export async function exportKit(kit: SavedKit, blobs: Map<string, Blob>) {
-  if (!isSavedKit(kit)) throw new Error('Неверные данные комплекта.')
+/** Сериализует комплект для переноса. */
+export const exportKit = async (kit: SavedKit, blobs: Map<string, Blob>) => {
+  if (!isSavedKit(kit)) throw new Error(diagnosticsRu.invalidKitData)
   const images: Record<string, string> = {}
   for (const id of assetIds(kit.config)) {
     const blob = blobs.get(id)
-    if (!blob) throw new Error('В комплекте отсутствует изображение.')
+    if (!blob) throw new Error(diagnosticsRu.missingKitImage)
     await validateImage(blob)
     images[id] = await dataUrl(blob)
   }
@@ -198,7 +215,8 @@ export async function exportKit(kit: SavedKit, blobs: Map<string, Blob>) {
   })
 }
 
-function readImage(url: unknown) {
+/** Читает выбранное изображение. */
+const readImage = (url: unknown) => {
   if (typeof url === 'string' && url.length <= (maxImageBytes * 4) / 3 + 32) {
     const parts = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(url)
     if (parts && parts[2].length % 4 === 0) {
@@ -208,37 +226,35 @@ function readImage(url: unknown) {
         for (let i = 0; i < bytes.length; i++) buffer[i] = bytes.charCodeAt(i)
         return new Blob([buffer], { type: parts[1] })
       } catch {
-        throw new Error('Изображение закодировано неверно.')
+        throw new Error(diagnosticsRu.invalidImageEncoding)
       }
     }
   }
-  throw new Error('Проверьте формат и размер встроенных изображений.')
+  throw new Error(diagnosticsRu.checkEmbeddedImageFormatsAndSizes)
 }
 
-export async function importKit(file: Blob) {
-  if (!file.size || file.size > maxFileBytes) throw new Error('Выберите JSON размером до 40 МБ.')
+/** Добавляет импортированный комплект. */
+export const importKit = async (file: Blob) => {
+  if (!file.size || file.size > maxFileBytes) throw new Error(diagnosticsRu.selectAJsonFileUpTo)
   let data: unknown
   try {
     data = JSON.parse(await file.text())
   } catch {
-    throw new Error('Не удалось прочитать JSON. Проверьте содержимое файла.')
+    throw new Error(diagnosticsRu.couldNotReadJsonCheckFile)
   }
   if (!record(data) || data.version !== fileVersion) {
-    throw new Error('Версия файла комплекта не поддерживается.')
+    throw new Error(diagnosticsRu.unsupportedKitFileVersion)
   }
   const { kit, images } = data
   if (record(kit) && record(kit.config) && kit.config.version !== defaultKit.version) {
-    throw new Error('Версия параметров формы не поддерживается.')
+    throw new Error(diagnosticsRu.unsupportedKitConfigurationVersion)
   }
   if (Object.keys(data).length !== 3 || !isSavedKit(kit) || !record(images)) {
-    throw new Error('Некорректная структура или параметры комплекта.')
+    throw new Error(diagnosticsRu.invalidKitStructureOrSettings)
   }
   const ids = assetIds(kit.config)
-  if (
-    Object.keys(images).length !== ids.length ||
-    !ids.every((key) => Object.hasOwn(images, key))
-  ) {
-    throw new Error('Список изображений не соответствует комплекту.')
+  if (Object.keys(images).length !== ids.length || !ids.every(key => Object.hasOwn(images, key))) {
+    throw new Error(diagnosticsRu.imageListDoesNotMatchThe)
   }
   // Даже при повторном импорте внешние идентификаторы никогда не попадают
   // в ключи хранилища. Одна картинка в нескольких местах занимает одну запись.
@@ -252,7 +268,7 @@ export async function importKit(file: Blob) {
     blobs.set(id, blob)
   }
   const { config, type, goalkeeper } = kit
-  const branding = config.branding.map((b) => ({
+  const branding = config.branding.map(b => ({
     ...b,
     assetId: mapped.get(b.assetId) ?? b.assetId,
   }))

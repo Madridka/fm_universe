@@ -1,4 +1,6 @@
-import type { FootballKitConfig } from './config'
+import diagnosticsRu from '@/locales/ru/diagnostics.json'
+
+import type { FootballKitConfig } from '@/game/player/kit/config'
 
 export const maxImageBytes = 3 * 1024 * 1024
 const maxSide = 2048
@@ -7,21 +9,25 @@ const decoded = new Map<string, Decoded>()
 // Текущие комплекты могут одновременно использоваться в разных экземплярах приложения.
 const active = new Map<object, Set<string>>()
 
-export function newId() {
+/** Выделяет идентификатор новой записи. */
+export const newId = () => {
   const bytes = crypto.getRandomValues(new Uint8Array(16))
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
 }
 
-export function assetIds(kit: FootballKitConfig) {
+/** Перечисляет идентификаторы изображений формы. */
+export const assetIds = (kit: FootballKitConfig) => {
   // Выключенные нашивки тоже могут быть включены после восстановления формы.
-  return [...new Set(kit.branding.map((b) => b.assetId).filter((id) => !id.startsWith('demo:')))]
+  return [...new Set(kit.branding.map(b => b.assetId).filter(id => !id.startsWith('demo:')))]
 }
 
-async function decode(blob: Blob): Promise<Decoded> {
+/** Декодирует входные данные. */
+const decode = async (blob: Blob): Promise<Decoded> => {
   if (!(blob instanceof Blob) || !blob.size || blob.size > maxImageBytes) {
-    throw new Error('Выберите непустое изображение размером до 3 МБ.')
+    throw new Error(diagnosticsRu.selectANonEmptyImageUp)
   }
   const header = new Uint8Array(await blob.slice(0, 12).arrayBuffer())
+  /** Проверяет соответствие условию. */
   const matches = (...signature: number[]) => signature.every((b, i) => header[i] === b)
   const webp = matches(82, 73, 70, 70) && String.fromCharCode(...header.slice(8)) === 'WEBP'
   if (
@@ -29,7 +35,7 @@ async function decode(blob: Blob): Promise<Decoded> {
     !(blob.type === 'image/jpeg' && matches(255, 216, 255)) &&
     !(blob.type === 'image/webp' && webp)
   ) {
-    throw new Error('Допустимы только изображения PNG, WebP и JPEG.')
+    throw new Error(diagnosticsRu.onlyPngWebpAndJpegAre)
   }
 
   const image = new Image()
@@ -38,47 +44,52 @@ async function decode(blob: Blob): Promise<Decoded> {
     // Проверяем размер до явного декодирования в растр.
     await new Promise<void>((resolve, reject) => {
       image.onload = () => resolve()
-      image.onerror = () => reject(new Error('Не удалось прочитать изображение.'))
+      image.onerror = () => reject(new Error(diagnosticsRu.couldNotReadImage))
       image.src = url
     })
-    if ([image.naturalWidth, image.naturalHeight].some((n) => n < 1 || n > maxSide)) {
-      throw new Error('Стороны изображения должны быть от 1 до 2048 пикселей.')
+    if ([image.naturalWidth, image.naturalHeight].some(n => n < 1 || n > maxSide)) {
+      throw new Error(diagnosticsRu.imageDimensionsMustBeBetween1)
     }
     await image.decode()
     return { blob, image }
   } catch (error) {
     URL.revokeObjectURL(url)
-    if (error instanceof DOMException) throw new Error('Изображение повреждено.', { cause: error })
+    if (error instanceof DOMException) throw new Error(diagnosticsRu.damagedImage, { cause: error })
     throw error
   }
 }
 
-export async function validateImage(blob: Blob) {
+/** Проверяет формат и ограничения изображения. */
+export const validateImage = async (blob: Blob) => {
   const { image } = await decode(blob)
   URL.revokeObjectURL(image.src)
 }
 
-export async function loadAsset(file: File) {
+/** Загружает изображение в кеш. */
+export const loadAsset = async (file: File) => {
   const id = newId()
   decoded.set(id, await decode(file))
   return id
 }
 
-export function getAsset(id: string) {
+/** Находит загруженное изображение. */
+export const getAsset = (id: string) => {
   return decoded.get(id)?.image
 }
 
-export function activeImages(kit: FootballKitConfig) {
+/** Перечисляет изображения комплекта. */
+export const activeImages = (kit: FootballKitConfig) => {
   return new Map(
-    assetIds(kit).map((id) => {
+    assetIds(kit).map(id => {
       const asset = decoded.get(id)
-      if (!asset) throw new Error('Загрузите отсутствующее изображение повторно.')
+      if (!asset) throw new Error(diagnosticsRu.uploadTheMissingImageAgain)
       return [id, asset.blob] as const
     }),
   )
 }
 
-export function discardAsset(id: string) {
+/** Освобождает неиспользуемое изображение. */
+export const discardAsset = (id: string) => {
   const item = decoded.get(id)
   if (!item) return
   for (const ids of active.values()) if (ids.has(id)) return
@@ -86,7 +97,8 @@ export function discardAsset(id: string) {
   decoded.delete(id)
 }
 
-export function retainAssets(owner: object, ...kits: FootballKitConfig[]) {
+/** Сохраняет используемые изображения и освобождает остальные. */
+export const retainAssets = (owner: object, ...kits: FootballKitConfig[]) => {
   const previous = active.get(owner)
   const ids = new Set(kits.flatMap(assetIds))
   if (ids.size) active.set(owner, ids)
@@ -96,15 +108,15 @@ export function retainAssets(owner: object, ...kits: FootballKitConfig[]) {
 
 // Применяем комплект только после успешной загрузки всех изображений.
 // При ошибке или размонтировании редактора освобождаем временные URL.
-export async function withKitAssets(images: Map<string, Blob>, apply: () => void) {
+/** Включает изображения комплекта в переносимую запись. */
+export const withKitAssets = async (images: Map<string, Blob>, apply: () => void) => {
   const pending = new Map<string, Decoded>()
   try {
     for (const [id, blob] of images) {
       if (!decoded.has(id)) pending.set(id, await decode(blob))
     }
     for (const id of images.keys()) {
-      if (!pending.has(id) && !decoded.has(id))
-        throw new Error('Форма изменилась. Повторите выбор.')
+      if (!pending.has(id) && !decoded.has(id)) throw new Error(diagnosticsRu.kitChangedSelectAgain)
     }
     for (const [id, item] of pending) {
       if (decoded.has(id)) URL.revokeObjectURL(item.image.src)

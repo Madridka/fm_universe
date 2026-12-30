@@ -9,16 +9,19 @@ import {
   RepeatWrapping,
   Vector2,
 } from 'three'
-import { pitch, grass } from '../config/pitch.config'
-import markings from './PitchMarkings.glsl?raw'
-import turf from './Turf.glsl?raw'
 
-function createGrassTexture() {
+import { grass, pitch } from '@/game/config/pitch.config'
+import markings from '@/game/world/PitchMarkings.glsl?raw'
+import turf from '@/game/world/Turf.glsl?raw'
+
+/** Генерирует текстуру газона. */
+const createGrassTexture = () => {
   const size = 512
   const pixels = new Uint8Array(size * size * 4)
   // Независимое зерно и короткие направленные штрихи для крупного плана.
   let seed = 127
-  function random() {
+  /** Даёт очередное псевдослучайное значение. */
+  const random = () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
     return seed / 4294967296
   }
@@ -50,7 +53,8 @@ function createGrassTexture() {
   return texture
 }
 
-export function createPitch() {
+/** Собирает газон и разметку поля. */
+export const createPitch = () => {
   const width = pitch.width + 2 * pitch.runoff.z
   const length = pitch.length + 2 * pitch.runoff.x
   const material = new MeshLambertMaterial({ map: createGrassTexture() })
@@ -60,7 +64,7 @@ export function createPitch() {
     grassDetail: { value: true },
     showMarkings: { value: true },
   }
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, {
       ...layers,
       fieldSize: { value: new Vector2(length, width) },

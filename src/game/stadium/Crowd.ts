@@ -10,9 +10,10 @@ import {
   MeshBasicMaterial,
   Vector3,
 } from 'three'
-import { crowdConfig as config } from '../config/crowd.config'
-import { stadium } from '../config/stadium.config'
-import { atlas, createCrowdAtlas } from './CrowdAtlas'
+
+import { crowdConfig as config } from '@/game/config/crowd.config'
+import { stadium } from '@/game/config/stadium.config'
+import { atlas, createCrowdAtlas } from '@/game/stadium/CrowdAtlas'
 
 export interface Seat {
   x: number
@@ -26,7 +27,8 @@ export interface Seat {
 
 // Сечение вдоль ряда. Сгибы на уровне колен и талии сохраняют глубину
 // при обзоре сверху, затенение снизу имитирует свет от соседних кресел.
-function profile(rows: [height: number, depth: number, width: number, light: number][]) {
+/** Вычисляет профиль поверхности. */
+const profile = (rows: [height: number, depth: number, width: number, light: number][]) => {
   const vertices: number[] = []
   const colors: number[] = []
   const uvs: number[] = []
@@ -48,7 +50,8 @@ function profile(rows: [height: number, depth: number, width: number, light: num
   return geometry
 }
 
-function createChair() {
+/** Собирает зрительское кресло. */
+const createChair = () => {
   const { width, height, depth, back } = config.chair
   return profile([
     [0, 0, width * 0.6, 0.08],
@@ -59,7 +62,8 @@ function createChair() {
   ])
 }
 
-function createFans(count: number, material: MeshBasicMaterial) {
+/** Собирает экземпляры зрителей. */
+const createFans = (count: number, material: MeshBasicMaterial) => {
   const width = atlas.width / 100
   const geometry = profile([
     [0, 0.32, width, 0.32],
@@ -71,7 +75,8 @@ function createFans(count: number, material: MeshBasicMaterial) {
   return new InstancedMesh(geometry, material, count)
 }
 
-function createFanMaterial(random: () => number, time?: { value: number }) {
+/** Создаёт материал зрителей. */
+const createFanMaterial = (random: () => number, time?: { value: number }) => {
   const material = new MeshBasicMaterial({
     map: createCrowdAtlas(random),
     alphaTest: 0.18,
@@ -82,7 +87,7 @@ function createFanMaterial(random: () => number, time?: { value: number }) {
 
   // Профиль остаётся привязан к креслу. Поперечную ось частично разворачиваем
   // к наблюдателю, чтобы при взгляде вдоль рядов фигуры не исчезали.
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = shader => {
     // У каждого зрителя свой ритм. Ноги и сиденье неподвижны, обновлять
     // десятки тысяч матриц на CPU не требуется.
     if (time) shader.uniforms.crowdTime = time
@@ -113,8 +118,10 @@ function createFanMaterial(random: () => number, time?: { value: number }) {
   return material
 }
 
-export function createCrowd(seats: Seat[], time?: { value: number }) {
+/** Распределяет зрителей по трибунам. */
+export const createCrowd = (seats: Seat[], time?: { value: number }) => {
   let seed = config.seed
+  /** Даёт очередное псевдослучайное значение. */
   const random = () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
     return seed / 4294967296

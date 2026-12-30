@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import type { MainMenuTheme } from '../../config/menuThemes'
+/** Показывает фирменное название игры в меню и экране загрузки. */
+
+import type { MainMenuTheme } from '@/config/menuThemes'
+
 defineProps<{ theme?: MainMenuTheme }>()
 </script>
 
 <template>
   <svg
-    class="wordmark"
+    class="wordmark tw:block tw:overflow-visible"
     viewBox="0 0 202 38"
     role="img"
     aria-label="FM UNIVERSE"
@@ -32,9 +35,7 @@ defineProps<{ theme?: MainMenuTheme }>()
 
 <style scoped>
 .wordmark {
-  display: block;
   width: var(--logo-width, 180px);
   height: auto;
-  overflow: visible;
 }
 </style>

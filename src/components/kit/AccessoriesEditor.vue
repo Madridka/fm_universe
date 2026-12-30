@@ -1,11 +1,22 @@
 <script setup lang="ts">
+/** Настраивает индивидуальные аксессуары и перчатки с учётом роли. */
+
 import { computed } from 'vue'
-import { resolveAppearance, type PlayerData } from '../../game/player/appearance'
-import { resolveColor, type FootballKitConfig } from '../../game/player/kit/config'
-import { bootsColors, type PlayerAccessories } from '../../game/player/player.config'
-import KitPicker from './KitPicker.vue'
-import KitRange from './KitRange.vue'
-import KitSelect from './KitSelect.vue'
+import { useI18n } from 'vue-i18n'
+
+import KitPicker from '@/components/kit/KitPicker.vue'
+import KitRange from '@/components/kit/KitRange.vue'
+import KitSelect from '@/components/kit/KitSelect.vue'
+
+import { resolveAppearance } from '@/game/player/appearance'
+import { resolveColor } from '@/game/player/kit/config'
+import { bootsColors } from '@/game/player/player.config'
+
+import type { PlayerData } from '@/game/player/appearance'
+import type { FootballKitConfig } from '@/game/player/kit/config'
+import type { PlayerAccessories } from '@/game/player/player.config'
+
+const { t } = useI18n()
 
 const props = defineProps<{
   player: PlayerData
@@ -19,31 +30,42 @@ const long = computed(
   () => (props.goalkeeper ? a.value.goalkeeperSleeveType : a.value.sleeveType) === 'long',
 )
 
-function patch(accessories: Partial<PlayerAccessories>) {
+/** Применяет частичное изменение. */
+const patch = (accessories: Partial<PlayerAccessories>) => {
   const { player } = props
   emit('change', { ...player, appearance: resolveAppearance({ accessories }, player.appearance) })
 }
 
 const finishes = {
-  bootsColor: 'Основной цвет',
-  bootsSecondary: 'Дополнительный цвет',
-  bootsSole: 'Подошва',
-  bootsLaces: 'Шнурки',
-  bootsDetail: 'Вставки',
+  get bootsColor() {
+    return t('equipment.primaryColour')
+  },
+  get bootsSecondary() {
+    return t('equipment.secondaryColour')
+  },
+  get bootsSole() {
+    return t('equipment.sole')
+  },
+  get bootsLaces() {
+    return t('equipment.laces')
+  },
+  get bootsDetail() {
+    return t('equipment.inserts')
+  },
 }
-const bootLabels = [
-  'Чёрные',
-  'Белые',
-  'Красные',
-  'Синие',
-  'Жёлтые',
-  'Оранжевые',
-  'Зелёные',
-  'Розовые',
-  'Золотые',
-  'Серые',
-  'Салатовые',
-]
+const bootLabels = computed(() => [
+  t('equipment.black'),
+  t('equipment.white'),
+  t('equipment.red'),
+  t('equipment.blue'),
+  t('equipment.yellow'),
+  t('equipment.orange'),
+  t('editor.green'),
+  t('equipment.pink'),
+  t('equipment.gold'),
+  t('editor.greyAlt'),
+  t('equipment.lime'),
+])
 const boots = [...bootsColors, '#b8fa27'].map((bootsColor, i) => {
   const light = [1, 4, 8, 9, 10].includes(i)
   const contrast = light ? '#131e32' : '#f5f5f5'
@@ -57,27 +79,73 @@ const boots = [...bootsColors, '#b8fa27'].map((bootsColor, i) => {
 })
 const designs = { classic: 'Classic', modern: 'Modern', minimal: 'Minimal' }
 const gloveColors = {
-  glovePrimary: 'Основной цвет',
-  gloveSecondary: 'Дополнительный цвет',
-  glovePalm: 'Ладонь',
-  gloveStrap: 'Фиксатор',
-  gloveDetail: 'Вставки',
+  get glovePrimary() {
+    return t('equipment.primaryColour')
+  },
+  get gloveSecondary() {
+    return t('equipment.secondaryColour')
+  },
+  get glovePalm() {
+    return t('equipment.palm')
+  },
+  get gloveStrap() {
+    return t('equipment.strap')
+  },
+  get gloveDetail() {
+    return t('equipment.inserts')
+  },
 }
-const heights = { low: 'Низкие', standard: 'Стандартные', high: 'Высокие' }
-const hands = { wristbandLeft: 'Левый', wristbandRight: 'Правый' }
-const bands = { none: 'Нет', white: 'Белый', black: 'Чёрный', colored: 'Свой цвет' }
+const heights = {
+  get low() {
+    return t('equipment.low')
+  },
+  get standard() {
+    return t('equipment.standard')
+  },
+  get high() {
+    return t('equipment.high')
+  },
+}
+const hands = {
+  get wristbandLeft() {
+    return t('equipment.left')
+  },
+  get wristbandRight() {
+    return t('equipment.right')
+  },
+}
+const bands = {
+  get none() {
+    return t('equipment.none')
+  },
+  get white() {
+    return t('equipment.whiteAlt')
+  },
+  get black() {
+    return t('editor.black')
+  },
+  get colored() {
+    return t('laboratory.customColour')
+  },
+}
 const tape = [
-  { title: 'Левое запястье', enabled: 'tapeLeft', color: 'tapeLeftColor', width: 'tapeLeftWidth' },
   {
-    title: 'Правое запястье',
+    title: t('equipment.leftWrist'),
+    enabled: 'tapeLeft',
+    color: 'tapeLeftColor',
+    width: 'tapeLeftWidth',
+  },
+  {
+    title: t('equipment.rightWrist'),
     enabled: 'tapeRight',
     color: 'tapeRightColor',
     width: 'tapeRightWidth',
   },
 ] as const
 
-function setCaptainColor(captainColor: string) {
-  const [r, g, b] = [1, 3, 5].map((i) => (parseInt(captainColor.slice(i, i + 2), 16) / 255) ** 2.2)
+/** Задаёт цвет капитанской повязки. */
+const setCaptainColor = (captainColor: string) => {
+  const [r, g, b] = [1, 3, 5].map(i => (parseInt(captainColor.slice(i, i + 2), 16) / 255) ** 2.2)
   const lightness = 0.2126 * r + 0.7152 * g + 0.0722 * b
   patch({ captainColor, captainInk: lightness > 0.18 ? '#101010' : '#ffffff' })
 }
@@ -86,8 +154,8 @@ function setCaptainColor(captainColor: string) {
 <template>
   <div v-if="section === 'gloves'" class="fields top">
     <template v-if="goalkeeper">
-      <strong>Вратарские перчатки</strong>
-      <div class="row modes" role="group" aria-label="Дизайн перчаток">
+      <strong>{{ t('equipment.goalkeeperGloves') }}</strong>
+      <div class="row modes" role="group" :aria-label="t('equipment.gloveDesign')">
         <button
           v-for="(label, gloveDesign) in designs"
           :key="gloveDesign"
@@ -112,19 +180,19 @@ function setCaptainColor(captainColor: string) {
           :checked="a.fieldGloves"
           @change="patch({ fieldGloves: !a.fieldGloves })"
         />
-        Перчатки полевого игрока
+        {{ t('equipment.outfieldGloves') }}
       </label>
       <KitPicker
         v-if="a.fieldGloves"
-        label="Цвет перчаток"
+        :label="t('equipment.gloveColour')"
         :value="a.fieldGloveColor"
         @change="patch({ fieldGloveColor: $event })"
       />
     </template>
   </div>
   <div v-else-if="section === 'boots'" class="fields top">
-    <strong>Цветовые варианты</strong>
-    <div class="boots" role="group" aria-label="Готовые бутсы">
+    <strong>{{ t('equipment.colourOptions') }}</strong>
+    <div class="boots tw:grid" role="group" :aria-label="t('equipment.bootPresets')">
       <button
         v-for="(pair, index) in boots"
         :key="pair.bootsColor"
@@ -153,18 +221,16 @@ function setCaptainColor(captainColor: string) {
   <template v-else>
     <div class="fields top">
       <KitSelect
-        label="Высота гетр"
+        :label="t('equipment.sockHeight')"
         :value="a.sockHeight"
         :options="heights"
         @change="patch({ sockHeight: $event })"
       />
-      <span v-if="goalkeeper"
-        >Фиксаторы перчаток заменяют напульсники и тейпы. Их настройки сохраняются.</span
-      >
+      <span v-if="goalkeeper">{{ t('equipment.gloveStrapsReplaceWristbandsAndTape') }}</span>
     </div>
     <template v-if="!goalkeeper">
       <details>
-        <summary>Напульсники</summary>
+        <summary>{{ t('equipment.wristbands') }}</summary>
         <div class="fields">
           <KitSelect
             v-for="(label, key) in hands"
@@ -176,23 +242,23 @@ function setCaptainColor(captainColor: string) {
           />
           <KitPicker
             v-if="a.wristbandLeft === 'colored' || a.wristbandRight === 'colored'"
-            label="Цвет напульсников"
+            :label="t('equipment.wristbandColour')"
             :value="a.wristbandColor"
             @change="patch({ wristbandColor: $event })"
           />
           <KitRange
             v-if="a.wristbandLeft !== 'none' || a.wristbandRight !== 'none'"
-            label="Ширина напульсника"
+            :label="t('equipment.wristbandWidth')"
             :min="20"
             :max="65"
-            unit=" мм"
+            :unit="t('equipment.mm')"
             :value="a.wristbandWidth"
             @change="patch({ wristbandWidth: $event })"
           />
         </div>
       </details>
       <details>
-        <summary>Тейпы</summary>
+        <summary>{{ t('equipment.tape') }}</summary>
         <div
           v-for="item in tape"
           :key="item.enabled"
@@ -210,15 +276,15 @@ function setCaptainColor(captainColor: string) {
           </label>
           <template v-if="a[item.enabled]">
             <KitPicker
-              label="Цвет тейпа"
+              :label="t('equipment.tapeColour')"
               :value="a[item.color]"
               @change="patch({ [item.color]: $event })"
             />
             <KitRange
-              label="Ширина тейпа"
+              :label="t('equipment.tapeWidth')"
               :min="10"
               :max="35"
-              unit=" мм"
+              :unit="t('equipment.mm')"
               :value="a[item.width]"
               @change="patch({ [item.width]: $event })"
             />
@@ -227,22 +293,26 @@ function setCaptainColor(captainColor: string) {
       </details>
     </template>
     <details>
-      <summary>Капитанская повязка</summary>
+      <summary>{{ t('equipment.captainSArmband') }}</summary>
       <div class="fields">
         <label class="check">
           <input type="checkbox" :checked="a.captain" @change="patch({ captain: !a.captain })" />
-          Показывать повязку
+          {{ t('equipment.showArmband') }}
         </label>
         <template v-if="a.captain">
           <KitSelect
-            label="Рука"
+            :label="t('equipment.arm')"
             :value="a.captainSide"
-            :options="{ left: 'Левая', right: 'Правая' }"
+            :options="{ left: t('animation.left'), right: t('animation.right') }"
             @change="patch({ captainSide: $event })"
           />
-          <KitPicker label="Цвет повязки" :value="a.captainColor" @change="setCaptainColor" />
           <KitPicker
-            label="Кант"
+            :label="t('equipment.armbandColour')"
+            :value="a.captainColor"
+            @change="setCaptainColor"
+          />
+          <KitPicker
+            :label="t('equipment.trim')"
             :value="a.captainSecondary"
             @change="patch({ captainSecondary: $event })"
           />
@@ -252,11 +322,11 @@ function setCaptainColor(captainColor: string) {
               :checked="a.captainLetter"
               @change="patch({ captainLetter: !a.captainLetter })"
             />
-            Буква C
+            {{ t('equipment.letterC') }}
           </label>
           <KitPicker
             v-if="a.captainLetter"
-            label="Цвет буквы"
+            :label="t('equipment.letterColour')"
             :value="a.captainInk"
             @change="patch({ captainInk: $event })"
           />
@@ -264,13 +334,13 @@ function setCaptainColor(captainColor: string) {
       </div>
     </details>
     <details>
-      <summary>Термобельё</summary>
+      <summary>{{ t('equipment.baseLayer') }}</summary>
       <div class="fields">
         <label class="check">
           <input type="checkbox" :checked="a.thermal" @change="patch({ thermal: !a.thermal })" />
-          Под коротким рукавом
+          {{ t('equipment.underShortSleeves') }}
         </label>
-        <span v-if="long && a.thermal">Под длинным рукавом термобельё скрыто.</span>
+        <span v-if="long && a.thermal">{{ t('equipment.hiddenUnderLongSleeves') }}</span>
         <template v-if="a.thermal">
           <label class="check">
             <input
@@ -278,14 +348,14 @@ function setCaptainColor(captainColor: string) {
               :checked="a.thermalLinked"
               @change="patch({ thermalLinked: !a.thermalLinked })"
             />
-            Под цвет футболки
+            {{ t('equipment.matchShirt') }}
             <small v-if="a.thermalLinked">{{
               resolveColor(kit.colors, kit.jersey.color).toUpperCase()
             }}</small>
           </label>
           <KitPicker
             v-if="!a.thermalLinked"
-            label="Цвет термобелья"
+            :label="t('equipment.baseLayerColour')"
             :value="a.thermalColor"
             @change="patch({ thermalColor: $event })"
           />
@@ -300,7 +370,6 @@ function setCaptainColor(captainColor: string) {
   padding-top: 12px;
 }
 .boots {
-  display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 5px;
 }

@@ -1,20 +1,21 @@
+import { Benchmark, difference } from '@/game/diagnostics/Benchmark'
+import { MemoryTest } from '@/game/diagnostics/MemoryTest'
+import { heap, Monitor } from '@/game/diagnostics/Monitor'
+import { MovementDemo } from '@/game/diagnostics/MovementDemo'
+import { applySceneOptions, defaultOptions, inventory } from '@/game/diagnostics/SceneDiagnostics'
+import { TestSquad } from '@/game/diagnostics/TestSquad'
+
+import diagnosticsRu from '@/locales/ru/diagnostics.json'
+
+import type { CameraManager } from '@/game/camera/CameraManager'
+import type { TestCamera } from '@/game/config/camera.config'
+import type { createScene } from '@/game/core/Scene'
+import type { Plan, Result, Scenario } from '@/game/diagnostics/Benchmark'
+import type { MemoryMode, MemorySample } from '@/game/diagnostics/MemoryTest'
+import type { MovementCommand } from '@/game/diagnostics/MovementDemo'
+import type { Inventory, RenderOptions } from '@/game/diagnostics/SceneDiagnostics'
+import type { PlayerGroup } from '@/game/player/PlayerGroup'
 import type { WebGLRenderer } from 'three'
-import type { CameraManager } from '../camera/CameraManager'
-import type { TestCamera } from '../config/camera.config'
-import type { createScene } from '../core/Scene'
-import type { PlayerGroup } from '../player/PlayerGroup'
-import { Benchmark, difference, type Plan, type Result, type Scenario } from './Benchmark'
-import { MemoryTest, type MemoryMode, type MemorySample } from './MemoryTest'
-import { heap, Monitor } from './Monitor'
-import { MovementDemo, type MovementCommand } from './MovementDemo'
-import {
-  applySceneOptions,
-  defaultOptions,
-  inventory,
-  type Inventory,
-  type RenderOptions,
-} from './SceneDiagnostics'
-import { TestSquad } from './TestSquad'
 
 export type Report = {
   date: string
@@ -65,6 +66,7 @@ export class Diagnostics {
     return !!this.run
   }
 
+  /** Формирует текущее состояние для наблюдателей. */
   state() {
     return {
       options: this.options,
@@ -78,6 +80,7 @@ export class Diagnostics {
     }
   }
 
+  /** Снимает состояние для интерфейса. */
   snapshot() {
     const players = this.testing ? this.squad : this.group
     const { x, y, z } = this.cameras.camera.position
@@ -93,7 +96,7 @@ export class Diagnostics {
       inventory: this.structure,
       players: this.options.players ? players.count : 0,
       camera: this.cameras.name,
-      position: [x, y, z].map((n) => n.toFixed(2)).join(' · '),
+      position: [x, y, z].map(n => n.toFixed(2)).join(' · '),
       diagnostics:
         this.movement?.current.diagnostics ?? (this.testing ? undefined : this.group.diagnostics),
       generationMs: players.generation.groupMs,
@@ -101,10 +104,12 @@ export class Diagnostics {
     }
   }
 
+  /** Помечает предыдущий результат как устаревший. */
   invalidate() {
     this.structure = undefined
   }
 
+  /** Применяет видимость слоёв к объектам сцены. */
   refreshLayers() {
     this.invalidate()
     const { shadows, grass, stadium } = this.options
@@ -113,6 +118,7 @@ export class Diagnostics {
       player.setLayers(this.options, shadows && (grass || stadium))
   }
 
+  /** Применяет выбранные параметры к модели. */
   private apply(options: RenderOptions) {
     const previous = this.options
     this.options = options
@@ -131,12 +137,14 @@ export class Diagnostics {
     this.monitor.reset()
   }
 
+  /** Применяет параметры текущего режима. */
   configure(options: RenderOptions) {
     if (this.running) return
     this.apply(options)
     this.announce()
   }
 
+  /** Фиксирует параметры для последующего восстановления. */
   private save() {
     const options = this.options
     const restoreCamera = this.cameras.saveView()
@@ -154,6 +162,7 @@ export class Diagnostics {
     }
   }
 
+  /** Включает демонстрацию движения. */
   startMovement(team: boolean) {
     if (this.testing) return
     this.issue = ''
@@ -171,6 +180,7 @@ export class Diagnostics {
     }
   }
 
+  /** Передаёт команду перемещения. */
   move(command: MovementCommand) {
     if (!this.movement) return
     if (command.type === 'exit') return this.exit()
@@ -179,6 +189,7 @@ export class Diagnostics {
     this.announce()
   }
 
+  /** Обновляет видимость объекта. */
   show(count = this.manual.count, seed = this.manual.seed, camera = this.manual.camera) {
     if (this.running || this.movement) return
     this.issue = ''
@@ -197,6 +208,7 @@ export class Diagnostics {
     }
   }
 
+  /** Выбирает активную камеру. */
   camera(camera: TestCamera) {
     if (this.running || this.movement || (camera === 'Character' && !this.manual.count)) return
     if (!this.testing) return this.show(undefined, undefined, camera)
@@ -206,6 +218,7 @@ export class Diagnostics {
     this.announce()
   }
 
+  /** Возвращает управление из демонстрационного режима. */
   exit() {
     if (this.running || !this.restoreEditor) return
     this.movement?.dispose()
@@ -216,6 +229,7 @@ export class Diagnostics {
     this.announce()
   }
 
+  /** Открывает очередной интервал измерения. */
   private begin(run: Benchmark | MemoryTest) {
     this.issue = ''
     this.restoreScene = this.save()
@@ -226,13 +240,14 @@ export class Diagnostics {
     this.announce()
   }
 
+  /** Запускает последовательность сравнительных измерений. */
   benchmark(plan: Plan) {
     if (this.running || this.movement || !plan.groups.length) return
     const { seed, scale, pixelRatioLimit } = plan
     const run = new Benchmark(
       plan,
       this.monitor,
-      (scenario) => {
+      scenario => {
         this.squad.generate(scenario.players, seed)
         this.apply({ ...defaultOptions, scale, pixelRatioLimit, ...scenario.changes })
         this.cameras.test(scenario.camera, this.squad.first)
@@ -264,6 +279,7 @@ export class Diagnostics {
     this.begin(run)
   }
 
+  /** Запускает серию измерений памяти. */
   memoryTest(mode: MemoryMode) {
     if (this.running || this.movement) return
     const { scale, pixelRatioLimit } = this.options
@@ -271,12 +287,12 @@ export class Diagnostics {
     this.begin(
       new MemoryTest(
         mode,
-        (count) => {
+        count => {
           this.squad.generate(count, this.manual.seed)
           this.apply(options)
           this.cameras.test('Tactical')
         },
-        (cycle) => {
+        cycle => {
           this.squad.changeAppearanceAndKit(cycle)
           this.apply(options)
         },
@@ -294,21 +310,25 @@ export class Diagnostics {
     )
   }
 
+  /** Определяет доступную область кадра. */
   private viewport() {
     return [window.innerWidth, window.innerHeight, window.devicePixelRatio].join('/')
   }
 
+  /** Обрабатывает изменение размеров области вывода. */
   resized() {
     if (this.running && this.size !== this.viewport())
-      this.stop('Изменилось окно или DPR. Запустите серию повторно.')
+      this.stop(diagnosticsRu.windowSizeOrDprChangedRestart)
   }
 
+  /** Согласует активность с видимостью. */
   visibility(hidden: boolean) {
     this.monitor.reset()
     this.run?.visibility(hidden)
     this.announce()
   }
 
+  /** Обновляет состояние за прошедшее время. */
   tick(now: number) {
     if (!this.run) return
     try {
@@ -318,6 +338,7 @@ export class Diagnostics {
     }
   }
 
+  /** Останавливает активный сценарий. */
   stop(issue = '', complete = false) {
     if (!this.run) return
     this.monitor.cancelMeasurement()
@@ -328,6 +349,7 @@ export class Diagnostics {
     this.announce()
   }
 
+  /** Завершает текущий этап работы. */
   private finish(complete: boolean) {
     if (!this.run) return
     if (this.run instanceof Benchmark) {
@@ -340,6 +362,7 @@ export class Diagnostics {
     this.run = undefined
   }
 
+  /** Очищает накопленные данные. */
   clear() {
     if (this.running) return
     this.reports.report = undefined
@@ -348,6 +371,7 @@ export class Diagnostics {
     this.announce()
   }
 
+  /** Освобождает ресурсы экземпляра при завершении работы. */
   dispose() {
     // При уходе со страницы оставляем итог завершённых сценариев, без
     // восстановления временной сцены и повторной генерации игроков.

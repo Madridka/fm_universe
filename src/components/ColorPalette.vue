@@ -1,4 +1,9 @@
 <script setup lang="ts">
+/** Предлагает готовые оттенки и ручной выбор цвета. */
+
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n()
 defineProps<{
   label: string
   colors: readonly string[]
@@ -10,14 +15,14 @@ const emit = defineEmits<{ change: [color: string] }>()
 
 <template>
   <div class="palette" role="group" :aria-label="label">
-    <label>
+    <label class="tw:mb-1.5 tw:justify-between">
       {{ label }}
-      <span title="Свой цвет">
+      <span class="tw:cursor-pointer" :title="t('laboratory.customColour')">
         {{ value.toUpperCase() }}
         <input
           type="color"
           :value="value"
-          :aria-label="label + ' — свой цвет'"
+          :aria-label="label + t('laboratory.customColourAlt')"
           @input="emit('change', ($event.target as HTMLInputElement).value)"
         />
       </span>
@@ -46,14 +51,13 @@ span,
   gap: 5px;
 }
 label {
-  justify-content: space-between;
-  margin-bottom: 6px;
   color: #cdd8e7;
 }
 span {
-  font: 11px Consolas, monospace;
+  font:
+    11px Consolas,
+    monospace;
   color: #afc2d7;
-  cursor: pointer;
 }
 input {
   width: 25px;

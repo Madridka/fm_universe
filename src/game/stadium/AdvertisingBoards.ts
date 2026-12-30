@@ -12,9 +12,11 @@ import {
   RepeatWrapping,
   SRGBColorSpace,
 } from 'three'
-import { boards } from '../config/arena.config'
 
-function drawPanel() {
+import { boards } from '@/game/config/arena.config'
+
+/** Рисует панель. */
+const drawPanel = () => {
   const panel = document.createElement('canvas')
   panel.width = 2048
   panel.height = 128
@@ -49,7 +51,8 @@ function drawPanel() {
   return map
 }
 
-export function createBoards() {
+/** Размещает рекламные панели. */
+export const createBoards = () => {
   const { x, z, cornerCut: c, benchEntry: gap, bottom, height, depth } = boards
   const group = new Group()
   const path = [

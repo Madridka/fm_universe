@@ -1,18 +1,14 @@
 import { expect, test } from 'bun:test'
+
 import {
   createDemoTeam,
   isGoalkeeper,
   parsePlayerJSON,
   serializePlayer,
-} from '../src/game/player/appearance'
-import { defaultKit, updateKit } from '../src/game/player/kit/config'
-import { makeSavedKit } from '../src/game/player/kit/kitFile'
-import {
-  goalkeeperPresets,
-  kitPresets,
-  randomKit,
-  withMarkings,
-} from '../src/game/player/kit/presets'
+} from '@/game/player/appearance'
+import { defaultKit, updateKit } from '@/game/player/kit/config'
+import { makeSavedKit } from '@/game/player/kit/kitFile'
+import { goalkeeperPresets, kitPresets, randomKit, withMarkings } from '@/game/player/kit/presets'
 
 test('Явная роль важнее позиции, а позиция важнее номера', () => {
   const player = createDemoTeam()[6]
@@ -49,9 +45,9 @@ test('JSON игрока хранит роль, позицию и надпись 
 })
 
 test('Вратарские комплекты поддерживают библиотеку и генерацию с сохранением нанесений', () => {
-  expect(new Set(goalkeeperPresets.map((preset) => preset.id)).size).toBe(6)
+  expect(new Set(goalkeeperPresets.map(preset => preset.id)).size).toBe(6)
   const custom = updateKit(defaultKit, {
-    branding: defaultKit.branding.map((slot) => ({ ...slot, enabled: true })),
+    branding: defaultKit.branding.map(slot => ({ ...slot, enabled: true })),
     printing: { name: { arc: true }, back: { font: 'retro' } },
   })
   for (const preset of goalkeeperPresets) {

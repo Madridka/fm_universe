@@ -1,24 +1,28 @@
 import { Vector3 } from 'three'
-import { CameraManager, type PreviewView } from '../camera/CameraManager'
-import { testCameraNames } from '../config/camera.config'
-import type { GraphicsSettings } from '../../stores/settings'
-import {
-  Diagnostics,
-  type DiagnosticReports,
-  type DiagnosticState,
-  type LiveStats,
-} from '../diagnostics/Diagnostics'
-import { PlayerGroup, type PlayerDraft } from '../player/PlayerGroup'
-import type { AnimationCommand, AnimationView } from '../player/animations/AnimationView'
-import { resolveAppearance, type PlayerData } from '../player/appearance'
-import type { FootballKitConfig } from '../player/kit/config'
-import { randomKit, randomColors } from '../player/kit/presets'
-import { animationShortcuts } from './AnimationShortcuts'
-import { movementShortcuts } from './MovementShortcuts'
-import { sceneKeys as keys, sceneCameras, testCameras } from './SceneShortcuts'
-import { createRenderer } from './Renderer'
-import { createScene, disposeResources } from './Scene'
-import { ShortcutRegistry, type CommandHint, type Gesture, type Shortcut } from './Shortcuts'
+
+import { CameraManager } from '@/game/camera/CameraManager'
+import { testCameraNames } from '@/game/config/camera.config'
+import { animationShortcuts } from '@/game/core/AnimationShortcuts'
+import { movementShortcuts } from '@/game/core/MovementShortcuts'
+import { createRenderer } from '@/game/core/Renderer'
+import { createScene, disposeResources } from '@/game/core/Scene'
+import { sceneCameras, sceneKeys as keys, testCameras } from '@/game/core/SceneShortcuts'
+import { ShortcutRegistry } from '@/game/core/Shortcuts'
+import { Diagnostics } from '@/game/diagnostics/Diagnostics'
+import { resolveAppearance } from '@/game/player/appearance'
+import { randomColors, randomKit } from '@/game/player/kit/presets'
+import { PlayerGroup } from '@/game/player/PlayerGroup'
+
+import diagnosticsRu from '@/locales/ru/diagnostics.json'
+
+import type { PreviewView } from '@/game/camera/CameraManager'
+import type { CommandHint, Gesture, Shortcut } from '@/game/core/Shortcuts'
+import type { DiagnosticReports, DiagnosticState, LiveStats } from '@/game/diagnostics/Diagnostics'
+import type { AnimationCommand, AnimationView } from '@/game/player/animations/AnimationView'
+import type { PlayerData } from '@/game/player/appearance'
+import type { FootballKitConfig } from '@/game/player/kit/config'
+import type { PlayerDraft } from '@/game/player/PlayerGroup'
+import type { GraphicsSettings } from '@/stores/settings'
 
 export type GameState = {
   animation: AnimationView | null
@@ -105,6 +109,7 @@ export class Game {
     }
   }
 
+  /** Начинает выбранный сценарий. */
   start() {
     const { mode, graphics } = this.options
     this.editor = mode === 'editor'
@@ -136,6 +141,7 @@ export class Game {
     this.renderer.setAnimationLoop(this.frame)
   }
 
+  /** Уведомляет подписчика об изменении состояния. */
   private announce() {
     if (this.diagnostics.testing && !this.beforeTest) {
       this.beforeTest = { debug: this.debug, hidden: this.hidden }
@@ -171,7 +177,7 @@ export class Game {
 
   private releaseContext = () => {
     this.renderer.setAnimationLoop(null)
-    this.diagnostics.stop('Контекст WebGL потерян. Повторите тест после восстановления.')
+    this.diagnostics.stop(diagnosticsRu.webglContextLostRetryAfterRecovery)
     this.diagnostics.squad.releaseContext()
     disposeResources(this.world.scene, this.group.releaseContext())
   }
@@ -195,6 +201,7 @@ export class Game {
 
   private resizeWindow = () => this.resize()
 
+  /** Согласует размеры изображения с областью вывода. */
   resize() {
     this.diagnostics.resized()
     const { clientWidth: width, clientHeight: height } = this.container
@@ -219,6 +226,7 @@ export class Game {
     this.cameras.resize(width, height, right, bottom)
   }
 
+  /** Открывает или скрывает редактор. */
   toggleEditor() {
     if (this.diagnostics.testing) return
     this.hidden = false
@@ -226,6 +234,7 @@ export class Game {
     this.announce()
   }
 
+  /** Открывает раздел управления анимацией. */
   openAnimations() {
     if (this.diagnostics.testing) return
     this.debug = this.hidden = false
@@ -233,17 +242,20 @@ export class Game {
     this.mode(false)
   }
 
+  /** Переключает панель подсказок. */
   toggleHelp() {
     this.releaseControls()
     this.help = !this.help
     this.announce()
   }
 
+  /** Переключает показ выбранной анимации. */
   showAnimation(visible: boolean) {
     this.animationVisible = visible
     if (visible) this.announce()
   }
 
+  /** Обновляет анимируемые элементы сцены. */
   animate(command: AnimationCommand) {
     const player = this.group.current
     if (!player || this.diagnostics.testing || (this.group.team && command.type === 'mode')) return
@@ -254,6 +266,7 @@ export class Game {
     this.announce()
   }
 
+  /** Согласует представление с текущим состоянием. */
   private refresh(shadowChanged: boolean, follow = true) {
     this.diagnostics.refreshLayers()
     if (shadowChanged) this.renderer.shadowMap.needsUpdate = true
@@ -261,6 +274,7 @@ export class Game {
     this.announce()
   }
 
+  /** Переключает режим отображения. */
   mode(team: boolean) {
     this.group.showTeam(team)
     this.refresh(true)
@@ -268,36 +282,43 @@ export class Game {
     this.restartSample()
   }
 
+  /** Переводит камеру в портретный режим. */
   focusFace() {
     if (this.cameras.name !== 'Player Preview') this.mode(false)
     this.cameras.focusFace()
   }
 
+  /** Наводит камеру на выбранную часть модели. */
   inspect(view: PreviewView) {
     if (this.cameras.name !== 'Player Preview') this.mode(false)
     const hand = this.group.current?.model.rig.sides[0].hand
     this.cameras.inspect(view, hand?.getWorldPosition(new Vector3()))
   }
 
+  /** Устанавливает текущий выбор. */
   select(index: number) {
     this.refresh(this.group.select(index))
   }
 
+  /** Обновляет параметры выбранного объекта. */
   change(player: PlayerData) {
     if (this.diagnostics.testing) return
     const previous = this.group.players[this.group.selected]
     this.refresh(this.group.change(player), previous.appearance.height !== player.appearance.height)
   }
 
+  /** Применяет комплект к моделям текущей роли. */
   changeKit(kit: FootballKitConfig, goalkeeper = this.group.goalkeeper) {
     if (this.diagnostics.testing) return
     this.refresh(this.group.changeKit(kit, goalkeeper), false)
   }
 
+  /** Создаёт новую конфигурацию внешности. */
   generate(all: boolean) {
     this.refresh(this.group.generate(all))
   }
 
+  /** Переключает монитор производительности. */
   toggleMonitor() {
     this.debug = this.help || this.hidden || !this.debug
     this.help = false
@@ -330,16 +351,24 @@ export class Game {
       this.releaseControls()
   }
 
+  /** Связывает доступные действия сцены с клавишами. */
   private createCommands() {
     const group = this.group
     const diagnostics = this.diagnostics
+    /** Выбирает режим редактора. */
     const editorMode = () => !diagnostics.testing
+    /** Определяет выбранный элемент. */
     const selected = () => group.players[group.selected]
+    /** Учитывает видимость игрока. */
     const playerVisible = () => !!group.current
+    /** Определяет режим ввода. */
     const editing = () => editorMode() && this.editor && !this.hidden
+    /** Управляет орбитой камеры. */
     const orbit = () => ['Free', 'Player Preview'].includes(this.cameras.name)
+    /** Перемещает выбранный объект. */
     const move = (step: number) =>
       this.select((group.selected + step + group.players.length) % group.players.length)
+    /** Рассчитывает позу скелета. */
     const pose = (type: 'bind' | 'test') => {
       group.current?.togglePose(type)
       diagnostics.invalidate()
@@ -482,7 +511,7 @@ export class Game {
       {
         ...keys.enter,
         enabled: editing,
-        action: (event) => (event.target as HTMLInputElement).blur(),
+        action: event => (event.target as HTMLInputElement).blur(),
       },
       {
         ...keys.closeEditor,
@@ -492,14 +521,14 @@ export class Game {
       {
         ...keys.monitor,
         get description() {
-          return diagnostics.movement ? 'Показать или скрыть монитор' : keys.monitor.description
+          return diagnostics.movement ? diagnosticsRu.toggleMonitor : keys.monitor.description
         },
         action: () => this.toggleMonitor(),
       },
       {
         ...keys.test,
         get description() {
-          return diagnostics.testing ? 'Вернуться в редактор' : keys.test.description
+          return diagnostics.testing ? diagnosticsRu.returnToEditor : keys.test.description
         },
         enabled: () => !diagnostics.running,
         action: () => {
@@ -535,7 +564,7 @@ export class Game {
         action: () => pose('test'),
       },
       ...animationShortcuts(
-        (cmd) => this.animate(cmd),
+        cmd => this.animate(cmd),
         playerVisible,
         () => !group.team,
       ),
@@ -543,7 +572,7 @@ export class Game {
     // Удержание E/D управляет игроком только в отдельном контексте.
     // Справка и обработчик клавиатуры читают один и тот же активный реестр.
     const common = commands.filter(
-      (command) =>
+      command =>
         command.category === 'Общие' ||
         ('code' in command
           ? command.code === 'KeyR' || command.code === 'KeyH' || command.code === 'KeyM'
@@ -555,6 +584,7 @@ export class Game {
     }
   }
 
+  /** Начинает прерванный замер заново. */
   private restartSample() {
     if (!this.diagnostics.running) this.diagnostics.monitor.reset()
     this.lastSample = 0
@@ -575,6 +605,7 @@ export class Game {
     }
   }
 
+  /** Отрисовывает сцену активной камерой. */
   private render() {
     const now = performance.now()
     const { diagnostics, renderer } = this
@@ -641,6 +672,7 @@ export class Game {
     else if (this.debug && !this.hidden) this.report(diagnostics.snapshot())
   }
 
+  /** Освобождает ресурсы экземпляра при завершении работы. */
   dispose() {
     if (this.disposed) return
     this.disposed = true

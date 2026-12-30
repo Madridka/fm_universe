@@ -1,34 +1,36 @@
-import {
-  MathUtils,
-  Uint16BufferAttribute,
-  Float32BufferAttribute,
-  type BufferGeometry,
-} from 'three'
+import { Float32BufferAttribute, MathUtils, Uint16BufferAttribute } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { athleticBody } from '../body.config'
-import type { PlayerRig, Limb } from '../PlayerSkeleton'
-import type { PlayerConfig, PlayerAccessories } from '../player.config'
-import { paintUV } from '../materials/KitTexture'
-import { atlasSize, neutralUV, sockUV } from '../kit/layout'
-import { addArm } from './ArmGeometry'
-import { armEquipment, type EquipmentLayers } from './ArmEquipment'
-import { createBootsGeometry } from './BootsGeometry'
-import { addCollar } from './CollarGeometry'
-import { addShirt, addShorts } from './KitGeometry'
-import { Surface, type Point } from './Surface'
 
-function addLeg(
+import { athleticBody } from '@/game/player/body.config'
+import { armEquipment } from '@/game/player/geometry/ArmEquipment'
+import { addArm } from '@/game/player/geometry/ArmGeometry'
+import { createBootsGeometry } from '@/game/player/geometry/BootsGeometry'
+import { addCollar } from '@/game/player/geometry/CollarGeometry'
+import { addShirt, addShorts } from '@/game/player/geometry/KitGeometry'
+import { Surface } from '@/game/player/geometry/Surface'
+import { atlasSize, neutralUV, sockUV } from '@/game/player/kit/layout'
+import { paintUV } from '@/game/player/materials/KitTexture'
+
+import type { EquipmentLayers } from '@/game/player/geometry/ArmEquipment'
+import type { Point } from '@/game/player/geometry/Surface'
+import type { PlayerAccessories, PlayerConfig } from '@/game/player/player.config'
+import type { Limb, PlayerRig } from '@/game/player/PlayerSkeleton'
+import type { BufferGeometry } from 'three'
+
+/** Формирует геометрию ноги. */
+const addLeg = (
   surface: Surface,
   rig: PlayerRig,
   limb: Limb,
   height: PlayerAccessories['sockHeight'],
-) {
+) => {
   const { sign, upperLeg, lowerLeg, foot } = limb
   const top = { low: 0.359, standard: 0.446, high: 0.498 }[height]
   const profileRadius = 0.088
   const reduction = profileRadius - athleticBody.thighRadius
   // Задняя часть икры объёмнее передней. На колене профиль выступает вперёд.
-  function section([y, rx, front, back, shade = 1]: number[], a: number, sock = false): Point {
+  /** Формирует сечение. */
+  const section = ([y, rx, front, back, shade = 1]: number[], a: number, sock = false): Point => {
     const build = MathUtils.lerp(1, rig.size.build.legs, MathUtils.smoothstep(y, 0.14, 0.67))
     const twist = y > 0.45 ? 0.16 * sign * Math.sin(32 * (y - 0.525)) : 0
     const cos = Math.cos(a + twist)
@@ -55,7 +57,7 @@ function addLeg(
     }
   }
   const thighTop = [0.747, 0.084, 0.092, 0.092, 0.5]
-  addShorts(surface, rig, limb, (a) => section(thighTop, a))
+  addShorts(surface, rig, limb, a => section(thighTop, a))
   const sockProfile = [
     [0.059, 0.039, 0.043, 0.045, 0.58],
     [0.104, 0.041, 0.046, 0.046, 0.84],
@@ -98,7 +100,8 @@ function addLeg(
 // держим только на CPU, в объединённую геометрию копируются её атрибуты.
 let bootTemplate: BufferGeometry | undefined
 
-function boots(rig: PlayerRig) {
+/** Формирует элементы бутс. */
+const boots = (rig: PlayerRig) => {
   if (bootTemplate) return bootTemplate
   const geometry = createBootsGeometry()
   const { position } = geometry.attributes
@@ -119,7 +122,8 @@ function boots(rig: PlayerRig) {
   return geometry
 }
 
-export function bodyGeometryKey({ kit, appearance }: PlayerConfig, layers?: EquipmentLayers) {
+/** Строит ключ кеша геометрии тела. */
+export const bodyGeometryKey = ({ kit, appearance }: PlayerConfig, layers?: EquipmentLayers) => {
   const { height, bodyType, weight, shoulders, accessories } = appearance
   return JSON.stringify([
     height,
@@ -137,7 +141,12 @@ export function bodyGeometryKey({ kit, appearance }: PlayerConfig, layers?: Equi
   ])
 }
 
-export function createBodyGeometry(rig: PlayerRig, config: PlayerConfig, layers?: EquipmentLayers) {
+/** Строит общую сетку тела и одежды. */
+export const createBodyGeometry = (
+  rig: PlayerRig,
+  config: PlayerConfig,
+  layers?: EquipmentLayers,
+) => {
   const surface = new Surface()
   // Воротник всегда в начале буферов. Все три фасона имеют одинаковое
   // число вершин, UV и веса, поэтому их можно заменить на месте.
@@ -183,7 +192,8 @@ export function createBodyGeometry(rig: PlayerRig, config: PlayerConfig, layers?
   return result
 }
 
-export function updateBodyCollar(body: BufferGeometry, rig: PlayerRig, config: PlayerConfig) {
+/** Обновляет воротник модели. */
+export const updateBodyCollar = (body: BufferGeometry, rig: PlayerRig, config: PlayerConfig) => {
   const surface = new Surface()
   addCollar(surface, rig, config.kit.design.jersey.collar)
   const collar = surface.geometry()

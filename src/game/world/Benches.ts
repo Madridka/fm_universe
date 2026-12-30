@@ -14,14 +14,16 @@ import {
   Vector2,
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { equipment } from '../config/equipment.config'
-import { contactShadow } from './ContactShadow'
+
+import { equipment } from '@/game/config/equipment.config'
+import { contactShadow } from '@/game/world/ContactShadow'
 
 const { height, depth, spacing, seats, zoneMargin, frame, trim, shell, upholstery } =
   equipment.bench
 const width = seats * spacing + 0.3
 
-function box(
+/** Задаёт прямоугольный объём. */
+const box = (
   color: number,
   x: number,
   y: number,
@@ -30,7 +32,7 @@ function box(
   h: number,
   d: number,
   tilt = 0,
-) {
+) => {
   const geometry = new BoxGeometry(w, h, d).rotateX(tilt).translate(x, y, z)
   const tint = new Color(color)
   const rgb = new Float32Array(geometry.getAttribute('position').count * 3)
@@ -39,7 +41,8 @@ function box(
   return geometry
 }
 
-function makeSeats(material: MeshLambertMaterial) {
+/** Расставляет кресла в секторе. */
+const makeSeats = (material: MeshLambertMaterial) => {
   const chair = mergeGeometries([
     box(frame, 0, 0.23, 0, 0.1, 0.4, 0.14),
     box(upholstery, 0, 0.46, 0, 0.54, 0.11, 0.53),
@@ -59,7 +62,8 @@ function makeSeats(material: MeshLambertMaterial) {
   return row
 }
 
-function canopy(material: MeshLambertMaterial) {
+/** Формирует покрытие навеса. */
+const canopy = (material: MeshLambertMaterial) => {
   const back = depth / 2
   const radius = 0.75
   const profile = [new Vector2(back, 0)]
@@ -112,7 +116,8 @@ function canopy(material: MeshLambertMaterial) {
   return [cover, glass]
 }
 
-function technicalZone() {
+/** Размечает техническую зону. */
+const technicalZone = () => {
   const half = width / 2 + zoneMargin
   const near = 1 - equipment.bench.distanceFromLine
   const far = depth / 2 + 0.15
@@ -140,7 +145,8 @@ function technicalZone() {
   return new Mesh(mergeGeometries(pieces), new MeshBasicMaterial({ color: 0xe7eeed }))
 }
 
-export function createBench() {
+/** Собирает скамейку запасных. */
+export const createBench = () => {
   const bench = new Group()
   bench.name = 'Team bench'
   const material = new MeshLambertMaterial({ vertexColors: true })

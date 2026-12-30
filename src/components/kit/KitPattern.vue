@@ -1,19 +1,24 @@
 <script setup lang="ts">
+/** Выбирает шаблон футболки и параметры его рисунка. */
+
 import { computed } from 'vue'
-import {
-  currentTemplate,
-  setTemplate,
-  templates,
-  updateKit,
-  type FootballKitConfig,
-  type JerseyPatternConfig,
-  type PatternType,
-  type TemplateType,
-} from '../../game/player/kit/config'
-import KitColor from './KitColor.vue'
-import KitRange from './KitRange.vue'
-import KitSelect from './KitSelect.vue'
-import KitThumbnail from './KitThumbnail.vue'
+import { useI18n } from 'vue-i18n'
+
+import KitColor from '@/components/kit/KitColor.vue'
+import KitRange from '@/components/kit/KitRange.vue'
+import KitSelect from '@/components/kit/KitSelect.vue'
+import KitThumbnail from '@/components/kit/KitThumbnail.vue'
+
+import { currentTemplate, setTemplate, templates, updateKit } from '@/game/player/kit/config'
+
+import type {
+  FootballKitConfig,
+  JerseyPatternConfig,
+  PatternType,
+  TemplateType,
+} from '@/game/player/kit/config'
+
+const { t } = useI18n()
 
 const props = defineProps<{ kit: FootballKitConfig }>()
 const emit = defineEmits<{ change: [kit: FootballKitConfig] }>()
@@ -22,18 +27,42 @@ const pattern = computed(() => jersey.value.pattern)
 const type = computed(() => pattern.value.type)
 const current = computed(() => currentTemplate(props.kit))
 const labels: Record<TemplateType, string> = {
-  solid: 'Однотонная',
-  vertical: 'Вертикальные полосы',
-  horizontal: 'Горизонтальные полосы',
-  halves: 'Половины',
-  sash: 'Диагональ',
-  center: 'Полоса по центру',
-  chest: 'Полоса на груди',
-  contrast: 'Контрастные рукава',
-  checker: 'Шахматная',
-  gradient: 'Градиент',
-  pinstripes: 'Тонкие линии',
-  chevron: 'Шеврон',
+  get solid() {
+    return t('equipment.solid')
+  },
+  get vertical() {
+    return t('equipment.verticalStripes')
+  },
+  get horizontal() {
+    return t('equipment.horizontalStripes')
+  },
+  get halves() {
+    return t('equipment.halves')
+  },
+  get sash() {
+    return t('equipment.sash')
+  },
+  get center() {
+    return t('equipment.centreStripe')
+  },
+  get chest() {
+    return t('equipment.chestBand')
+  },
+  get contrast() {
+    return t('equipment.contrastSleeves')
+  },
+  get checker() {
+    return t('equipment.checkerboard')
+  },
+  get gradient() {
+    return t('equipment.gradient')
+  },
+  get pinstripes() {
+    return t('equipment.pinstripes')
+  },
+  get chevron() {
+    return t('equipment.chevron')
+  },
 }
 
 type Range = [
@@ -42,57 +71,61 @@ type Range = [
   min: number,
   max: number,
 ]
-const ranges: Partial<Record<PatternType, Range[]>> = {
+const ranges = computed<Partial<Record<PatternType, Range[]>>>(() => ({
   vertical: [
-    ['count', 'Количество полос', 2, 14],
-    ['width', 'Ширина пары полос', 50, 150],
-    ['ratio', 'Доля второго цвета', 10, 90],
-    ['offsetX', 'Смещение по горизонтали', -40, 40],
+    ['count', t('equipment.stripeCount'), 2, 14],
+    ['width', t('equipment.stripePairWidth'), 50, 150],
+    ['ratio', t('equipment.secondaryColourShare'), 10, 90],
+    ['offsetX', t('equipment.horizontalOffset'), -40, 40],
   ],
   horizontal: [
-    ['count', 'Количество полос', 2, 14],
-    ['width', 'Высота полосы', 10, 85],
-    ['gap', 'Расстояние между полосами', 10, 85],
-    ['offsetY', 'Смещение по вертикали', -40, 40],
+    ['count', t('equipment.stripeCount'), 2, 14],
+    ['width', t('equipment.stripeHeight'), 10, 85],
+    ['gap', t('equipment.stripeSpacing'), 10, 85],
+    ['offsetY', t('equipment.verticalOffset'), -40, 40],
   ],
-  halves: [['offsetX', 'Смещение границы от центра', -35, 35]],
+  halves: [['offsetX', t('equipment.boundaryOffsetFromCentre'), -35, 35]],
   sash: [
-    ['width', 'Ширина полосы', 4, 40],
-    ['offsetX', 'Смещение по горизонтали', -35, 35],
+    ['width', t('equipment.stripeWidth'), 4, 40],
+    ['offsetX', t('equipment.horizontalOffset'), -35, 35],
   ],
   center: [
-    ['width', 'Ширина полосы', 4, 50],
-    ['offsetX', 'Смещение от центра', -32, 32],
+    ['width', t('equipment.stripeWidth'), 4, 50],
+    ['offsetX', t('equipment.offsetFromCentre'), -32, 32],
   ],
   chest: [
-    ['offsetY', 'Положение от верха', 20, 75],
-    ['width', 'Ширина полосы', 4, 40],
+    ['offsetY', t('equipment.positionFromTop'), 20, 75],
+    ['width', t('equipment.stripeWidth'), 4, 40],
   ],
   checker: [
-    ['scale', 'Размер клеток', 50, 170],
-    ['offsetX', 'Смещение по горизонтали', -30, 30],
-    ['offsetY', 'Смещение по вертикали', -30, 30],
+    ['scale', t('equipment.squareSize'), 50, 170],
+    ['offsetX', t('equipment.horizontalOffset'), -30, 30],
+    ['offsetY', t('equipment.verticalOffset'), -30, 30],
   ],
   pinstripes: [
-    ['count', 'Количество линий', 3, 20],
-    ['width', 'Толщина линий', 4, 20],
-    ['gap', 'Расстояние между линиями', 30, 140],
+    ['count', t('equipment.lineCount'), 3, 20],
+    ['width', t('equipment.lineThickness'), 4, 20],
+    ['gap', t('equipment.lineSpacing'), 30, 140],
   ],
   chevron: [
-    ['offsetY', 'Положение от верха', 12, 48],
-    ['depth', 'Глубина шеврона', 4, 30],
-    ['width', 'Толщина полосы', 3, 20],
+    ['offsetY', t('equipment.positionFromTop'), 12, 48],
+    ['depth', t('equipment.chevronDepth'), 4, 30],
+    ['width', t('equipment.stripeThickness'), 3, 20],
   ],
-}
+}))
 
-function patch(changes: Partial<JerseyPatternConfig>) {
+/** Применяет частичное изменение. */
+const patch = (changes: Partial<JerseyPatternConfig>) => {
   emit('change', updateKit(props.kit, { jersey: { pattern: changes } }))
 }
 
 // Сохраняем пропорции клеток при изменении числа столбцов.
+/** Ограничивает число рядов снизу. */
 const minRows = (columns: number) => Math.max(3, Math.ceil(columns / 1.5))
+/** Ограничивает число рядов сверху. */
 const maxRows = (columns: number) => Math.min(18, Math.floor(columns * 1.5))
-function setColumns(columns: number) {
+/** Сохраняет пропорции клеток при изменении числа столбцов. */
+const setColumns = (columns: number) => {
   const rows = Math.min(maxRows(columns), Math.max(minRows(columns), pattern.value.rows))
   patch({ columns, rows })
 }
@@ -101,7 +134,7 @@ function setColumns(columns: number) {
 <template>
   <details open>
     <summary>
-      Рисунок <small>{{ labels[current] }}</small>
+      {{ t('equipment.pattern') }} <small>{{ labels[current] }}</small>
     </summary>
     <div class="fields">
       <div class="thumbnails">
@@ -109,6 +142,7 @@ function setColumns(columns: number) {
           v-for="id in templates"
           :key="id"
           v-memo="[
+            labels[id],
             kit.colors,
             jersey.color,
             jersey.sleeves,
@@ -127,7 +161,11 @@ function setColumns(columns: number) {
       <KitColor
         v-if="type === 'halves' || type === 'gradient'"
         :label="
-          type === 'halves' ? (pattern.invert ? 'Правая часть' : 'Левая часть') : 'Первый цвет'
+          type === 'halves'
+            ? pattern.invert
+              ? t('equipment.rightSide')
+              : t('equipment.leftSide')
+            : t('equipment.firstColour')
         "
         :value="kit.jersey.color"
         :colors="kit.colors"
@@ -136,7 +174,11 @@ function setColumns(columns: number) {
       <KitColor
         v-if="type !== 'solid'"
         :label="
-          type === 'halves' ? (pattern.invert ? 'Левая часть' : 'Правая часть') : 'Второй цвет'
+          type === 'halves'
+            ? pattern.invert
+              ? t('equipment.leftSide')
+              : t('equipment.rightSide')
+            : t('equipment.secondColour')
         "
         :value="pattern.color"
         :colors="kit.colors"
@@ -144,7 +186,7 @@ function setColumns(columns: number) {
       />
       <KitColor
         v-if="type === 'solid'"
-        label="Рукава"
+        :label="t('editor.sleeves')"
         :value="kit.jersey.sleeves.color"
         :colors="kit.colors"
         @change="emit('change', updateKit(kit, { jersey: { sleeves: { color: $event } } }))"
@@ -152,31 +194,31 @@ function setColumns(columns: number) {
 
       <KitSelect
         v-if="type === 'sash'"
-        label="Направление"
+        :label="t('laboratory.direction')"
         :value="pattern.direction === 'reverse' ? 'reverse' : 'diagonal'"
-        :options="{ diagonal: 'Слева направо', reverse: 'Справа налево' }"
+        :options="{ diagonal: t('equipment.leftToRight'), reverse: t('equipment.rightToLeft') }"
         @change="patch({ direction: $event })"
       />
       <template v-if="type === 'gradient'">
         <KitSelect
-          label="Направление"
+          :label="t('laboratory.direction')"
           :value="pattern.direction === 'reverse' ? 'diagonal' : pattern.direction"
           :options="{
-            vertical: 'По вертикали',
-            horizontal: 'По горизонтали',
-            diagonal: 'По диагонали',
+            vertical: t('equipment.vertical'),
+            horizontal: t('equipment.horizontal'),
+            diagonal: t('equipment.diagonal'),
           }"
           @change="patch({ direction: $event })"
         />
         <KitRange
-          label="Начало перехода"
+          :label="t('equipment.gradientStart')"
           :value="pattern.start"
           :min="0"
           :max="pattern.end - 1"
           @change="patch({ start: $event })"
         />
         <KitRange
-          label="Конец перехода"
+          :label="t('equipment.gradientEnd')"
           :value="pattern.end"
           :min="pattern.start + 1"
           :max="100"
@@ -185,7 +227,7 @@ function setColumns(columns: number) {
       </template>
       <template v-if="type === 'checker'">
         <KitRange
-          label="Клеток по горизонтали"
+          :label="t('equipment.squaresAcross')"
           :value="pattern.columns"
           :min="3"
           :max="18"
@@ -193,7 +235,7 @@ function setColumns(columns: number) {
           @change="setColumns"
         />
         <KitRange
-          label="Клеток по вертикали"
+          :label="t('equipment.squaresDown')"
           :value="pattern.rows"
           :min="minRows(pattern.columns)"
           :max="maxRows(pattern.columns)"
@@ -220,7 +262,7 @@ function setColumns(columns: number) {
           :checked="pattern.invert"
           @change="patch({ invert: !pattern.invert })"
         />
-        {{ type === 'gradient' ? 'Обратное направление' : 'Поменять цвета местами' }}
+        {{ type === 'gradient' ? t('equipment.reverseDirection') : t('equipment.swapColours') }}
       </label>
       <label v-if="type === 'pinstripes' || type === 'chevron'" class="check">
         <input
@@ -228,7 +270,7 @@ function setColumns(columns: number) {
           :checked="pattern.double"
           @change="patch({ double: !pattern.double })"
         />
-        {{ type === 'chevron' ? 'Двойной шеврон' : 'Двойные линии' }}
+        {{ type === 'chevron' ? t('equipment.doubleChevron') : t('equipment.doubleLines') }}
       </label>
       <template v-if="['sash', 'center', 'chest', 'chevron'].includes(type)">
         <label class="check">
@@ -237,17 +279,17 @@ function setColumns(columns: number) {
             :checked="pattern.border"
             @change="patch({ border: !pattern.border })"
           />
-          Окантовка
+          {{ t('equipment.edging') }}
         </label>
         <template v-if="pattern.border">
           <KitColor
-            label="Окантовка"
+            :label="t('equipment.edging')"
             :value="pattern.borderColor"
             :colors="kit.colors"
             @change="patch({ borderColor: $event })"
           />
           <KitRange
-            label="Ширина окантовки"
+            :label="t('equipment.edgingWidth')"
             :value="pattern.borderWidth"
             :min="0.5"
             :max="5"

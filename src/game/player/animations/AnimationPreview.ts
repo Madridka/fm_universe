@@ -1,8 +1,9 @@
+import { DemoMovement } from '@/game/player/animations/DemoMovement'
+
+import type { AnimationMarkers } from '@/game/player/animations/AnimationMarkers'
+import type { AnimationCommand, AnimationView } from '@/game/player/animations/AnimationView'
+import type { PlayerAnimation } from '@/game/player/animations/PlayerAnimation'
 import type { Group } from 'three'
-import type { AnimationMarkers } from './AnimationMarkers'
-import type { AnimationCommand, AnimationView } from './AnimationView'
-import { DemoMovement } from './DemoMovement'
-import type { PlayerAnimation } from './PlayerAnimation'
 
 // Состояние инструментов редактора, отдельно от кинематики футболиста.
 export class AnimationPreview {
@@ -22,6 +23,7 @@ export class AnimationPreview {
     private markers: AnimationMarkers,
   ) {}
 
+  /** Формирует представление текущего режима. */
   view(): AnimationView {
     const { animation, demo } = this
     return {
@@ -47,12 +49,14 @@ export class AnimationPreview {
     }
   }
 
+  /** Передаёт команду перемещения. */
   private move(distance: number) {
     if (!this.straight) return
     this.demo.advance(this.group.position, this.group.rotation.y, distance)
     if (this.demo.finished) this.animation.pause()
   }
 
+  /** Обновляет состояние текущего кадра. */
   update(dt: number) {
     const start = this.diagnostics ? performance.now() : 0
     const distance = this.animation.update(dt * this.rate)
@@ -69,6 +73,7 @@ export class AnimationPreview {
     return distance > 0
   }
 
+  /** Перезапускает текущий сценарий. */
   private restart(play: boolean) {
     this.demo.reset(this.group.position)
     this.animation.reset()
@@ -76,6 +81,7 @@ export class AnimationPreview {
     else this.animation.pause()
   }
 
+  /** Передаёт команду контроллеру выбранного режима. */
   command(command: AnimationCommand) {
     const { animation } = this
     switch (command.type) {

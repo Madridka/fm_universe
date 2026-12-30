@@ -1,6 +1,12 @@
-import { movementViews, type MovementView } from '../config/camera.config'
-import type { Diagnostics } from '../diagnostics/Diagnostics'
-import type { Shortcut } from './Shortcuts'
+import { movementViews } from '@/game/config/camera.config'
+
+import animationRu from '@/locales/ru/animation.json'
+import controlsRu from '@/locales/ru/controls.json'
+import laboratoryRu from '@/locales/ru/laboratory.json'
+
+import type { MovementView } from '@/game/config/camera.config'
+import type { Shortcut } from '@/game/core/Shortcuts'
+import type { Diagnostics } from '@/game/diagnostics/Diagnostics'
 
 type MovementBinding = Omit<Shortcut, 'enabled' | 'action'> & {
   enabled?: (tools: Diagnostics) => boolean
@@ -8,26 +14,29 @@ type MovementBinding = Omit<Shortcut, 'enabled' | 'action'> & {
 }
 
 const controls = {
-  KeyW: ['Вперёд', 'Движение вперёд'],
-  KeyS: ['Назад', 'Движение спиной'],
-  KeyA: ['Влево', 'Приставной шаг влево'],
-  KeyD: ['Вправо', 'Приставной шаг вправо'],
-  KeyQ: ['Поворот влево', 'Повернуть корпус влево'],
-  KeyE: ['Поворот вправо', 'Повернуть корпус вправо'],
-  ShiftLeft: ['Ускорение', 'Удерживать вместе с направлением'],
+  KeyW: [laboratoryRu.forward, controlsRu.moveForward],
+  KeyS: [laboratoryRu.back, controlsRu.moveBackward],
+  KeyA: [laboratoryRu.left, controlsRu.stepLeft],
+  KeyD: [laboratoryRu.right, controlsRu.stepRight],
+  KeyQ: [controlsRu.turnLeft, controlsRu.turnBodyLeft],
+  KeyE: [controlsRu.turnRight, controlsRu.turnBodyRight],
+  ShiftLeft: [controlsRu.sprintAlt, controlsRu.holdWithADirectionKey],
 }
 
+/** Обрабатывает ручное управление. */
 const manual = (tools: Diagnostics) => tools.movement?.single?.route === 'manual'
+/** Формирует команду для сценария. */
 const team = (tools: Diagnostics) => !!tools.movement?.team
 const views = Object.keys(movementViews) as MovementView[]
 export const movementBindings: MovementBinding[] = [
   ...views.map((value, i): MovementBinding => ({
     code: 'Digit' + (i + 1),
     label: movementViews[value],
-    description: value === 'all' || value === 'tactical' ? 'Обзор поля' : 'Следить за игроком',
+    description:
+      value === 'all' || value === 'tactical' ? controlsRu.pitchOverview : controlsRu.followPlayer,
     category: 'Камера',
-    enabled: (tools) => value !== 'all' || team(tools),
-    action: (tools) => tools.move({ type: 'camera', value }),
+    enabled: tools => value !== 'all' || team(tools),
+    action: tools => tools.move({ type: 'camera', value }),
   })),
   ...Object.entries(controls).map(([code, [label, description]]): MovementBinding => ({
     code,
@@ -44,10 +53,10 @@ export const movementBindings: MovementBinding[] = [
   ...[-1, 1].map((step): MovementBinding => ({
     code: step === 1 ? 'ArrowRight' : 'ArrowLeft',
     category: 'Движение',
-    label: step === 1 ? 'Следующий' : 'Предыдущий',
-    description: 'Выбрать игрока для камеры',
+    label: step === 1 ? controlsRu.next : controlsRu.previous,
+    description: controlsRu.selectCameraTarget,
     enabled: team,
-    action: (tools) => {
+    action: tools => {
       const count = tools.squad.count
       const index = tools.movement?.selected ?? 0
       tools.move({ type: 'select', value: (index + step + count) % count })
@@ -56,39 +65,40 @@ export const movementBindings: MovementBinding[] = [
   {
     code: 'KeyP',
     category: 'Движение',
-    label: 'Пауза',
-    description: 'Приостановить или продолжить',
-    action: (tools) => tools.move({ type: 'pause' }),
+    label: animationRu.pause,
+    description: controlsRu.pauseOrResume,
+    action: tools => tools.move({ type: 'pause' }),
   },
   {
     code: 'KeyP',
     shift: true,
     category: 'Движение',
-    label: 'В начало',
-    description: 'Вернуть на старт с паузой',
-    action: (tools) => tools.move({ type: 'home' }),
+    label: laboratoryRu.rewind,
+    description: controlsRu.returnToStartAndPause,
+    action: tools => tools.move({ type: 'home' }),
   },
   {
     code: 'KeyX',
     category: 'Движение',
-    label: 'Разворот',
-    description: 'Повернуть корпус на 180°',
+    label: controlsRu.turnAround,
+    description: controlsRu.rotateBodyBy180,
     enabled: manual,
-    action: (tools) => tools.move({ type: 'turn', value: 180 }),
+    action: tools => tools.move({ type: 'turn', value: 180 }),
   },
   {
     code: 'Escape',
     category: 'Движение',
-    label: 'В редактор',
-    description: 'Выйти из демонстрации',
-    action: (tools) => tools.exit(),
+    label: laboratoryRu.toEditor,
+    description: controlsRu.exitDemo,
+    action: tools => tools.exit(),
   },
 ]
 
-export function movementShortcuts(tools: Diagnostics): Shortcut[] {
+/** Собирает команды демонстрации движения. */
+export const movementShortcuts = (tools: Diagnostics): Shortcut[] => {
   return movementBindings.map(({ enabled, action, ...binding }) => ({
     ...binding,
     enabled: enabled && (() => enabled(tools)),
-    action: (event) => action(tools, event),
+    action: event => action(tools, event),
   }))
 }

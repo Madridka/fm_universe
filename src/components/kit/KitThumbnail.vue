@@ -1,7 +1,11 @@
 <script setup lang="ts">
+/** Перерисовывает образец футболки на Canvas при смене комплекта. */
+
 import { ref, watchEffect } from 'vue'
-import type { FootballKitConfig } from '../../game/player/kit/config'
-import { drawKitThumbnail } from '../../game/player/kit/patterns'
+
+import { drawKitThumbnail } from '@/game/player/kit/patterns'
+
+import type { FootballKitConfig } from '@/game/player/kit/config'
 
 const props = defineProps<{ kit: FootballKitConfig; label: string; selected: boolean }>()
 const canvas = ref<HTMLCanvasElement>()

@@ -1,4 +1,4 @@
-import type { BodyType } from './player.config'
+import type { BodyType } from '@/game/player/player.config'
 
 // Размеры в метрах для игрока 185 см / 80 кг. Ширина плеч измерена между
 // суставами. Радиусы сечений заданы до припуска ткани, углы — в градусах.

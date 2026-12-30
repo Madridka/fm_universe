@@ -1,4 +1,5 @@
 import { MathUtils } from 'three'
+
 import {
   athleticBody,
   bicepsLevel,
@@ -6,24 +7,27 @@ import {
   reach,
   sleeveFit,
   upperArmLength,
-} from '../body.config'
-import type { PlayerRig, Limb } from '../PlayerSkeleton'
-import { paintUV } from '../materials/PlayerPalette'
-import type { ArmEquipment } from './ArmEquipment'
-import { addGoalkeeperGlove } from './GloveGeometry'
-import type { Surface, Point } from './Surface'
+} from '@/game/player/body.config'
+import { addGoalkeeperGlove } from '@/game/player/geometry/GloveGeometry'
+import { paintUV } from '@/game/player/materials/PlayerPalette'
+
+import type { ArmEquipment } from '@/game/player/geometry/ArmEquipment'
+import type { Point, Surface } from '@/game/player/geometry/Surface'
+import type { Limb, PlayerRig } from '@/game/player/PlayerSkeleton'
 
 // На запястье размер сечения согласован с кистью для любой комплекции.
-export function armScaleAt({ size }: PlayerRig, d: number) {
+/** Согласует масштаб руки с запястьем. */
+export const armScaleAt = ({ size }: PlayerRig, d: number) => {
   return MathUtils.lerp(size.build.arms, 1, MathUtils.smoothstep(d, upperArmLength, reach))
 }
 
-function armBinding(
+/** Распределяет влияние костей вдоль руки. */
+const armBinding = (
   { shoulder, upperArm, foreArm, hand }: Limb,
   d: number,
   z: number,
   clavicle: number,
-): Point['skin'] {
+): Point['skin'] => {
   if (clavicle > 0) return [shoulder, upperArm, 1 - clavicle]
   if (d >= 0.48) return [foreArm, hand, MathUtils.smoothstep(d, 0.551, 0.623)]
 
@@ -34,7 +38,8 @@ function armBinding(
 
 // Расстояние d задано в профиле эталона. Интерполируем по суставам
 // исходной позы даже при смене формы на уже анимированном скелете.
-export function armPoint(
+/** Вычисляет вершину руки в исходной позе. */
+export const armPoint = (
   rig: PlayerRig,
   limb: Limb,
   d: number,
@@ -43,7 +48,7 @@ export function armPoint(
   shade: number,
   distance = d,
   clavicle = 0,
-): Point {
+): Point => {
   const { sign, bindShoulder, bindElbow, bindWrist } = limb
   const upper = d < upperArmLength
   const start = upper ? bindShoulder : bindElbow
@@ -65,17 +70,38 @@ export function armPoint(
   }
 }
 
-export function addArm(
+/** Строит сетку руки с привязкой к суставам. */
+export const addArm = (
   surface: Surface,
   rig: PlayerRig,
   limb: Limb,
   { sleeveType, gloves, thermal, layers, cuffInset }: ArmEquipment,
-) {
+) => {
+  /** Строит поверхность кожи. */
+  const skin = (rows: number[][], uv: [number, number], close = false) => {
+    surface.rings(
+      rows,
+      12,
+      ([d, radius, front, back, relief = 0, shade = 1], a) => {
+        const scale = armScaleAt(rig, d)
+        const sin = Math.sin(a),
+          cos = Math.cos(a)
+        // Асимметрия контуров сохраняет центр тяжести кольца на оси кости.
+        const r = radius * sin + relief * (2 * sin * sin - 1)
+        const z = cos * (cos > 0 ? front : back) - (front - back) / Math.PI
+        return { ...armPoint(rig, limb, d, r * scale, z * scale, shade), uv }
+      },
+      sign < 0,
+      close,
+    )
+  }
+
   const { sign } = limb
   const long = sleeveType === 'long'
   const keeper = gloves !== 'none' && gloves !== 'field'
   const handUV = gloves === 'field' ? paintUV.glove : paintUV.skin
-  function point(d: number, r: number, z: number, shade = 1): Point {
+  /** Строит точку поверхности. */
+  const point = (d: number, r: number, z: number, shade = 1): Point => {
     return { ...armPoint(rig, limb, d, r, z, shade), uv: handUV }
   }
   // Продольная координата, радиус, глубина спереди и сзади, рельеф
@@ -100,23 +126,7 @@ export function addArm(
     [bicepsLevel + 0.016, 0.049, 0.053, 0.055, 0, 0.9],
     [biceps, upperArmRadius, upperArmDepth, upperArmDepth, 0, 0.68],
   ]
-  function skin(rows: number[][], uv: [number, number], close = false) {
-    surface.rings(
-      rows,
-      12,
-      ([d, radius, front, back, relief = 0, shade = 1], a) => {
-        const scale = armScaleAt(rig, d)
-        const sin = Math.sin(a),
-          cos = Math.cos(a)
-        // Асимметрия контуров сохраняет центр тяжести кольца на оси кости.
-        const r = radius * sin + relief * (2 * sin * sin - 1)
-        const z = cos * (cos > 0 ? front : back) - (front - back) / Math.PI
-        return { ...armPoint(rig, limb, d, r * scale, z * scale, shade), uv }
-      },
-      sign < 0,
-      close,
-    )
-  }
+
   if (!keeper)
     skin(
       profile.filter(([d]) => d >= reach),

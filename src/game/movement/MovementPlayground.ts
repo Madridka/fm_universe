@@ -1,18 +1,21 @@
-import { pitch } from '../config/pitch.config'
-import { DemoMotor } from './DemoMotor'
-import { wrapAngle } from './PlayerMotion'
+import { pitch } from '@/game/config/pitch.config'
+import { DemoMotor } from '@/game/movement/DemoMotor'
+import { wrapAngle } from '@/game/movement/PlayerMotion'
+
+import controlsRu from '@/locales/ru/controls.json'
+import sceneRu from '@/locales/ru/scene.json'
 
 export const routes = {
-  straight: 'Прямой бег',
-  circle: 'Бег по окружности',
-  square: 'Бег по квадрату',
-  zigzag: 'Зигзаг',
-  shuttle: 'Челночный бег',
-  stop: 'Разгон и остановка',
-  strafe: 'Приставной шаг',
-  backpedal: 'Спиной вперёд',
-  turn: 'Разворот на 180°',
-  defense: 'Защита точки',
+  straight: sceneRu.straightRun,
+  circle: sceneRu.circleRun,
+  square: sceneRu.squareRun,
+  zigzag: sceneRu.zigzag,
+  shuttle: sceneRu.shuttleRun,
+  stop: sceneRu.accelerateAndStop,
+  strafe: sceneRu.sidestep,
+  backpedal: controlsRu.backpedal,
+  turn: sceneRu.value180Turn,
+  defense: sceneRu.defendAPoint,
 } as const
 
 export type Route = keyof typeof routes
@@ -99,22 +102,26 @@ export class MovementPlayground extends DemoMotor {
     return this.targetFacing
   }
 
+  /** Начинает выбранный сценарий. */
   start(route: Route | 'manual') {
     this.route = route
     this.home()
     this.play()
   }
 
+  /** Приостанавливает продвижение текущего сценария. */
   pause() {
     this.keys.clear()
     this.paused = true
   }
 
+  /** Запускает воспроизведение выбранного движения. */
   play() {
     if (this.finished) this.home()
     this.paused = false
   }
 
+  /** Останавливает активный сценарий. */
   stop() {
     this.keys.clear()
     this.halt()
@@ -122,10 +129,12 @@ export class MovementPlayground extends DemoMotor {
     this.paused = false
   }
 
+  /** Повторяет выбранный сценарий с начала. */
   repeat() {
     this.start(this.route)
   }
 
+  /** Ставит демонстрацию на паузу и возвращает игрока в начало маршрута. */
   home() {
     const { route } = this
     this.pause()
@@ -142,14 +151,17 @@ export class MovementPlayground extends DemoMotor {
     }
   }
 
+  /** Изменяет ориентацию на заданный угол. */
   turnBy(radians: number) {
     this.face(this.targetFacing + radians)
   }
 
+  /** Задаёт абсолютное направление корпуса в радианах, игнорируя нечисловой ввод. */
   face(absoluteRadians: number) {
     if (Number.isFinite(absoluteRadians)) this.targetFacing = wrapAngle(absoluteRadians)
   }
 
+  /** Обновляет состояние за прошедшее время. */
   tick(dt: number) {
     if (this.paused || !(dt > 0) || !Number.isFinite(dt)) return
     const s = this.state
@@ -177,6 +189,7 @@ export class MovementPlayground extends DemoMotor {
     s.turnRate = turn / dt
   }
 
+  /** Обрабатывает ручное управление. */
   private manual(dt: number) {
     const { keys, mode, state } = this
     const x = Number(keys.has('KeyA')) - Number(keys.has('KeyD'))
@@ -200,6 +213,7 @@ export class MovementPlayground extends DemoMotor {
     this.update(dt, course, x || z ? speed : 0, this.targetFacing)
   }
 
+  /** Строит круговую траекторию. */
   private circle(dt: number) {
     const { positionX: x, positionZ: z } = this.state
     const angle = Math.atan2(z, -x)
@@ -214,10 +228,12 @@ export class MovementPlayground extends DemoMotor {
     this.finished = remaining < arrival && !this.currentSpeed
   }
 
+  /** Определяет движение вперёд относительно корпуса. */
   private isForward(route: Path) {
     return route !== 'strafe' && route !== 'backpedal' && route !== 'defense'
   }
 
+  /** Определяет траекторию перемещения. */
   private path(dt: number, route: Path) {
     const { positionX: x, positionZ: z, facingAngle } = this.state
     if (this.wait > 0) {

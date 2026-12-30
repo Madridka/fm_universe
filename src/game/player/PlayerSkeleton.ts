@@ -1,4 +1,5 @@
 import { Bone, MathUtils, Skeleton, Vector3 } from 'three'
+
 import {
   athleticBody,
   bicepsLevel,
@@ -6,8 +7,9 @@ import {
   foreArmLength,
   reach,
   upperArmLength,
-} from './body.config'
-import type { PlayerAppearance } from './player.config'
+} from '@/game/player/body.config'
+
+import type { PlayerAppearance } from '@/game/player/player.config'
 
 export const bindHeight = 1.85
 export const armAngle = 0.64
@@ -17,7 +19,8 @@ export const ankleZ = -0.055
 const pelvis = 0.975
 const collar = 1.536
 
-function proportions({ height, weight, bodyType, shoulders }: PlayerAppearance) {
+/** Определяет пропорции тела. */
+const proportions = ({ height, weight, bodyType, shoulders }: PlayerAppearance) => {
   const { shoulder, ...build } = builds[bodyType]
   const mass = Math.min(1.09, Math.max(0.92, Math.sqrt(weight / 80)))
   for (const key of Object.keys(build) as (keyof typeof build)[]) build[key] *= mass
@@ -46,13 +49,15 @@ function proportions({ height, weight, bodyType, shoulders }: PlayerAppearance) 
   const thighLength = 0.44 * legScale
   const hipHeight = ankle + 2 * thighLength
   const hipX = 0.103 * build.hips
-  function level(y: number) {
+  /** Определяет уровень профиля. */
+  const level = (y: number) => {
     if (y <= ankle) return y
     if (y < pelvis) return ankle + (y - ankle) * legScale
     if (y < collar) return hipHeight + (y - pelvis) * torsoScale
     return y + delta
   }
-  function legCenter(y: number) {
+  /** Находит центр сечения ноги. */
+  const legCenter = (y: number) => {
     return ankleX + ((y - ankle) * (hipX - ankleX)) / (pelvis - ankle)
   }
   return {
@@ -75,9 +80,11 @@ function proportions({ height, weight, bodyType, shoulders }: PlayerAppearance) 
 
 export type Joint = Bone & { index: number }
 
-export function createRig(appearance: PlayerAppearance) {
+/** Строит иерархию костей в исходной позе. */
+export const createRig = (appearance: PlayerAppearance) => {
   const bones: Joint[] = []
-  function joint(name: string, parent: Bone | null, x: number, y: number, z: number) {
+  /** Задаёт положение сустава. */
+  const joint = (name: string, parent: Bone | null, x: number, y: number, z: number) => {
     const bone = Object.assign(new Bone(), { index: bones.length })
     bone.name = name
     bone.position.set(x, y, z)
@@ -95,7 +102,7 @@ export function createRig(appearance: PlayerAppearance) {
   const neck = joint('Neck', chest, 0, 0.238 * torsoScale, 0.006)
   const head = joint('Head', neck, 0, 0.114, 0.017)
 
-  const sides = [1, -1].map((sign) => {
+  const sides = [1, -1].map(sign => {
     const side = sign > 0 ? 'Left' : 'Right'
     const clavicleX = sign * 0.066 * build.neck
     const shoulder = joint(side + 'Shoulder', chest, clavicleX, 0.197 * torsoScale, 0.006)

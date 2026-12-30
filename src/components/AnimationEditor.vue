@@ -1,57 +1,81 @@
 <script setup lang="ts">
-import { animationLabels, stateLabels } from '../game/core/AnimationShortcuts'
+/** Управляет воспроизведением поз и диагностическими метками выбранного игрока. */
+
+import { useI18n } from 'vue-i18n'
+
+import { animationLabels, stateLabels } from '@/game/core/AnimationShortcuts'
+import { translateLabel } from '@/i18n'
+
 import type {
   AnimationCommand,
   AnimationView,
   Marker,
-} from '../game/player/animations/AnimationView'
+} from '@/game/player/animations/AnimationView'
+
+const { t } = useI18n()
 
 defineProps<{ view: AnimationView; team: boolean }>()
 const emit = defineEmits<{ command: [command: AnimationCommand]; demo: [team: boolean] }>()
 const rates = [0.1, 0.25, 0.5, 1, 1.5, 2]
-const support = { left: 'Левая', right: 'Правая', both: 'Обе', flight: 'Полёт' }
+const support = {
+  get left() {
+    return t('animation.left')
+  },
+  get right() {
+    return t('animation.right')
+  },
+  get both() {
+    return t('animation.both')
+  },
+  get flight() {
+    return t('animation.airborne')
+  },
+}
 const markers = {
-  skeleton: 'Скелет',
-  joints: 'Центры суставов',
-  contacts: 'Контакты стоп',
-  direction: 'Направление движения',
-  surface: 'Опорная поверхность',
+  skeleton: t('animation.skeleton'),
+  joints: t('animation.jointCentres'),
+  contacts: t('animation.footContacts'),
+  direction: t('animation.movementDirection'),
+  surface: t('animation.groundPlane'),
 } satisfies Record<Marker, string>
 
-function slide(type: 'speed' | 'phase', event: Event) {
+/** Передаёт скорость или фазу с ползунка в контроллер анимации. */
+const slide = (type: 'speed' | 'phase', event: Event) => {
   emit('command', { type, value: (event.target as HTMLInputElement).valueAsNumber })
 }
 </script>
 
 <template>
-  <section class="animation-editor" aria-label="Анимации">
+  <section class="animation-editor" :aria-label="t('animation.animations')">
     <div class="fields">
-      <button class="primary" @click="emit('demo', false)">Тестирование движения</button>
-      <button @click="emit('demo', true)">Team Movement Demo · 22 игрока</button>
+      <button class="primary" @click="emit('demo', false)">
+        {{ t('animation.movementTesting') }}
+      </button>
+      <button @click="emit('demo', true)">{{ t('animation.teamMovementDemo22Players') }}</button>
     </div>
     <div class="fields">
-      <div class="poses modes" role="group" aria-label="Состояние">
+      <div class="poses modes tw:grid" role="group" :aria-label="t('animation.state')">
         <button
           v-for="(label, value) in animationLabels"
           :key="value"
           :aria-pressed="view.choice === value"
           @click="emit('command', { type: 'state', value })"
         >
-          {{ label }}
+          {{ translateLabel(label) }}
         </button>
       </div>
       <label>
         <span class="row">
-          Скорость
+          {{ t('animation.speed') }}
           <strong
-            >{{ view.targetSpeed.toFixed(1) }} м/с ·
-            {{ (view.targetSpeed * 3.6).toFixed(1) }} км/ч</strong
+            >{{ view.targetSpeed.toFixed(1) }} {{ t('animation.mS') }}
+            {{ (view.targetSpeed * 3.6).toFixed(1) }} {{ t('animation.kmH') }}</strong
           >
         </span>
         <input
           type="range"
-          aria-label="Скорость перемещения, м/с"
-          title="Изменение скорости включает автовыбор"
+          :aria-label="t('animation.movementSpeedMS')"
+          :title="t('animation.changingSpeedEnablesAutomaticSelection')"
           min="0"
           max="10"
           step="0.1"
@@ -59,7 +83,7 @@ function slide(type: 'speed' | 'phase', event: Event) {
           @input="slide('speed', $event)"
         />
       </label>
-      <div class="row modes" role="group" aria-label="Скорость воспроизведения">
+      <div class="row modes" role="group" :aria-label="t('animation.playbackSpeed')">
         <button
           v-for="value in rates"
           :key="value"
@@ -71,27 +95,33 @@ function slide(type: 'speed' | 'phase', event: Event) {
       </div>
       <div class="row transport">
         <button class="primary" @click="emit('command', { type: view.paused ? 'play' : 'pause' })">
-          {{ !view.paused ? 'Пауза' : view.finished || !view.phase ? 'Запуск' : 'Продолжить' }}
+          {{
+            !view.paused
+              ? t('animation.pause')
+              : view.finished || !view.phase
+                ? t('animation.start')
+                : t('animation.continue')
+          }}
         </button>
         <button
           :disabled="!view.paused || view.finished"
           @click="emit('command', { type: 'step' })"
         >
-          +1 кадр
+          {{ t('animation.value1Frame') }}
         </button>
-        <button title="Остановить и вернуть в начало" @click="emit('command', { type: 'reset' })">
-          Сброс
+        <button :title="t('animation.stopAndRewind')" @click="emit('command', { type: 'reset' })">
+          {{ t('animation.reset') }}
         </button>
       </div>
       <label>
         <span class="row">
-          Фаза цикла
-          <small v-if="!view.paused">Меняется на паузе</small>
+          {{ t('animation.cyclePhase') }}
+          <small v-if="!view.paused">{{ t('animation.adjustWhilePaused') }}</small>
           <strong>{{ (view.phase * 100).toFixed(1) }}%</strong>
         </span>
         <input
           type="range"
-          aria-label="Фаза цикла"
+          :aria-label="t('animation.cyclePhase')"
           min="0"
           max="1"
           step="0.001"
@@ -102,22 +132,22 @@ function slide(type: 'speed' | 'phase', event: Event) {
       </label>
     </div>
     <div class="fields">
-      <div class="row modes" role="group" aria-label="Демонстрация">
+      <div class="row modes" role="group" :aria-label="t('animation.demo')">
         <button
           :aria-pressed="!view.straight"
           @click="view.straight && emit('command', { type: 'mode' })"
         >
-          На месте
+          {{ t('animation.inPlace') }}
         </button>
         <button
           :aria-pressed="view.straight"
           :disabled="team"
           @click="!view.straight && emit('command', { type: 'mode' })"
         >
-          По прямой
+          {{ t('animation.straightLine') }}
         </button>
       </div>
-      <span v-if="team">Для движения по прямой выберите «Игрок» (6).</span>
+      <span v-if="team">{{ t('animation.selectPlayer6ToMoveIn') }}</span>
       <template v-if="view.straight">
         <label class="check">
           <input
@@ -125,11 +155,16 @@ function slide(type: 'speed' | 'phase', event: Event) {
             :checked="view.follow"
             @change="emit('command', { type: 'follow' })"
           />
-          Камера следует за игроком (5 и 6)
+          {{ t('animation.followPlayer5And6') }}
         </label>
         <div class="row">
-          <span>{{ view.finished ? 'Финиш' : 'Пройдено' }} · {{ view.distance.toFixed(2) }} м</span>
-          <button @click="emit('command', { type: 'repeat' })">Повторить проход</button>
+          <span
+            >{{ view.finished ? t('animation.finish') : t('animation.distanceTravelled') }} ·
+            {{ view.distance.toFixed(2) }} {{ t('animation.m') }}</span
+          >
+          <button @click="emit('command', { type: 'repeat' })">
+            {{ t('animation.repeatRun') }}
+          </button>
         </div>
       </template>
     </div>
@@ -140,25 +175,29 @@ function slide(type: 'speed' | 'phase', event: Event) {
           :checked="view.diagnostics"
           @change="emit('command', { type: 'diagnostics' })"
         />
-        Показатели анимации
+        {{ t('animation.animationMetrics') }}
       </label>
-      <dl v-if="view.diagnostics">
-        <dt>Состояние</dt>
-        <dd>{{ stateLabels[view.state] }}</dd>
-        <dt>Цель</dt>
-        <dd>{{ stateLabels[view.target] }}</dd>
-        <dt>Вес цели</dt>
-        <dd>{{ (view.blend * 100).toFixed(0) }}%</dd>
-        <dt>Скорость</dt>
-        <dd>{{ view.speed.toFixed(2) }} м/с</dd>
-        <dt>Частота шагов</dt>
-        <dd>{{ view.cadence.toFixed(2) }} шаг/с</dd>
-        <dt>Длина шага</dt>
-        <dd>{{ view.stepLength.toFixed(2) }} м</dd>
-        <dt>Опорная нога</dt>
-        <dd>{{ support[view.support] }}</dd>
-        <dt>Обновление</dt>
-        <dd>{{ view.updateMs.toFixed(3) }} мс</dd>
+      <dl class="tw:m-0 tw:grid tw:rounded-md tw:px-2.5 tw:py-2" v-if="view.diagnostics">
+        <dt>{{ t('animation.state') }}</dt>
+        <dd class="tw:m-0 tw:text-right">{{ translateLabel(stateLabels[view.state]) }}</dd>
+        <dt>{{ t('animation.target') }}</dt>
+        <dd class="tw:m-0 tw:text-right">{{ translateLabel(stateLabels[view.target]) }}</dd>
+        <dt>{{ t('animation.targetWeight') }}</dt>
+        <dd class="tw:m-0 tw:text-right">{{ (view.blend * 100).toFixed(0) }}%</dd>
+        <dt>{{ t('animation.speed') }}</dt>
+        <dd class="tw:m-0 tw:text-right">{{ view.speed.toFixed(2) }} {{ t('animation.mSAlt') }}</dd>
+        <dt>{{ t('animation.stepRate') }}</dt>
+        <dd class="tw:m-0 tw:text-right">
+          {{ view.cadence.toFixed(2) }} {{ t('animation.stepsS') }}
+        </dd>
+        <dt>{{ t('animation.stepLength') }}</dt>
+        <dd class="tw:m-0 tw:text-right">
+          {{ view.stepLength.toFixed(2) }} {{ t('animation.m') }}
+        </dd>
+        <dt>{{ t('animation.supportingFoot') }}</dt>
+        <dd class="tw:m-0 tw:text-right">{{ support[view.support] }}</dd>
+        <dt>{{ t('animation.update') }}</dt>
+        <dd class="tw:m-0 tw:text-right">{{ view.updateMs.toFixed(3) }} {{ t('animation.ms') }}</dd>
       </dl>
       <label v-for="(label, value) in markers" :key="value" class="check">
         <input
@@ -166,7 +205,7 @@ function slide(type: 'speed' | 'phase', event: Event) {
           :checked="view.markers[value]"
           @change="emit('command', { type: 'marker', value })"
         />
-        {{ label }}
+        {{ translateLabel(label) }}
       </label>
     </div>
   </section>
@@ -184,7 +223,6 @@ function slide(type: 'speed' | 'phase', event: Event) {
   border-top: 1px solid var(--line);
 }
 .poses {
-  display: grid;
   grid-template-columns: repeat(3, 1fr);
 }
 .poses button:last-child {
@@ -224,17 +262,11 @@ strong {
   cursor: pointer;
 }
 dl {
-  display: grid;
   grid-template-columns: 1fr auto;
-  margin: 0;
-  padding: 8px 10px;
   border: 1px solid var(--line);
-  border-radius: 6px;
   gap: 3px;
 }
 dd {
-  margin: 0;
-  text-align: right;
   color: var(--teal);
 }
 </style>

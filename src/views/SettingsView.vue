@@ -1,22 +1,37 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+/** Управляет вкладками настроек, выбором языка и подтверждением сброса. */
+
 import { storeToRefs } from 'pinia'
-import PageLayout from '../components/layout/PageLayout.vue'
-import ControlsSettings from '../components/settings/ControlsSettings.vue'
-import SettingSwitch from '../components/settings/SettingSwitch.vue'
-import ThemeSelector from '../components/settings/ThemeSelector.vue'
-import { settingsText as text } from '../components/settings/text'
-import { pages } from '../config/menuItems'
-import { useFullscreen } from '../composables/useFullscreen'
+import { computed, ref } from 'vue'
+
+import PageLayout from '@/components/layout/PageLayout.vue'
+import ControlsSettings from '@/components/settings/ControlsSettings.vue'
+import SettingSwitch from '@/components/settings/SettingSwitch.vue'
+import ThemeSelector from '@/components/settings/ThemeSelector.vue'
+
 import {
   interfaceScales,
   pixelRatioLimits,
   renderScales,
   shadowResolutions,
   useSettingsStore,
-} from '../stores/settings'
+} from '@/stores/settings'
+
+import { useFullscreen } from '@/composables/useFullscreen'
+
+import { settingsText as text } from '@/components/settings/text'
+import { translateLabel } from '@/i18n'
+
+import { pages } from '@/config/menuItems'
 
 type Tab = keyof typeof text.tabs
+
+/** Восстанавливает исходное состояние. */
+const reset = () => {
+  settings.reset(resetScope.value)
+  confirmReset.value?.close()
+}
+
 const tabs = Object.keys(text.tabs) as Tab[]
 const tab = ref<Tab>('interface')
 const settings = useSettingsStore()
@@ -30,21 +45,17 @@ const resetScope = computed(() =>
 )
 const resetLabel = computed(() => text.reset[resetScope.value ?? 'all'])
 
-function moveTab(step: number) {
+/** Циклически переключает вкладку и переносит фокус. */
+const moveTab = (step: number) => {
   tab.value = tabs[(tabs.indexOf(tab.value) + step + tabs.length) % tabs.length]
   document.getElementById('tab-' + tab.value)?.focus()
-}
-
-function reset() {
-  settings.reset(resetScope.value)
-  confirmReset.value?.close()
 }
 </script>
 
 <template>
   <PageLayout :title="text.title">
     <div
-      class="tabs"
+      class="tabs tw:flex tw:overflow-auto"
       role="tablist"
       :aria-label="text.title"
       @keydown.left.exact.prevent="moveTab(-1)"
@@ -64,11 +75,23 @@ function reset() {
       </button>
     </div>
     <p v-if="settings.persistenceFailed" role="alert">{{ text.storageError }}</p>
-    <section id="settings-panel" role="tabpanel" :aria-labelledby="'tab-' + tab">
+    <section
+      class="tw:mx-0 tw:my-5.5"
+      id="settings-panel"
+      role="tabpanel"
+      :aria-labelledby="'tab-' + tab"
+    >
       <template v-if="tab === 'interface'">
-        <h2>{{ text.themes }}</h2>
+        <h2 class="tw:font-semibold">{{ text.themes }}</h2>
         <ThemeSelector v-model="ui.mainMenuTheme" />
-        <div class="rows interface-options">
+        <div class="rows interface-options tw:mt-5">
+          <label class="row">
+            {{ $t('settings.language') }}
+            <select v-model="ui.language">
+              <option value="ru">{{ $t('settings.russian') }}</option>
+              <option value="en">{{ $t('settings.english') }}</option>
+            </select>
+          </label>
           <label class="row">
             {{ text.interface.scale }}
             <select v-model="ui.scale">
@@ -92,7 +115,7 @@ function reset() {
         </div>
       </template>
       <template v-else-if="tab === 'graphics'">
-        <h2>{{ text.graphics.title }}</h2>
+        <h2 class="tw:font-semibold">{{ text.graphics.title }}</h2>
         <div class="rows">
           <label class="row">
             {{ text.graphics.scale }}
@@ -121,7 +144,7 @@ function reset() {
             </select>
           </label>
         </div>
-        <h2>{{ text.graphics.stadium }}</h2>
+        <h2 class="tw:font-semibold">{{ text.graphics.stadium }}</h2>
         <div class="rows">
           <SettingSwitch v-model="graphics.audience">{{ text.graphics.audience }}</SettingSwitch>
           <SettingSwitch v-model="graphics.animateAudience" :disabled="!graphics.audience">{{
@@ -135,7 +158,7 @@ function reset() {
       </template>
       <ControlsSettings v-else-if="tab === 'controls'" />
       <template v-else>
-        <h2>{{ text.developer.title }}</h2>
+        <h2 class="tw:font-semibold">{{ text.developer.title }}</h2>
         <div class="rows">
           <SettingSwitch v-model="developer.showTools">{{
             text.developer.showTools
@@ -153,7 +176,7 @@ function reset() {
             class="row laboratory"
             :to="{ name: 'football-database' }"
           >
-            {{ pages.database }}
+            {{ translateLabel(pages.database) }}
             <span aria-hidden="true">→</span>
           </RouterLink>
           <div class="row">
@@ -163,7 +186,7 @@ function reset() {
       </template>
       <button
         v-if="tab !== 'controls'"
-        class="action"
+        class="action tw:px-3.5 tw:py-2"
         aria-haspopup="dialog"
         @click="confirmReset?.showModal()"
       >
@@ -171,13 +194,15 @@ function reset() {
       </button>
     </section>
     <dialog ref="confirmReset" aria-labelledby="confirm-title" @keydown.stop>
-      <h2 id="confirm-title">{{ resetLabel }}?</h2>
+      <h2 class="tw:font-semibold" id="confirm-title">{{ resetLabel }}?</h2>
       <p>{{ text.reset.message }}</p>
-      <footer>
-        <button class="action" autofocus @click="confirmReset?.close()">
+      <footer class="tw:mt-5.5 tw:flex tw:justify-end tw:gap-2.5">
+        <button class="action tw:px-3.5 tw:py-2" autofocus @click="confirmReset?.close()">
           {{ text.reset.cancel }}
         </button>
-        <button class="action confirm" @click="reset">{{ text.reset.confirm }}</button>
+        <button class="action confirm tw:px-3.5 tw:py-2" @click="reset">
+          {{ text.reset.confirm }}
+        </button>
       </footer>
     </dialog>
   </PageLayout>
@@ -185,10 +210,8 @@ function reset() {
 
 <style scoped>
 .tabs {
-  display: flex;
   gap: clamp(18px, 3vw, 36px);
   border-bottom: 1px solid var(--line);
-  overflow: auto;
   scrollbar-width: thin;
 }
 .tabs button {
@@ -212,19 +235,15 @@ function reset() {
 [role='alert'] {
   color: #ffc471;
 }
-section {
-  margin: 22px 0;
-}
+
 h2 {
   font-size: 17px;
-  font-weight: 600;
   margin: 0 0 14px;
 }
 .rows {
   margin: 0 0 20px;
 }
 .interface-options {
-  margin-top: 20px;
   border-top: 1px solid var(--line);
 }
 .row {
@@ -265,9 +284,7 @@ select {
   min-width: 134px;
   color-scheme: dark;
 }
-.action {
-  padding: 8px 14px;
-}
+
 .action:hover,
 select:enabled:hover {
   border-color: var(--muted);
@@ -288,11 +305,7 @@ dialog p {
   color: var(--muted);
 }
 footer {
-  display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 22px;
 }
 .confirm {
   color: #0e151d;

@@ -6,22 +6,25 @@ import {
   Mesh,
   ShaderMaterial,
 } from 'three'
-import { equipment } from '../config/equipment.config'
+
+import { equipment } from '@/game/config/equipment.config'
 
 const net = equipment.goal
 
 // В каждой вершине — узел сетки. Координаты ячеек остаются неизменными
 // при перемещении узлов, поэтому нити повторят будущую деформацию полотна.
-export function createGoalNet(halfWidth: number, height: number) {
+/** Натягивает панели сетки по размерам ворот. */
+export const createGoalNet = (halfWidth: number, height: number) => {
   const positions: number[] = []
   const cells: number[] = []
   const indices: number[] = []
 
-  function panel(
+  /** Строит отдельную панель поверхности. */
+  const panel = (
     cols: number,
     rows: number,
     point: (u: number, v: number, sag: number) => [number, number, number],
-  ) {
+  ) => {
     for (let j = 0; j <= rows; j++) {
       for (let i = 0; i <= cols; i++) {
         const u = i / cols
@@ -40,6 +43,7 @@ export function createGoalNet(halfWidth: number, height: number) {
   const columns = Math.round((2 * halfWidth) / net.cellSize)
   const rows = Math.round(height / net.cellSize)
   const depthCells = Math.round((net.roofDepth + net.baseDepth) / (2 * net.cellSize))
+  /** Вычисляет глубину профиля. */
   const depth = (v: number) => net.baseDepth + v * (net.roofDepth - net.baseDepth)
   panel(columns, rows, (u, v, sag) => [(2 * u - 1) * halfWidth, v * height, depth(v) + sag])
   panel(columns, depthCells, (u, v, sag) => [

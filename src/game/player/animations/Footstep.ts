@@ -1,7 +1,10 @@
 import { MathUtils, Quaternion, Vector3 } from 'three'
-import { ankle, ankleX, ankleZ, type Limb, type PlayerRig } from '../PlayerSkeleton'
-import type { Gait, MotionStyle } from './Gait'
-import type { PoseWeights } from './MotionPose'
+
+import { ankle, ankleX, ankleZ } from '@/game/player/PlayerSkeleton'
+
+import type { Gait, MotionStyle } from '@/game/player/animations/Gait'
+import type { PoseWeights } from '@/game/player/animations/MotionPose'
+import type { Limb, PlayerRig } from '@/game/player/PlayerSkeleton'
 
 const { lerp, smoothstep } = MathUtils
 const { sin, cos } = Math
@@ -10,7 +13,8 @@ const axisZ = new Vector3(0, 0, 1)
 
 // Кубик Эрмита. Скорость стопы на границах переноса совпадает
 // со скоростью газона относительно игрока в фазе опоры.
-function arc(t: number, a: number, b: number, va: number, vb: number) {
+/** Формирует дугу. */
+const arc = (t: number, a: number, b: number, va: number, vb: number) => {
   return lerp(a, b, t * t * (3 - 2 * t)) + t * (1 - t) * (va * (1 - t) - vb * t)
 }
 
@@ -29,6 +33,7 @@ export class Footstep {
 
   // Продольные координаты крайних шипов BootsGeometry относительно лодыжки.
   // При отталкивании учитываем оба звена от лодыжки через плюсну до носка.
+  /** Переносит опору с пятки на носок, сохраняя зазор подошвы над газоном в метрах. */
   private roll(limb: Limb, pitch: number, clearance: number, x: number, z: number) {
     const heel = pitch < 0
     const tip = heel ? -0.055 : 0.1905
@@ -46,6 +51,7 @@ export class Footstep {
     this.clearance = clearance
   }
 
+  /** Вычисляет очередную выборку. */
   sample(
     limb: Limb,
     gait: Gait,
@@ -138,6 +144,7 @@ export class Footstep {
 
   // Достижимая высота таза при фиксированном контакте. Сохраняем
   // небольшой сгиб даже в самой дальней точке шага.
+  /** Ограничивает значение допустимым диапазоном. */
   limit(rig: PlayerRig, limb: Limb, moving: number, height: number) {
     const { hips } = rig
     const hip = this.hip.copy(limb.upperLeg.position).applyQuaternion(hips.quaternion)
@@ -160,6 +167,7 @@ export class Footstep {
     return limit + lift
   }
 
+  /** Рассчитывает положение сегментов конечности. */
   solve({ hips }: PlayerRig, limb: Limb) {
     const { upperLeg, lowerLeg, foot, toe } = limb
     const { joint, hip, position } = this

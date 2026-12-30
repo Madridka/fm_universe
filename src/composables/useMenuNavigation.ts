@@ -1,16 +1,21 @@
 import { onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
-import { menuItems, type MenuSelection } from '../config/menuItems'
-import { navigation } from '../config/navigation'
-import { ShortcutRegistry } from '../game/core/Shortcuts'
+
+import { ShortcutRegistry } from '@/game/core/Shortcuts'
+
+import { menuItems } from '@/config/menuItems'
+import { navigation } from '@/config/navigation'
+
+import type { MenuSelection } from '@/config/menuItems'
 
 const selectionKey = 'fm-universe-menu-selection'
 const items = menuItems()
-const enabled = items.filter((item) => item.status !== 'disabled')
-function restore() {
+const enabled = items.filter(item => item.status !== 'disabled')
+/** Восстанавливает сохранённый выбор. */
+const restore = () => {
   try {
     const saved = sessionStorage.getItem(selectionKey)
-    return enabled.find((item) => item.id === saved)?.id ?? enabled[0].id
+    return enabled.find(item => item.id === saved)?.id ?? enabled[0].id
   } catch {
     return enabled[0].id
   }
@@ -18,13 +23,15 @@ function restore() {
 
 const selected = ref(restore())
 
-export function useMenuNavigation(preview: boolean) {
+/** Связывает выбор меню с клавиатурой и памятью сеанса. */
+export const useMenuNavigation = (preview: boolean) => {
   const router = useRouter()
   const list = useTemplateRef<HTMLElement>('list')
   const current = preview ? ref(enabled[0].id) : selected
 
-  function select(name: MenuSelection) {
-    if (preview || current.value === name || !enabled.some((item) => item.id === name)) return
+  /** Применяет выбор пользователя. */
+  const select = (name: MenuSelection) => {
+    if (preview || current.value === name || !enabled.some(item => item.id === name)) return
     selected.value = name
     try {
       sessionStorage.setItem(selectionKey, name)
@@ -33,8 +40,9 @@ export function useMenuNavigation(preview: boolean) {
     }
   }
 
-  function step(delta: number) {
-    const index = enabled.findIndex((item) => item.id === selected.value)
+  /** Продвигает состояние на один шаг. */
+  const step = (delta: number) => {
+    const index = enabled.findIndex(item => item.id === selected.value)
     const next = enabled[(index + delta + enabled.length) % enabled.length]
     select(next.id)
     list.value
@@ -42,7 +50,8 @@ export function useMenuNavigation(preview: boolean) {
       ?.focus({ preventScroll: true })
   }
 
-  function point(name: MenuSelection, event: PointerEvent) {
+  /** Строит точку поверхности. */
+  const point = (name: MenuSelection, event: PointerEvent) => {
     // В отличие от pointerenter, pointermove не срабатывает из-за появления
     // ссылки под неподвижной мышью. Первый move может иметь нулевую дельту.
     if (event.pointerType === 'touch') return
@@ -56,19 +65,20 @@ export function useMenuNavigation(preview: boolean) {
 
   if (!preview) {
     const keys = new ShortcutRegistry([
-      ...[navigation.left, navigation.up].map((key) => ({ ...key, action: () => step(-1) })),
-      ...[navigation.right, navigation.down].map((key) => ({ ...key, action: () => step(1) })),
+      ...[navigation.left, navigation.up].map(key => ({ ...key, action: () => step(-1) })),
+      ...[navigation.right, navigation.down].map(key => ({ ...key, action: () => step(1) })),
       {
         ...navigation.open,
         enabled: () =>
           !document.activeElement?.closest('a,button') ||
           !!list.value?.contains(document.activeElement),
         action: () => {
-          const item = enabled.find((entry) => entry.id === selected.value)
+          const item = enabled.find(entry => entry.id === selected.value)
           if (item) void router.push({ name: item.name })
         },
       },
     ])
+    /** Обрабатывает событие управления. */
     const handle = (event: KeyboardEvent) => keys.dispatch(event, false)
     onMounted(() => window.addEventListener('keydown', handle))
     onBeforeUnmount(() => window.removeEventListener('keydown', handle))

@@ -6,8 +6,10 @@ import {
   MeshBasicMaterial,
   SRGBColorSpace,
 } from 'three'
-import { stadium } from '../config/stadium.config'
-import type { Sector } from './BowlGeometry'
+
+import { stadium } from '@/game/config/stadium.config'
+
+import type { Sector } from '@/game/stadium/BowlGeometry'
 
 const columns = 8
 const tileWidth = 256
@@ -18,6 +20,7 @@ export class EntranceSigns {
   private readonly labels: string[] = []
   private readonly vertices: number[] = []
 
+  /** Добавляет элемент в текущую коллекцию. */
   add(span: Sector, r: number, y: number, label: string) {
     const side = 1.05 / span.width(r)
     const a = span.point(side, r, y - 0.39)
@@ -28,6 +31,7 @@ export class EntranceSigns {
     this.labels.push(label)
   }
 
+  /** Собирает объект сетки для сцены. */
   mesh() {
     const rows = Math.ceil(this.labels.length / columns)
     const canvas = document.createElement('canvas')

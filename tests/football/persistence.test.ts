@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test'
+
+import { fixture } from './fixture'
 import {
   advanceWorldDate,
   createFootballDatabase,
@@ -6,18 +8,16 @@ import {
   loadFootballDatabase,
   moveWorldPlayer,
   validateDatabase,
-  type WorldId,
-} from '../../src/football'
-import {
-  createWorldStorage,
-  type SaveAdapter,
-  type SaveSummary,
-} from '../../src/football/infrastructure/persistence'
-import { readSave, writeSave } from '../../src/football/infrastructure/persistence/format'
-import { fixture } from './fixture'
+} from '@/football'
+import { createWorldStorage } from '@/football/infrastructure/persistence'
+import { readSave, writeSave } from '@/football/infrastructure/persistence/format'
+
+import type { WorldId } from '@/football'
+import type { SaveAdapter, SaveSummary } from '@/football/infrastructure/persistence'
 
 const db = await loadFootballDatabase()
-function setup() {
+/** Подготавливает окружение сценария. */
+const setup = () => {
   const rows = new Map<WorldId, { summary: SaveSummary; json: string }>()
   const adapter: SaveAdapter = {
     async write(summary, json, insert) {
@@ -31,7 +31,7 @@ function setup() {
       rows.delete(id)
     },
     async list() {
-      return Array.from(rows.values(), (item) => item.summary)
+      return Array.from(rows.values(), item => item.summary)
     },
   }
   const storage = createWorldStorage(db, adapter)
@@ -98,15 +98,15 @@ test('Некорректный импорт и несовместимые вер
       { currentDate: '2026-02-30' },
       { players: world.players.slice(1) },
       { clubs: [...world.clubs, ...world.clubs] },
-      { players: world.players.map((p) => ({ ...p, clubId: 'wc-unknown' })) },
-      { players: world.players.map((p) => ({ ...p, shirtNumber: 0 })) },
-      { players: world.players.map((p) => ({ ...p, shirtNumber: 15 })) },
-      { players: world.players.map((p) => ({ ...p, clubId: undefined })) },
-      { players: world.players.map((p) => ({ ...p, ageAtStart: 1000 })) },
-      { players: world.players.map((p) => ({ ...p, playerSnapshotId: 'ps-missing' })) },
+      { players: world.players.map(p => ({ ...p, clubId: 'wc-unknown' })) },
+      { players: world.players.map(p => ({ ...p, shirtNumber: 0 })) },
+      { players: world.players.map(p => ({ ...p, shirtNumber: 15 })) },
+      { players: world.players.map(p => ({ ...p, clubId: undefined })) },
+      { players: world.players.map(p => ({ ...p, ageAtStart: 1000 })) },
+      { players: world.players.map(p => ({ ...p, playerSnapshotId: 'ps-missing' })) },
       { clubs: [null] },
       { players: [null] },
-    ].map((fields) => JSON.stringify({ ...json, world: { ...world, ...fields } })),
+    ].map(fields => JSON.stringify({ ...json, world: { ...world, ...fields } })),
   ]
   for (const value of invalid) {
     await expect(storage.importGameWorld(value)).rejects.toThrow()
@@ -133,7 +133,7 @@ test('Две даты в одном состоянии клуба дают ра�
       { ...data.startPoints[0], id: 'snapshot-spring', date: '2024-03-20', type: 'CUSTOM_DATE' },
     ],
   })
-  expect(validateDatabase(repo.data).filter((i) => i.severity === 'ERROR')).toEqual([])
+  expect(validateDatabase(repo.data).filter(i => i.severity === 'ERROR')).toEqual([])
   const world = createGameWorld(repo, {
     mode: 'evolutions',
     seed: 1,
@@ -147,7 +147,7 @@ test('Две даты в одном состоянии клуба дают ра�
   })
   expect(world.clubs[0].clubSnapshotId).toBe(world.clubs[1].clubSnapshotId)
   expect(world.clubs[0].id).not.toBe(world.clubs[1].id)
-  expect(world.players.map((p) => p.ageAtStart)).toEqual([23, 24])
+  expect(world.players.map(p => p.ageAtStart)).toEqual([23, 24])
   expect(readSave(repo, writeSave(repo, world))).toEqual(world)
   world.players[0].playerSnapshotId = world.players[1].playerSnapshotId
   expect(() => writeSave(repo, world)).toThrow(/playerSnapshotId/)

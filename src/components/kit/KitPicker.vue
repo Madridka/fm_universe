@@ -1,4 +1,9 @@
 <script setup lang="ts">
+/** Позволяет вводить HEX или выбирать цвет из образцов. */
+
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n()
 defineProps<{ label: string; value: string; custom?: boolean }>()
 const emit = defineEmits<{ change: [value: string] }>()
 
@@ -17,7 +22,8 @@ const palette = [
   '#6e3bc8',
 ]
 
-function enterHex(event: Event) {
+/** Принимает шестизначный цвет HEX. */
+const enterHex = (event: Event) => {
   const hex = (event.target as HTMLInputElement).value.replace(/^#/, '')
   if (/^[0-9a-f]{6}$/i.test(hex)) emit('change', '#' + hex.toLowerCase())
 }
@@ -26,7 +32,7 @@ function enterHex(event: Event) {
 <template>
   <div role="group" :aria-label="label">
     <div class="row">
-      {{ custom ? 'Свой цвет HEX' : label }}
+      {{ custom ? t('equipment.customHexColour') : label }}
       <input
         class="hex"
         type="text"
@@ -36,19 +42,19 @@ function enterHex(event: Event) {
         pattern="#?[a-fA-F0-9]{6}"
         required
         spellcheck="false"
-        title="Шесть цифр и букв от A до F, например #2862DE"
+        :title="t('equipment.sixDigitsOrLettersATo')"
         @input="enterHex"
         @blur="($event.target as HTMLInputElement).value = value.toUpperCase()"
       />
       <input
         class="chip"
         type="color"
-        :aria-label="label + ' — выбрать цвет'"
+        :aria-label="label + t('equipment.chooseColour')"
         :value="value"
         @input="emit('change', ($event.target as HTMLInputElement).value)"
       />
     </div>
-    <div class="swatches">
+    <div class="swatches tw:flex tw:gap-1">
       <button
         v-for="color in palette"
         :key="color"
@@ -81,8 +87,6 @@ input.chip {
 }
 .swatches {
   margin-top: 5px;
-  display: flex;
-  gap: 4px;
 }
 .swatches button {
   min-height: 20px;

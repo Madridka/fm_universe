@@ -1,8 +1,11 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Vector3 } from 'three'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
-import type { EyebrowStyle, NoseShape, PlayerAppearance } from '../player.config'
-import { headContour, type Coordinates } from './HeadShape'
-import { scalp } from './Scalp'
+
+import { headContour } from '@/game/player/geometry/HeadShape'
+import { scalp } from '@/game/player/geometry/Scalp'
+
+import type { Coordinates } from '@/game/player/geometry/HeadShape'
+import type { EyebrowStyle, NoseShape, PlayerAppearance } from '@/game/player/player.config'
 
 // Контуры в миллиметрах относительно сустава головы. У каждой точки можно
 // переопределить цвет, например, на границе губ или у корней волос.
@@ -28,15 +31,18 @@ export class HeadSurface {
     private readonly contour: (x: number, y: number, z: number) => Coordinates,
   ) {}
 
+  /** Регистрирует зону окраски поверхности головы. */
   pigment(zone: number, color = new Color()) {
     this.palette.set(color, zone)
     return color
   }
 
+  /** Сглаживает переход на указанном ряду вершин. */
   soften(row: number[], amount: number) {
     for (const i of row) this.smoothing[i] = amount
   }
 
+  /** Формирует ряд вершин поверхности. */
   row(points: Point[], color = this.color, blink?: (x: number) => Coordinates) {
     return points.map(([px, py, pz, tint = color]) => {
       const [x, y, z] = this.contour(px, py, pz)
@@ -54,8 +60,9 @@ export class HeadSurface {
   }
 
   // Граница двух оттенков с общей геометрией и разными атрибутами цвета.
+  /** Назначает оттенок указанным вершинам. */
   tint(row: number[], color: Color) {
-    return row.map((i) => {
+    return row.map(i => {
       const index = this.positions.length / 3
       const start = 3 * i
       this.colors.push(color.r, color.g, color.b)
@@ -71,12 +78,14 @@ export class HeadSurface {
     })
   }
 
+  /** Добавляет грань по трём вершинам. */
   private triangle(a: number, b: number, c: number) {
     // Уголки глаз и рта, а также концы дополнительных рядов сходятся в точку.
     if (a !== b && b !== c && a !== c) this.indices.push(a, b, c)
   }
 
   // Направление диагонали от нижнего ряда к верхнему, относительно центра лица.
+  /** Соединяет ряды лица по заданной диагонали, чтобы контролировать сгиб поверхности. */
   join(low: number[], high: number[], diagonal: 'inward' | 'outward' = 'inward') {
     for (let i = 1; i < low.length; i++) {
       const a = low[i - 1],
@@ -93,6 +102,7 @@ export class HeadSurface {
     }
   }
 
+  /** Завершает текущий этап работы. */
   finish(mirror = false) {
     const geometry = new BufferGeometry()
     const count = this.positions.length / 3
@@ -176,7 +186,8 @@ export class HeadSurface {
 
 // Буфер лица индивидуален. Двигаем только контуры глаз, сохраняя исходные
 // координаты для точного возвращения из любой промежуточной фазы.
-export function setHeadBlink(geometry: BufferGeometry, amount: number) {
+/** Обновляет степень закрытия век. */
+export const setHeadBlink = (geometry: BufferGeometry, amount: number) => {
   const t = Math.max(0, Math.min(1, amount))
   if (geometry.userData.blinkAmount === t) return
   geometry.userData.blinkAmount = t
@@ -195,11 +206,12 @@ export function setHeadBlink(geometry: BufferGeometry, amount: number) {
 
 // В памяти остаются исходные коэффициенты оттенков, а на GPU меняется только
 // один атрибут. Повторная перекраска не накапливает погрешность преобразования.
-export function recolorHead(
+/** Обновляет цвета головы без перестроения сетки. */
+export const recolorHead = (
   geometry: BufferGeometry,
   appearance: PlayerAppearance,
   details = true,
-) {
+) => {
   const { zones, shades } = geometry.userData
   const colors = geometry.getAttribute('color')
   const hair = new Color(appearance.hair.color)
@@ -224,7 +236,8 @@ export function recolorHead(
   colors.needsUpdate = true
 }
 
-function mouth(face: HeadSurface, lower: number[], upper: number[]) {
+/** Формирует область рта. */
+const mouth = (face: HeadSurface, lower: number[], upper: number[]) => {
   const warm = face.color.clone().multiply(new Color('#e5beb8'))
   const lip = warm.clone().multiplyScalar(0.72)
   const shadow = warm.clone().multiplyScalar(0.1)
@@ -291,16 +304,18 @@ function mouth(face: HeadSurface, lower: number[], upper: number[]) {
   face.soften(side, 0.62)
 }
 
-function nose(
+/** Строит профиль носа. */
+const nose = (
   face: HeadSurface,
   lip: number[],
   middle: number[],
   bridge: number[],
   shape: NoseShape,
-) {
+) => {
   const dark = face.color.clone().multiplyScalar(0.16)
   const tip = face.color.clone().multiply(new Color('#fff6ef'))
-  function section(points: Point[], projection = 6) {
+  /** Формирует сечение. */
+  const section = (points: Point[], projection = 6) => {
     const width = { standard: 1, narrow: 0.81, wide: 1.14, long: 0.97 }[shape]
     return face.row(
       points.map(([x, y, z, tint]) => {
@@ -372,10 +387,12 @@ function nose(
   face.soften(ridge, 0.34)
 }
 
-function eye(face: HeadSurface, low: number[], high: number[], style: EyebrowStyle) {
+/** Формирует область глаза. */
+const eye = (face: HeadSurface, low: number[], high: number[], style: EyebrowStyle) => {
   // Линия смыкания проходит ниже центра зрачка. Уголки остаются на месте,
   // верхнее веко проходит большую часть пути, нижнее слегка поднимается.
-  function closed(x: number): Coordinates {
+  /** Находит точку смыкания век в миллиметрах относительно сустава головы. */
+  const closed = (x: number): Coordinates => {
     // Все ряды радужки и блика сходятся в три точки по ширине радужки.
     // Так при закрытии светлые грани полностью скрыты даже в профиль.
     const dx = Math.abs(x - 32) > 8 ? x - 32 : Math.round((x - 32) / 5) * 5
@@ -420,7 +437,7 @@ function eye(face: HeadSurface, low: number[], high: number[], style: EyebrowSty
       [44, 69, 83],
     ],
     crease,
-    (x) => {
+    x => {
       const [, y, z] = closed(x)
       return [x, y + 1.6, z]
     },
@@ -489,7 +506,8 @@ function eye(face: HeadSurface, low: number[], high: number[], style: EyebrowSty
     [inner, ...face.tint(top.slice(1, -1), brow), outer],
     [inner, lid[0], lid[1], lid[1], lid[1], lid[2], outer],
   )
-  function irisRow(row: number[], edge: Color) {
+  /** Формирует ряд радужной оболочки. */
+  const irisRow = (row: number[], edge: Color) => {
     const [left, right] = face.tint([row[2], row[4]], edge)
     return [left, row[3], right]
   }
@@ -578,7 +596,8 @@ function eye(face: HeadSurface, low: number[], high: number[], style: EyebrowSty
   )
 }
 
-function ear(face: HeadSurface) {
+/** Формирует ухо. */
+const ear = (face: HeadSurface) => {
   const shade = face.color.clone().multiply(new Color('#e4c2b9'))
   const hollow = shade.clone().multiplyScalar(0.52)
   const root = face.row([
@@ -635,7 +654,8 @@ function ear(face: HeadSurface) {
   for (let i = 1; i < rows.length; i++) face.join(rows[i - 1], rows[i])
 }
 
-function jawline(face: HeadSurface, lower: number[], stubble: Color) {
+/** Строит линию челюсти. */
+const jawline = (face: HeadSurface, lower: number[], stubble: Color) => {
   const shade = face.color.clone().multiplyScalar(0.9)
   const [bottom] = face.row([[0, -9, 4]], shade)
   // От подбородка по челюсти до затылка. Уши и шея перекрывают основание черепа.
@@ -714,7 +734,8 @@ function jawline(face: HeadSurface, lower: number[], stubble: Color) {
   face.soften(chin.slice(0, 6), 0.48)
 }
 
-function midface(face: HeadSurface, upper: number[], cheeks: number[], noseShape: NoseShape) {
+/** Строит среднюю часть лица. */
+const midface = (face: HeadSurface, upper: number[], cheeks: number[], noseShape: NoseShape) => {
   // От крыла носа к уху. У скулы контуры идут по дуге, а к виску
   // дополнительные рёбра заканчиваются на существующих вершинах.
   const middle = face.row([
@@ -750,7 +771,8 @@ function midface(face: HeadSurface, upper: number[], cheeks: number[], noseShape
   face.soften(cheeks.slice(2, 7), 0.62)
 }
 
-export function createHeadGeometry(appearance: PlayerAppearance): BufferGeometry {
+/** Создаёт геометрию головы и черт лица. */
+export const createHeadGeometry = (appearance: PlayerAppearance): BufferGeometry => {
   const { shape, jaw, nose, eyebrows } = appearance.face
   const face = new HeadSurface(new Color(), headContour(shape, jaw))
   const stubble = face.color.clone().multiply(new Color('#e3e3e9'))

@@ -1,13 +1,24 @@
 import { MathUtils } from 'three'
-import { athleticBody, sleeveFit, upperArmLength } from '../body.config'
-import { armAngle, type PlayerRig, type Limb } from '../PlayerSkeleton'
-import type { PlayerAppearance } from '../player.config'
-import { jerseyUV, jerseyV, sleeveLayout, sleeveOffset, sleeveSeamV, sleeveUV } from '../kit/layout'
-import { neckline } from './CollarGeometry'
-import { armPoint, armScaleAt } from './ArmGeometry'
-import type { ArmEquipment } from './ArmEquipment'
-import { captainUV, paintUV } from '../materials/PlayerPalette'
-import { Surface, type Point } from './Surface'
+
+import { athleticBody, sleeveFit, upperArmLength } from '@/game/player/body.config'
+import { armPoint, armScaleAt } from '@/game/player/geometry/ArmGeometry'
+import { neckline } from '@/game/player/geometry/CollarGeometry'
+import { Surface } from '@/game/player/geometry/Surface'
+import {
+  jerseyUV,
+  jerseyV,
+  sleeveLayout,
+  sleeveOffset,
+  sleeveSeamV,
+  sleeveUV,
+} from '@/game/player/kit/layout'
+import { captainUV, paintUV } from '@/game/player/materials/PlayerPalette'
+import { armAngle } from '@/game/player/PlayerSkeleton'
+
+import type { ArmEquipment } from '@/game/player/geometry/ArmEquipment'
+import type { Point } from '@/game/player/geometry/Surface'
+import type { PlayerAppearance } from '@/game/player/player.config'
+import type { Limb, PlayerRig } from '@/game/player/PlayerSkeleton'
 
 // Y, половина ширины, глубина спереди и сзади, Z оси, амплитуда складок,
 // затенение, глубина проймы и радиус бокового шва под ней.
@@ -33,7 +44,8 @@ const { deltoidRadius, deltoidDepth, upperArmDepth } = athleticBody
 const cap = 0.073
 const deltoidLevel = 0.133
 const biceps = 0.205
-function upperSleeve(midUV: number, deltoidUV: number, capUV: number) {
+/** Формирует верхнюю часть рукава. */
+const upperSleeve = (midUV: number, deltoidUV: number, capUV: number) => {
   return [
     [biceps, middleRadius, upperArmDepth + 0.01, midUV, 1],
     [deltoidLevel, deltoidRadius, deltoidDepth, deltoidUV, 1],
@@ -66,13 +78,14 @@ const sleeves = {
 // Внутренний край выкройки следует боковому шву в стойке. Проецируем
 // расстояние до шва в плоскость кольца с учётом двух костей в привязке.
 // При отведении плеча пройма открывается за счёт этих же весов.
-function sleeveSection(
+/** Строит сечение рукава. */
+const sleeveSection = (
   rig: PlayerRig,
   changes: PlayerAppearance['shoulders'],
   d: number,
   rx: number,
   rz: number,
-) {
+) => {
   const { build, shoulder, shoulderX, upperAngle, armScale } = rig.size
   const scale = armScaleAt(rig, d)
   const muscle = MathUtils.lerp(
@@ -107,13 +120,14 @@ function sleeveSection(
   return { width, depth, innerWidth, support, slope, capScale }
 }
 
-export function addShirt(
+/** Строит поверхность футболки. */
+export const addShirt = (
   surface: Surface,
   rig: PlayerRig,
   side: Limb,
   { shoulders }: PlayerAppearance,
   { sleeveType, cuffInset, captain, otherCaptain }: ArmEquipment,
-) {
+) => {
   const { sign, shoulder } = side
   const { hips, spine, chest, size } = rig
   const { build, shoulderX, drop } = size
@@ -179,7 +193,7 @@ export function addShirt(
             kitUV: jerseyUV(u, v, back),
           })
         })
-        .filter((i) => i >= 0),
+        .filter(i => i >= 0),
     )
     for (let k = 1; k < rows.length; k++) {
       const bottom = indices[k - 1],
@@ -202,6 +216,7 @@ export function addShirt(
     pit[3],
     breast[3],
   ]
+  /** Формирует профиль рукава. */
   const sleeve = (points: Point[], v: number, depth: (index: number) => number, start = 0, d = 0) =>
     points.map((p, i) =>
       surface.vertex({
@@ -256,7 +271,7 @@ export function addShirt(
     const current = sleeve(
       [...ring, ring[0]],
       v,
-      (i) => {
+      i => {
         const end = sleeveLayout[sleeveType].length
         if (v === 996) return end + 4
         // На внутренней стороне окат заметно короче. У запястья доводим
@@ -273,7 +288,7 @@ export function addShirt(
   }
   // Вершины шва совпадают с корпусом, включая привязку костей.
   // Верх оката следует за суставом, подмышка плавно переходит в рукав.
-  const edge = seam.map((p) => ({ ...p, y: size.level(p.y) }))
+  const edge = seam.map(p => ({ ...p, y: size.level(p.y) }))
   const crown = edge.slice(0, 10).map((p, i): Point => {
     const next = ring[i]
     const arc = Math.abs(i - 3)
@@ -294,6 +309,7 @@ export function addShirt(
       skin: [shoulder, upperArm, i === 9 ? 0.44 : 0.31],
     }
   })
+  /** Вычисляет вертикальную координату макушки. */
   const crownV = (i: number) => [110, 73, 54, 49, 54, 73, 110, 150, 194, 200][i % 12]
   const shoulderRow = sleeve(crown, 875, crownV)
   const [front] = sleeve([crown[0]], 875, crownV, 12)
@@ -309,9 +325,9 @@ export function addShirt(
       skin: [shoulder, upperArm, 0.46],
     }
   })
-  const arcRow = sleeve(arc, 879, (i) => (crownV(i) + sleeveOffset + cap * 1000) / 2, 1)
+  const arcRow = sleeve(arc, 879, i => (crownV(i) + sleeveOffset + cap * 1000) / 2, 1)
   const lower = previous!
-  const seamRow = sleeve([...edge, edge[0]], 842, (i) => sleeveSeamV(seam[i % 12].y))
+  const seamRow = sleeve([...edge, edge[0]], 842, i => sleeveSeamV(seam[i % 12].y))
   surface.join(lower.slice(1, 6), arcRow, mirror)
   surface.join(arcRow, shoulderRow.slice(1, 6), mirror)
   surface.fan(arcRow[0], [shoulderRow[1], shoulderRow[0], lower[0], lower[1]], mirror)
@@ -325,12 +341,13 @@ export function addShirt(
   surface.fan(front, [seamRow[12], seamRow[11], lower[11], lower[12]], mirror)
 }
 
-export function addShorts(
+/** Добавляет геометрию шорт. */
+export const addShorts = (
   surface: Surface,
   rig: PlayerRig,
   side: Limb,
   thighTop: (angle: number) => Point,
-) {
+) => {
   const { sign, upperLeg } = side
   const { build } = rig.size
   const rows = [
@@ -343,6 +360,7 @@ export function addShorts(
     [1.011, 0, 0.165, 0.112, 0.12, 549, 0.82],
     [1.054, 0, 0.152, 0.108, 0.107, 529, 0.65],
   ]
+  /** Вычисляет горизонтальную координату текстуры. */
   const u = (i: number) => (sign > 0 ? 256 : 768) + (i - 6) * 40
   // Внутренний край подгиба совпадает с последним кольцом бедра, включая
   // веса костей. Наружный край остаётся свободным при подъёме колена.

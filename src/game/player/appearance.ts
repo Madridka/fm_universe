@@ -1,6 +1,6 @@
 import {
-  baseAppearance,
   armSides,
+  baseAppearance,
   beardStyles,
   bodyTypes,
   bootsColors,
@@ -18,56 +18,27 @@ import {
   sleeveTypes,
   sockHeights,
   wristbandTypes,
-  type BeardStyle,
-  type BodyType,
-  type HairStyle,
-  type PlayerAppearance,
-  type PlayerAccessories,
-  type WristbandType,
-} from './player.config'
+} from '@/game/player/player.config'
 
-export const shirtNumbers = { min: 1, max: 99 }
-export const roles = ['auto', 'outfield', 'goalkeeper'] as const
-export const positions = ['auto', 'goalkeeper', 'defender', 'midfielder', 'forward'] as const
-export interface PlayerIdentity {
-  firstName: string
-  surname: string
-  shirtName: string
-  number: number
-  role: (typeof roles)[number]
-  position: (typeof positions)[number]
-}
+import type {
+  BeardStyle,
+  BodyType,
+  HairStyle,
+  PlayerAccessories,
+  PlayerAppearance,
+  WristbandType,
+} from '@/game/player/player.config'
 
-export interface PlayerData extends PlayerIdentity {
-  seed: number
-  appearance: PlayerAppearance
-}
-
-const identityDefaults = { role: 'auto', position: 'auto', shirtName: '' } as const
-
-export function isGoalkeeper({ role, position, number }: PlayerIdentity) {
-  if (role !== 'auto') return role === 'goalkeeper'
-  if (position !== 'auto') return position === 'goalkeeper'
-  return number === 1
-}
-
-export type AppearanceOverrides = {
-  [K in keyof PlayerAppearance]?: PlayerAppearance[K] extends object
-    ? Partial<PlayerAppearance[K]>
-    : PlayerAppearance[K]
-}
-
-export const generatorVersion = 1
-export const maxSeed = 0xffffffff
-
-function record(value: unknown): Record<string, unknown> {
+/** Проверяет структуру записи. */
+const record = (value: unknown): Record<string, unknown> => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('Ожидался объект с параметрами игрока.')
   }
   return value as Record<string, unknown>
 }
 
-function numeric(value: unknown, name: string, min: number, max: number, units = 1) {
+/** Проверяет числовое значение. */
+const numeric = (value: unknown, name: string, min: number, max: number, units = 1) => {
   if (
     typeof value !== 'number' ||
     !Number.isFinite(value) ||
@@ -82,23 +53,28 @@ function numeric(value: unknown, name: string, min: number, max: number, units =
   return value
 }
 
-function color(value: unknown) {
+/** Определяет цвет элемента. */
+const color = (value: unknown) => {
   if (typeof value !== 'string' || !/^#[\da-f]{6}$/i.test(value)) {
     throw new Error('Укажите цвет в формате #RRGGBB.')
   }
   return value
 }
 
-function variant<T extends string>(allowed: readonly T[], value: unknown, name: string) {
-  const choice = allowed.find((item) => item === value)
+/** Проверяет вариант по списку допустимых значений. */
+const variant = <T extends string>(allowed: readonly T[], value: unknown, name: string) => {
+  const choice = allowed.find(item => item === value)
   if (!choice) throw new Error(`Недопустимое значение поля «${name}».`)
   return choice
 }
 
-function readAccessories(input: unknown, base: PlayerAccessories): PlayerAccessories {
+/** Восстанавливает индивидуальные аксессуары. */
+const readAccessories = (input: unknown, base: PlayerAccessories): PlayerAccessories => {
   const data = record(input)
-  const get = (key: keyof PlayerAccessories) => data[key] === undefined ? base[key] : data[key]
-  function flag(key: keyof PlayerAccessories) {
+  /** Находит запись по ключу. */
+  const get = (key: keyof PlayerAccessories) => (data[key] === undefined ? base[key] : data[key])
+  /** Форматирует логическое состояние. */
+  const flag = (key: keyof PlayerAccessories) => {
     const value = get(key)
     if (typeof value !== 'boolean') throw new Error(`Укажите true или false для «${key}».`)
     return value
@@ -144,7 +120,8 @@ function readAccessories(input: unknown, base: PlayerAccessories): PlayerAccesso
 
 // Считываем только известные поля. Отсутствующие параметры получают значения
 // пресета, а явные null, некорректные типы и неизвестные варианты отклоняем.
-function readAppearance(input: unknown, base: PlayerAppearance): PlayerAppearance {
+/** Разбирает параметры внешности. */
+const readAppearance = (input: unknown, base: PlayerAppearance): PlayerAppearance => {
   const {
     height = base.height,
     weight = base.weight,
@@ -158,7 +135,8 @@ function readAppearance(input: unknown, base: PlayerAppearance): PlayerAppearanc
   } = record(input)
   const changes = record(shoulders)
   const defaults = bodyType === base.bodyType ? base.shoulders : baseAppearance.shoulders
-  function adjustment(key: keyof typeof shoulderFields) {
+  /** Рассчитывает поправку к профилю. */
+  const adjustment = (key: keyof typeof shoulderFields) => {
     const { title, limit } = shoulderFields[key]
     const value = changes[key] === undefined ? defaults[key] : changes[key]
     return numeric(value, title, -limit, limit)
@@ -199,18 +177,68 @@ function readAppearance(input: unknown, base: PlayerAppearance): PlayerAppearanc
   }
 }
 
-export function resolveAppearance(
+/** Определяет итоговые параметры внешности. */
+export const resolveAppearance = (
   overrides: AppearanceOverrides = {},
   base: PlayerAppearance = baseAppearance,
-) {
+) => {
   return readAppearance(overrides, base)
 }
 
-export function serializePlayer(player: PlayerData) {
+/** Восстанавливает исходную модель игрока. */
+const originalPlayer = (): PlayerData => {
+  return {
+    ...identityDefaults,
+    firstName: 'Алекс',
+    surname: playerConfig.kit.shirtName,
+    number: playerConfig.kit.shirtNumber,
+    seed: 7,
+    appearance: resolveAppearance(),
+  }
+}
+
+export const shirtNumbers = { min: 1, max: 99 }
+export const roles = ['auto', 'outfield', 'goalkeeper'] as const
+export const positions = ['auto', 'goalkeeper', 'defender', 'midfielder', 'forward'] as const
+export interface PlayerIdentity {
+  firstName: string
+  surname: string
+  shirtName: string
+  number: number
+  role: (typeof roles)[number]
+  position: (typeof positions)[number]
+}
+
+export interface PlayerData extends PlayerIdentity {
+  seed: number
+  appearance: PlayerAppearance
+}
+
+const identityDefaults = { role: 'auto', position: 'auto', shirtName: '' } as const
+
+/** Учитывает явную роль и автоматический выбор вратаря. */
+export const isGoalkeeper = ({ role, position, number }: PlayerIdentity) => {
+  if (role !== 'auto') return role === 'goalkeeper'
+  if (position !== 'auto') return position === 'goalkeeper'
+  return number === 1
+}
+
+export type AppearanceOverrides = {
+  [K in keyof PlayerAppearance]?: PlayerAppearance[K] extends object
+    ? Partial<PlayerAppearance[K]>
+    : PlayerAppearance[K]
+}
+
+export const generatorVersion = 1
+export const maxSeed = 0xffffffff
+
+/** Сериализует конфигурацию игрока. */
+export const serializePlayer = (player: PlayerData) => {
   return JSON.stringify(player, null, 2)
 }
 
-function playerName(value: unknown, label: string) {
+/** Определяет отображаемое имя игрока. */
+const playerName = (value: unknown, label: string) => {
   if (typeof value !== 'string' || value.length > 32 || /[\p{Cc}]/u.test(value)) {
     throw new Error(`Поле «${label}» должно содержать до 32 печатных символов.`)
   }
@@ -218,7 +246,11 @@ function playerName(value: unknown, label: string) {
 }
 
 // Импорт одного объекта внешности сохраняет имя, номер и seed выбранного игрока.
-export function parsePlayerJSON(text: string, current: PlayerData = originalPlayer()): PlayerData {
+/** Разбирает и нормализует JSON игрока. */
+export const parsePlayerJSON = (
+  text: string,
+  current: PlayerData = originalPlayer(),
+): PlayerData => {
   let parsed: unknown
   try {
     parsed = JSON.parse(text)
@@ -228,11 +260,18 @@ export function parsePlayerJSON(text: string, current: PlayerData = originalPlay
   const data = record(parsed)
   const full = Object.hasOwn(data, 'appearance')
   const appearance = full ? record(data.appearance) : data
-  if (!Object.keys(baseAppearance).some((key) => Object.hasOwn(appearance, key))) {
+  if (!Object.keys(baseAppearance).some(key => Object.hasOwn(appearance, key))) {
     throw new Error('Не найдены параметры внешности.')
   }
-  const { firstName, surname, number, seed, shirtName = '', role = 'auto', position = 'auto' } =
-    full ? data : current
+  const {
+    firstName,
+    surname,
+    number,
+    seed,
+    shirtName = '',
+    role = 'auto',
+    position = 'auto',
+  } = full ? data : current
   return {
     firstName: playerName(firstName, 'Имя'),
     surname: playerName(surname, 'Фамилия'),
@@ -245,13 +284,15 @@ export function parsePlayerJSON(text: string, current: PlayerData = originalPlay
   }
 }
 
-export function randomSeed() {
+/** Генерирует начальное значение для повторяемой серии. */
+export const randomSeed = () => {
   return globalThis.crypto.getRandomValues(new Uint32Array(1))[0]
 }
 
 // Mulberry32. Состояние принадлежит одному вызову, результат не зависит от
 // порядка создания игроков. Диапазон генератора [0, 1).
-export function seededRandom(seed: number) {
+/** Создаёт воспроизводимую последовательность по начальному значению. */
+export const seededRandom = (seed: number) => {
   let state = numeric(seed, 'Seed', 0, maxSeed)
   return () => {
     state = (state + 0x6d2b79f5) >>> 0
@@ -262,28 +303,55 @@ export function seededRandom(seed: number) {
 }
 
 const hairWeights: Record<HairStyle, number> = {
-  bald: 5, buzzCut: 12, short: 18, shortFade: 15, sidePart: 8, slickBack: 5,
-  spiky: 4, medium: 6, messy: 7, curlyShort: 8, curlyMedium: 4, afro: 2,
-  mohawk: 1, long: 3, ponytail: 2, manBun: 2, receding: 3,
+  bald: 5,
+  buzzCut: 12,
+  short: 18,
+  shortFade: 15,
+  sidePart: 8,
+  slickBack: 5,
+  spiky: 4,
+  medium: 6,
+  messy: 7,
+  curlyShort: 8,
+  curlyMedium: 4,
+  afro: 2,
+  mohawk: 1,
+  long: 3,
+  ponytail: 2,
+  manBun: 2,
+  receding: 3,
 }
 const beardWeights: Record<BeardStyle, number> = {
-  clean: 38, stubble: 21, heavyStubble: 13, shortBeard: 12, fullBeard: 6,
-  goatee: 3, mustache: 4, mustacheGoatee: 3,
+  clean: 38,
+  stubble: 21,
+  heavyStubble: 13,
+  shortBeard: 12,
+  fullBeard: 6,
+  goatee: 3,
+  mustache: 4,
+  mustacheGoatee: 3,
 }
 const buildWeights: Record<BodyType, number> = {
-  slim: 16, normal: 34, athletic: 30, strong: 13, stocky: 7,
+  slim: 16,
+  normal: 34,
+  athletic: 30,
+  strong: 13,
+  stocky: 7,
 }
 const bandWeights: Record<WristbandType, number> = { none: 72, white: 14, black: 9, colored: 5 }
 const commonHairColors = hairColors.slice(0, 6)
 const brownEyes = eyeColors.slice(0, 3)
 const bandColors = bootsColors.slice(2)
 
-export function generatePlayerAppearance(seed: number, overrides: AppearanceOverrides = {}) {
+/** Создаёт воспроизводимую внешность по начальному значению генератора. */
+export const generatePlayerAppearance = (seed: number, overrides: AppearanceOverrides = {}) => {
   const random = seededRandom(seed)
-  function pick<T>(values: readonly T[]) {
+  /** Выбирает элемент набора. */
+  const pick = <T>(values: readonly T[]) => {
     return values[Math.floor(random() * values.length)]
   }
-  function weighted<T extends string>(values: readonly T[], weights: Record<T, number>) {
+  /** Вычисляет вклад с учётом веса. */
+  const weighted = <T extends string>(values: readonly T[], weights: Record<T, number>) => {
     let roll = random() * values.reduce((sum, item) => sum + weights[item], 0)
     for (const value of values) {
       roll -= weights[value]
@@ -323,73 +391,137 @@ export function generatePlayerAppearance(seed: number, overrides: AppearanceOver
   return resolveAppearance(overrides, generated)
 }
 
-function originalPlayer(): PlayerData {
-  return {
-    ...identityDefaults,
-    firstName: 'Алекс',
-    surname: playerConfig.kit.shirtName,
-    number: playerConfig.kit.shirtNumber,
-    seed: 7,
-    appearance: resolveAppearance(),
-  }
-}
-
 // Фиксируем силуэты, остальные параметры берём из независимых seed.
 const lineup: [string, string, AppearanceOverrides][] = [
-  ['Лев', 'Громов', {
-    height: 2.02, bodyType: 'strong', skinTone: '#dfae8d',
-    hair: { style: 'bald', color: '#493124' }, beard: { style: 'fullBeard' },
-    accessories: { sleeveType: 'long', bootsColor: '#191919' },
-  }],
-  ['Ян', 'Вест', {
-    height: 1.64, bodyType: 'slim', skinTone: '#f6dccd',
-    hair: { style: 'sidePart', color: '#d8b576' }, beard: { style: 'clean' },
-  }],
-  ['Лука', 'Маро', {
-    height: 1.87, bodyType: 'normal', skinTone: '#573529',
-    hair: { style: 'curlyMedium', color: '#151315' }, beard: { style: 'goatee' },
-  }],
-  ['Илья', 'Северин', {
-    height: 1.77, bodyType: 'stocky', skinTone: '#e9bfa5',
-    hair: { style: 'buzzCut', color: '#a24d29' }, beard: { style: 'mustache' },
-    face: { shape: 'square', jaw: 'square' },
-  }],
-  ['Рой', 'Ланге', {
-    height: 1.93, bodyType: 'slim', skinTone: '#d69d7c',
-    hair: { style: 'long', color: '#785236' }, beard: { style: 'stubble' },
-  }],
-  ['Дани', 'Росса', {
-    height: 1.75, bodyType: 'athletic', skinTone: '#38231e',
-    hair: { style: 'afro', color: '#241b17' }, beard: { style: 'clean' },
-  }],
+  [
+    'Лев',
+    'Громов',
+    {
+      height: 2.02,
+      bodyType: 'strong',
+      skinTone: '#dfae8d',
+      hair: { style: 'bald', color: '#493124' },
+      beard: { style: 'fullBeard' },
+      accessories: { sleeveType: 'long', bootsColor: '#191919' },
+    },
+  ],
+  [
+    'Ян',
+    'Вест',
+    {
+      height: 1.64,
+      bodyType: 'slim',
+      skinTone: '#f6dccd',
+      hair: { style: 'sidePart', color: '#d8b576' },
+      beard: { style: 'clean' },
+    },
+  ],
+  [
+    'Лука',
+    'Маро',
+    {
+      height: 1.87,
+      bodyType: 'normal',
+      skinTone: '#573529',
+      hair: { style: 'curlyMedium', color: '#151315' },
+      beard: { style: 'goatee' },
+    },
+  ],
+  [
+    'Илья',
+    'Северин',
+    {
+      height: 1.77,
+      bodyType: 'stocky',
+      skinTone: '#e9bfa5',
+      hair: { style: 'buzzCut', color: '#a24d29' },
+      beard: { style: 'mustache' },
+      face: { shape: 'square', jaw: 'square' },
+    },
+  ],
+  [
+    'Рой',
+    'Ланге',
+    {
+      height: 1.93,
+      bodyType: 'slim',
+      skinTone: '#d69d7c',
+      hair: { style: 'long', color: '#785236' },
+      beard: { style: 'stubble' },
+    },
+  ],
+  [
+    'Дани',
+    'Росса',
+    {
+      height: 1.75,
+      bodyType: 'athletic',
+      skinTone: '#38231e',
+      hair: { style: 'afro', color: '#241b17' },
+      beard: { style: 'clean' },
+    },
+  ],
   ['Алекс', 'PLAYER', {}],
-  ['Тим', 'Остин', {
-    height: 1.8, bodyType: 'normal', skinTone: '#684130',
-    hair: { style: 'shortFade', color: '#151315' }, beard: { style: 'shortBeard' },
-    accessories: { wristbandLeft: 'white', wristbandRight: 'black' },
-  }],
-  ['Мартин', 'Скай', {
-    height: 1.96, bodyType: 'strong', skinTone: '#efcbb6',
-    hair: { style: 'manBun', color: '#9c8058' }, beard: { style: 'heavyStubble' },
-  }],
-  ['Нико', 'Санти', {
-    height: 1.71, bodyType: 'normal', skinTone: '#a96f51',
-    hair: { style: 'mohawk', color: '#ebdbb9' }, beard: { style: 'mustacheGoatee' },
-  }],
-  ['Феликс', 'Грант', {
-    height: 1.82, bodyType: 'athletic', skinTone: '#b97e5b',
-    hair: { style: 'ponytail', color: '#493124' }, beard: { style: 'stubble' },
-    accessories: { sleeveType: 'long', wristbandRight: 'colored' },
-  }],
+  [
+    'Тим',
+    'Остин',
+    {
+      height: 1.8,
+      bodyType: 'normal',
+      skinTone: '#684130',
+      hair: { style: 'shortFade', color: '#151315' },
+      beard: { style: 'shortBeard' },
+      accessories: { wristbandLeft: 'white', wristbandRight: 'black' },
+    },
+  ],
+  [
+    'Мартин',
+    'Скай',
+    {
+      height: 1.96,
+      bodyType: 'strong',
+      skinTone: '#efcbb6',
+      hair: { style: 'manBun', color: '#9c8058' },
+      beard: { style: 'heavyStubble' },
+    },
+  ],
+  [
+    'Нико',
+    'Санти',
+    {
+      height: 1.71,
+      bodyType: 'normal',
+      skinTone: '#a96f51',
+      hair: { style: 'mohawk', color: '#ebdbb9' },
+      beard: { style: 'mustacheGoatee' },
+    },
+  ],
+  [
+    'Феликс',
+    'Грант',
+    {
+      height: 1.82,
+      bodyType: 'athletic',
+      skinTone: '#b97e5b',
+      hair: { style: 'ponytail', color: '#493124' },
+      beard: { style: 'stubble' },
+      accessories: { sleeveType: 'long', wristbandRight: 'colored' },
+    },
+  ],
 ]
 
-export function createDemoTeam(): PlayerData[] {
+/** Формирует команду для демонстрации. */
+export const createDemoTeam = (): PlayerData[] => {
   return lineup.map(([firstName, surname, overrides], index) => {
     const number = index + 1
     if (number === playerConfig.kit.shirtNumber) return originalPlayer()
     const seed = 1100 + number
     return {
-      ...identityDefaults, firstName, surname, number, seed,
+      ...identityDefaults,
+      firstName,
+      surname,
+      number,
+      seed,
       appearance: generatePlayerAppearance(seed, overrides),
     }
   })

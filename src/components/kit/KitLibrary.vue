@@ -1,23 +1,60 @@
 <script setup lang="ts">
+/** Управляет локальными комплектами и обменом через JSON. */
+
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { activeImages, withKitAssets } from '../../game/player/kit/assets'
-import type { FootballKitConfig } from '../../game/player/kit/config'
-import {
-  exportKit,
-  importKit,
-  kitTypes,
-  makeSavedKit,
-  type KitType,
-  type SavedKit,
-} from '../../game/player/kit/kitFile'
-import { deleteKit, listKits, savedImages, storeKit } from '../../game/player/kit/library'
-import KitThumbnail from './KitThumbnail.vue'
+import { useI18n } from 'vue-i18n'
+
+import KitThumbnail from '@/components/kit/KitThumbnail.vue'
+
+import { activeImages, withKitAssets } from '@/game/player/kit/assets'
+import { exportKit, importKit, kitTypes, makeSavedKit } from '@/game/player/kit/kitFile'
+import { deleteKit, listKits, savedImages, storeKit } from '@/game/player/kit/library'
+import { translateLabel } from '@/i18n'
+
+import type { FootballKitConfig } from '@/game/player/kit/config'
+import type { KitType, SavedKit } from '@/game/player/kit/kitFile'
+
+/** Выполняет операцию с обработкой результата. */
+const run = async (action: () => Promise<void>, message = '') => {
+  if (busy.value) return
+  busy.value = true
+  failed.value = false
+  status.value = ''
+  try {
+    await action()
+    status.value = message
+  } catch (error) {
+    failed.value = true
+    if (error instanceof DOMException && error.name === 'QuotaExceededError') {
+      status.value = t('equipment.storageFullFreeUpSpaceOr')
+    } else if (error instanceof Error && !(error instanceof DOMException)) {
+      status.value = translateLabel(error.message)
+    } else {
+      status.value = t('equipment.libraryUnavailableYouCanStillExport')
+    }
+  } finally {
+    busy.value = false
+  }
+}
+
+/** Применяет выбранную конфигурацию. */
+const apply = (item: SavedKit) => {
+  run(async () => {
+    await withKitAssets(await savedImages(item), () => {
+      if (!disposed) emit('apply', item.config, item.goalkeeper)
+    })
+    label.value = item.config.name
+    type.value = item.type
+  }, t('equipment.kitApplied'))
+}
+
+const { t, locale } = useI18n()
 
 const props = defineProps<{ kit: FootballKitConfig; goalkeeper: boolean }>()
 const emit = defineEmits<{ apply: [kit: FootballKitConfig, goalkeeper: boolean] }>()
 const entries = shallowRef<SavedKit[]>([])
 const selectedId = ref('')
-const selected = computed(() => entries.value.find((k) => k.config.id === selectedId.value))
+const selected = computed(() => entries.value.find(k => k.config.id === selectedId.value))
 const label = ref('')
 const type = ref<KitType>('home')
 const rename = ref('')
@@ -33,46 +70,26 @@ const types = computed(() =>
   ),
 )
 
-function syncCurrent() {
+/** Согласует текущий выбор с данными. */
+const syncCurrent = () => {
   label.value = props.kit.name
-  const saved = entries.value.find((k) => k.config.id === props.kit.id)
+  const saved = entries.value.find(k => k.config.id === props.kit.id)
   type.value = saved?.type ?? (props.goalkeeper ? 'goalkeeperHome' : 'home')
 }
 watch([() => props.kit.id, () => props.goalkeeper], syncCurrent, { immediate: true })
-watch(selected, (kit) => {
+watch(selected, kit => {
   rename.value = kit?.config.name ?? ''
 })
 onBeforeUnmount(() => {
   disposed = true
 })
 
-async function run(action: () => Promise<void>, message = '') {
-  if (busy.value) return
-  busy.value = true
-  failed.value = false
-  status.value = ''
-  try {
-    await action()
-    status.value = message
-  } catch (error) {
-    failed.value = true
-    if (error instanceof DOMException && error.name === 'QuotaExceededError') {
-      status.value = 'В хранилище нет места. Освободите место или экспортируйте форму в JSON.'
-    } else if (error instanceof Error && !(error instanceof DOMException)) {
-      status.value = error.message
-    } else {
-      status.value = 'Библиотека недоступна. Экспорт текущей формы в JSON остаётся доступен.'
-    }
-  } finally {
-    busy.value = false
-  }
-}
-
-async function refresh(preferred = selectedId.value || props.kit.id) {
+/** Обновляет список доступных записей. */
+const refresh = async (preferred = selectedId.value || props.kit.id) => {
   const result = await listKits()
   entries.value = result.items
   skipped.value = result.skipped
-  selectedId.value = result.items.some((k) => k.config.id === preferred)
+  selectedId.value = result.items.some(k => k.config.id === preferred)
     ? preferred
     : (result.items[0]?.config.id ?? '')
 }
@@ -83,59 +100,55 @@ onMounted(() =>
   }),
 )
 
-function current() {
+/** Определяет текущий вариант. */
+const current = () => {
   return makeSavedKit(props.kit, label.value, type.value, props.goalkeeper)
 }
 
-function save() {
+/** Записывает текущее состояние. */
+const save = () => {
   run(async () => {
     const kit = current()
     await storeKit(kit, activeImages(kit.config))
     await refresh(kit.config.id)
-  }, 'Комплект сохранён в этом браузере.')
+  }, t('equipment.kitSavedInThisBrowser'))
 }
 
-function update(item: SavedKit) {
-  if (!window.confirm('Заменить дизайн «' + item.config.name + '» текущей формой?')) return
+/** Согласует состояние с текущими параметрами. */
+const update = (item: SavedKit) => {
+  if (!window.confirm(t('common.replaceKit', { name: item.config.name }))) return
   run(async () => {
     const kit = makeSavedKit(props.kit, item.config.name, item.type, item.goalkeeper, item)
     await storeKit(kit, activeImages(kit.config), item)
     await refresh(kit.config.id)
-  }, 'Дизайн обновлён.')
+  }, t('equipment.designUpdated'))
 }
 
-function edit(item: SavedKit, copy: boolean) {
+/** Передаёт изменения редактора. */
+const edit = (item: SavedKit, copy: boolean) => {
   run(
     async () => {
-      const title = copy ? item.config.name.slice(0, 55) + ' · копия' : rename.value
+      const title = copy ? item.config.name.slice(0, 55) + t('equipment.copy') : rename.value
       const previous = copy ? undefined : item
       const kit = makeSavedKit(item.config, title, item.type, item.goalkeeper, previous)
       await storeKit(kit, await savedImages(item), previous)
       await refresh(kit.config.id)
     },
-    copy ? 'Копия сохранена.' : 'Название изменено.',
+    copy ? t('equipment.copySaved') : t('equipment.nameChanged'),
   )
 }
 
-function remove(item: SavedKit) {
-  if (!window.confirm('Удалить комплект «' + item.config.name + '»?')) return
+/** Удаляет выбранную запись. */
+const remove = (item: SavedKit) => {
+  if (!window.confirm(t('common.deleteKit', { name: item.config.name }))) return
   run(async () => {
     await deleteKit(item)
     await refresh()
-  }, 'Комплект удалён.')
+  }, t('equipment.kitDeleted'))
 }
 
-function apply(item: SavedKit) {
-  run(async () => {
-    await withKitAssets(await savedImages(item), () => {
-      if (!disposed) emit('apply', item.config, item.goalkeeper)
-    })
-    label.value = item.config.name
-    type.value = item.type
-  }, 'Форма применена.')
-}
-
-function download(item?: SavedKit) {
+/** Подготавливает файл к скачиванию. */
+const download = (item?: SavedKit) => {
   run(async () => {
     const kit = item ?? current()
     const files = item ? await savedImages(item) : activeImages(kit.config)
@@ -145,10 +158,11 @@ function download(item?: SavedKit) {
     link.href = URL.createObjectURL(blob)
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 1000)
-  }, 'JSON подготовлен для скачивания.')
+  }, t('equipment.jsonReadyToDownload'))
 }
 
-function importFile(event: Event) {
+/** Загружает выбранный файл. */
+const importFile = (event: Event) => {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
@@ -157,31 +171,33 @@ function importFile(event: Event) {
     const { kit, blobs } = await importKit(file)
     await storeKit(kit, blobs)
     await refresh(kit.config.id)
-  }, 'Добавлен новый комплект. Нажмите «Применить», чтобы надеть форму.')
+  }, t('equipment.newKitAddedClickApplyTo'))
 }
 </script>
 
 <template>
-  <section class="kit-editor library" aria-label="Сохранённые комплекты" :aria-busy="busy">
+  <section class="kit-editor library" :aria-label="t('equipment.savedKits')" :aria-busy="busy">
     <fieldset class="fields current" :disabled="busy">
       <div class="row">
-        <strong>Текущая форма</strong>
-        <small>{{ goalkeeper ? 'Вратарь' : 'Полевой игрок' }}</small>
+        <strong>{{ t('equipment.currentKit') }}</strong>
+        <small>{{ goalkeeper ? t('player.goalkeeper') : t('equipment.outfieldPlayerAlt') }}</small>
       </div>
       <label class="line"
-        >Название
+        >{{ t('equipment.name') }}
         <input v-model="label" maxlength="64" required />
       </label>
       <label class="line"
-        >Тип
+        >{{ t('equipment.type') }}
         <select v-model="type">
-          <option v-for="[key, text] in types" :key="key" :value="key">{{ text }}</option>
+          <option v-for="[key, text] in types" :key="key" :value="key">
+            {{ translateLabel(text) }}
+          </option>
         </select>
       </label>
-      <button class="primary" @click="save">Сохранить новый комплект</button>
+      <button class="primary" @click="save">{{ t('equipment.saveNewKit') }}</button>
       <div class="row">
-        <button @click="download()">Экспорт JSON</button>
-        <button @click="upload?.click()">Импорт JSON</button>
+        <button @click="download()">{{ t('laboratory.exportJson') }}</button>
+        <button @click="upload?.click()">{{ t('world.importJson') }}</button>
         <input
           ref="upload"
           hidden
@@ -190,21 +206,21 @@ function importFile(event: Event) {
           @change="importFile"
         />
       </div>
-      <small>В комплект входят дизайн и логотипы. При импорте создаётся новая запись.</small>
+      <small>{{ t('equipment.kitsIncludeDesignAndLogosImport') }}</small>
     </fieldset>
     <fieldset class="fields saved" :disabled="busy">
       <div class="row">
-        <strong>В библиотеке · {{ entries.length }}</strong>
-        <button class="reload" @click="run(() => refresh())">Обновить список</button>
+        <strong>{{ t('equipment.inLibrary') }} {{ entries.length }}</strong>
+        <button class="reload" @click="run(() => refresh())">{{ t('world.refreshList') }}</button>
       </div>
       <div v-if="busy || status" role="status" :class="{ warning: failed }">
-        {{ busy ? 'Обработка…' : status }}
+        {{ busy ? t('equipment.processing') : status }}
       </div>
       <div v-if="skipped" class="warning">
-        Пропущено повреждённых или несовместимых записей — {{ skipped }}.
+        {{ t('equipment.damagedOrIncompatibleEntriesSkipped') }} {{ skipped }}.
       </div>
       <template v-if="selected">
-        <div class="samples">
+        <div class="samples tw:grid tw:gap-1.5 tw:overflow-auto">
           <KitThumbnail
             v-for="item in entries"
             :key="item.config.id"
@@ -215,22 +231,23 @@ function importFile(event: Event) {
           />
         </div>
         <div class="row">
-          {{ kitTypes[selected.type] }}
-          <small>{{ new Date(selected.updatedAt).toLocaleString('ru-RU') }}</small>
+          {{ translateLabel(kitTypes[selected.type]) }}
+          <small>{{ new Date(selected.updatedAt).toLocaleString(locale) }}</small>
         </div>
-        <button class="primary" @click="apply(selected)">Применить</button>
+        <button class="primary" @click="apply(selected)">{{ t('laboratory.apply') }}</button>
         <small v-if="selected.goalkeeper !== goalkeeper">
-          Игрок перейдёт в {{ selected.goalkeeper ? 'режим вратаря' : 'режим полевого игрока' }}.
+          {{ t('equipment.playerWillSwitchTo') }}
+          {{ selected.goalkeeper ? t('equipment.goalkeeperMode') : t('equipment.outfieldMode') }}.
         </small>
-        <button v-else @click="update(selected)">Обновить из текущей формы</button>
+        <button v-else @click="update(selected)">{{ t('equipment.updateFromCurrentKit') }}</button>
         <div class="row">
-          <input v-model="rename" maxlength="64" aria-label="Новое название" />
-          <button @click="edit(selected, false)">Переименовать</button>
+          <input v-model="rename" maxlength="64" :aria-label="t('equipment.newName')" />
+          <button @click="edit(selected, false)">{{ t('equipment.rename') }}</button>
         </div>
         <div class="row">
-          <button @click="edit(selected, true)">Копия</button>
-          <button @click="download(selected)">В JSON</button>
-          <button class="warning" @click="remove(selected)">Удалить</button>
+          <button @click="edit(selected, true)">{{ t('equipment.copyAlt') }}</button>
+          <button @click="download(selected)">{{ t('equipment.toJson') }}</button>
+          <button class="warning" @click="remove(selected)">{{ t('world.delete') }}</button>
         </div>
       </template>
     </fieldset>
@@ -258,11 +275,8 @@ function importFile(event: Event) {
   color: #ffad99;
 }
 .samples {
-  display: grid;
-  gap: 6px;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   max-height: 200px;
-  overflow: auto;
   scrollbar-width: thin;
 }
 </style>

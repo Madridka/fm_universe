@@ -1,11 +1,14 @@
 import { expect, test } from 'bun:test'
-import { pitch } from '../src/game/config/pitch.config'
-import { testPlacement, testPlayer } from '../src/game/diagnostics/TestSquad'
-import { movementAngle } from '../src/game/movement/PlayerMotion'
-import { TeamMovement, type TeamMode } from '../src/game/movement/TeamMovement'
-import { PlayerAnimation } from '../src/game/player/animations/PlayerAnimation'
-import type { PlayerAnimationState } from '../src/game/player/animations/AnimationView'
-import { createRig } from '../src/game/player/PlayerSkeleton'
+
+import { pitch } from '@/game/config/pitch.config'
+import { testPlacement, testPlayer } from '@/game/diagnostics/TestSquad'
+import { movementAngle } from '@/game/movement/PlayerMotion'
+import { TeamMovement } from '@/game/movement/TeamMovement'
+import { PlayerAnimation } from '@/game/player/animations/PlayerAnimation'
+import { createRig } from '@/game/player/PlayerSkeleton'
+
+import type { TeamMode } from '@/game/movement/TeamMovement'
+import type { PlayerAnimationState } from '@/game/player/animations/AnimationView'
 
 const slots = Array.from({ length: 22 }, (_, i) => testPlacement(i))
 const seed = 231
@@ -58,7 +61,8 @@ for (const mode of modes) {
 }
 
 test('Seed задаёт разные старты и воспроизводит разминку при повторе, паузе и смене FPS', () => {
-  function sample(team: TeamMovement, fps: number) {
+  /** Получает очередную выборку. */
+  const sample = (team: TeamMovement, fps: number) => {
     team.reset('warmup')
     const starts = new Set<number>()
     const path = []
@@ -104,9 +108,9 @@ test('22 контроллера сохраняют скорость, индив�
   for (const mode of modes) {
     team.reset(mode)
     for (const player of players) player.resetForMotion()
-    phases ??= players.map((player) => player.phase)
+    phases ??= players.map(player => player.phase)
     expect(new Set(phases).size).toBe(22)
-    expect(players.map((player) => player.phase)).toEqual(phases)
+    expect(players.map(player => player.phase)).toEqual(phases)
     let together = false
     let speedError = 0
     const seen = new Set<PlayerAnimationState>()
@@ -126,7 +130,7 @@ test('22 контроллера сохраняют скорость, индив�
         seen.add(player.state)
         frame.add(player.state)
       }
-      together ||= expected[mode].every((state) => frame.has(state))
+      together ||= expected[mode].every(state => frame.has(state))
     }
     expect(speedError).toBeLessThan(1e-8)
     expect([...seen]).toEqual(expect.arrayContaining(expected[mode]))

@@ -1,12 +1,16 @@
 <script setup lang="ts">
-import MainMenu from '../components/menu/MainMenu.vue'
-import { useSettingsStore } from '../stores/settings'
+/** Подключает сохранённое оформление к главному меню. */
+
+import MainMenu from '@/components/menu/MainMenu.vue'
+
+import { useSettingsStore } from '@/stores/settings'
+
 const settings = useSettingsStore()
 defineEmits<{ help: [] }>()
 </script>
 
 <template>
-  <div class="menu-view">
+  <div class="menu-view tw:h-full">
     <Transition name="page" mode="out-in">
       <MainMenu
         :key="settings.interface.mainMenuTheme"
@@ -17,8 +21,4 @@ defineEmits<{ help: [] }>()
   </div>
 </template>
 
-<style scoped>
-.menu-view {
-  height: 100%;
-}
-</style>
+<style scoped></style>

@@ -1,12 +1,13 @@
-import type { Competition, Country, CountryId } from '../../football/domain'
+import type { Competition, Country, CountryId } from '@/football/domain'
 
-function country(
+/** Определяет страну записи. */
+const country = (
   id: CountryId,
   name: string,
   ru: string,
   fifaCode: string,
   continent = 'Europe',
-): Country {
+): Country => {
   return { id, name, localizedNames: { ru }, fifaCode, continent }
 }
 

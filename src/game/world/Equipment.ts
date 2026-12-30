@@ -1,12 +1,14 @@
 import { Group } from 'three'
-import { equipment } from '../config/equipment.config'
-import { pitch } from '../config/pitch.config'
-import { createBall } from './Ball'
-import { createBench } from './Benches'
-import { createCornerFlag } from './CornerFlag'
-import { createGoal } from './Goal'
 
-export function createEquipment(): Group {
+import { equipment } from '@/game/config/equipment.config'
+import { pitch } from '@/game/config/pitch.config'
+import { createBall } from '@/game/world/Ball'
+import { createBench } from '@/game/world/Benches'
+import { createCornerFlag } from '@/game/world/CornerFlag'
+import { createGoal } from '@/game/world/Goal'
+
+/** Расставляет инвентарь на поле. */
+export const createEquipment = (): Group => {
   const objects = new Group()
   objects.name = 'Pitch equipment'
   const goal = createGoal()

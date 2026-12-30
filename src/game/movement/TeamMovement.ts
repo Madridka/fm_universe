@@ -1,13 +1,16 @@
-import { seededRandom } from '../player/appearance'
-import { DemoMotor } from './DemoMotor'
-import { wrapAngle } from './PlayerMotion'
+import { DemoMotor } from '@/game/movement/DemoMotor'
+import { wrapAngle } from '@/game/movement/PlayerMotion'
+import { seededRandom } from '@/game/player/appearance'
+
+import controlsRu from '@/locales/ru/controls.json'
+import sceneRu from '@/locales/ru/scene.json'
 
 export const teamModes = {
-  idle: 'Ожидание',
-  warmup: 'Разминка',
-  run: 'Одновременный бег',
-  mixed: 'Смешанная активность',
-  defense: 'Защитное смещение',
+  idle: controlsRu.idle,
+  warmup: sceneRu.warmUp,
+  run: sceneRu.synchronousRun,
+  mixed: sceneRu.mixedActivity,
+  defense: sceneRu.defensiveShift,
 }
 export type TeamMode = keyof typeof teamModes
 type Slot = { x: number; z: number; yaw: number; goalkeeper: boolean }
@@ -37,9 +40,10 @@ export class TeamMovement {
       sign: 1,
       wait: 0,
     }))
-    this.motors = this.lanes.map((lane) => lane.motor)
+    this.motors = this.lanes.map(lane => lane.motor)
   }
 
+  /** Возвращает исходные параметры режима. */
   reset(mode = this.mode, paused = false) {
     this.time = 0
     this.mode = mode
@@ -52,6 +56,7 @@ export class TeamMovement {
     }
   }
 
+  /** Обновляет состояние за прошедшее время. */
   tick(dt: number) {
     if (this.paused || this.mode === 'idle' || !Number.isFinite(dt)) return
     while (dt > 1e-10) {
@@ -61,6 +66,7 @@ export class TeamMovement {
     }
   }
 
+  /** Продвигает состояние на заданный интервал времени. */
   private advance(dt: number) {
     this.time += dt
     const defense = this.mode === 'defense'

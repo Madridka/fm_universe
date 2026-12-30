@@ -1,16 +1,40 @@
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
+/** Оболочка приложения связывает маршрут, язык, масштаб и глобальную справку. */
+
+import { storeToRefs } from 'pinia'
+import { computed, onBeforeUnmount, onMounted, watch, watchEffect } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
-import { back } from './router'
-import { useSettingsStore } from './stores/settings'
-import { menuThemes } from './config/menuThemes'
-import { databaseHints, navigation, shellHints } from './config/navigation'
-import { ShortcutRegistry } from './game/core/Shortcuts'
-import ControlsHelp from './components/ControlsHelp.vue'
+
+import ControlsHelp from '@/components/ControlsHelp.vue'
+
+import { useInterfaceStore } from '@/stores/interface'
+import { useSettingsStore } from '@/stores/settings'
+
+import { ShortcutRegistry } from '@/game/core/Shortcuts'
+import { translateLabel } from '@/i18n'
+import { back } from '@/router'
+
+import { menuThemes } from '@/config/menuThemes'
+import { databaseHints, navigation, shellHints } from '@/config/navigation'
 
 const settings = useSettingsStore()
 const route = useRoute()
-const help = ref(false)
+const { help } = storeToRefs(useInterfaceStore())
+const { locale } = useI18n()
+
+/** До отрисовки страницы согласует язык документа, заголовок и словари. */
+watchEffect(
+  () => {
+    locale.value = settings.interface.language
+    document.documentElement.lang = locale.value
+    document.title =
+      route.name && route.name !== 'menu' && typeof route.meta.title === 'string'
+        ? translateLabel(route.meta.title) + ' — FM Universe'
+        : 'FM Universe'
+  },
+  { flush: 'sync' },
+)
 
 watchEffect(() => {
   const root = document.documentElement
@@ -18,9 +42,10 @@ watchEffect(() => {
   root.classList.toggle('reduce-motion', settings.interface.reducedMotion)
 })
 
+/** Собирает доступные команды с учётом страницы и направления навигации темы. */
 const hints = computed(() => {
   if (route.name === 'football-database') return [...shellHints(), ...databaseHints]
-  const theme = menuThemes.find((item) => item.id === settings.interface.mainMenuTheme)
+  const theme = menuThemes.find(item => item.id === settings.interface.mainMenuTheme)
   return shellHints(
     route.name === 'menu' ? theme?.orientation === 'horizontal' : undefined,
     route.name === 'settings',
@@ -51,7 +76,8 @@ const keys = new ShortcutRegistry([
   },
 ])
 
-function onKey(event: KeyboardEvent) {
+/** Передаёт нажатие клавиши активному контексту. */
+const onKey = (event: KeyboardEvent) => {
   if (!route.meta.scene) keys.dispatch(event, help.value)
 }
 
@@ -67,59 +93,3 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   </RouterView>
   <ControlsHelp v-if="help" :hints="hints" @close="help = false" />
 </template>
-
-<style>
-:root {
-  --surface: #19222c;
-  --line: #ffffff21;
-  --accent: #c8f135;
-  --muted: #a9b5c3;
-  --ui-scale: 1;
-  color-scheme: dark;
-}
-html,
-body,
-#app {
-  margin: 0;
-  height: 100%;
-  overflow: hidden;
-  color: #f3f5f8;
-  background: #0e151d;
-  font:
-    15px/1.45 system-ui,
-    sans-serif;
-}
-:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 4px;
-}
-.page-enter-active,
-.page-leave-active {
-  transition: opacity 0.16s ease;
-}
-.page-enter-from,
-.page-leave-to {
-  opacity: 0;
-}
-.page-leave-active {
-  pointer-events: none;
-}
-.reduce-motion *,
-.reduce-motion *::before,
-.reduce-motion *::after {
-  transition-duration: 0s !important;
-  animation-duration: 0s !important;
-  animation-iteration-count: 1 !important;
-  scroll-behavior: auto !important;
-}
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    transition-duration: 0s !important;
-    animation-duration: 0s !important;
-    animation-iteration-count: 1 !important;
-    scroll-behavior: auto !important;
-  }
-}
-</style>

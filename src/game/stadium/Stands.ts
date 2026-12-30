@@ -6,15 +6,20 @@ import {
   MeshLambertMaterial,
   PlaneGeometry,
 } from 'three'
-import { stadium } from '../config/stadium.config'
-import { Sector, sectorCount, SurfaceBatch } from './BowlGeometry'
-import { rows, type Section } from './StandAccess'
-import { createCrowd, type Seat } from './Crowd'
-import { EntranceSigns } from './EntranceSigns'
+
+import { stadium } from '@/game/config/stadium.config'
+import { Sector, sectorCount, SurfaceBatch } from '@/game/stadium/BowlGeometry'
+import { createCrowd } from '@/game/stadium/Crowd'
+import { EntranceSigns } from '@/game/stadium/EntranceSigns'
+import { rows } from '@/game/stadium/StandAccess'
+
+import type { Seat } from '@/game/stadium/Crowd'
+import type { Section } from '@/game/stadium/StandAccess'
 
 const { baseRadius, outerRadius, colors, tiers, rowDepth, walkway } = stadium
 
-function front(section: Section, left = -0.5, right = 0.5) {
+/** Определяет переднюю поверхность. */
+const front = (section: Section, left = -0.5, right = 0.5) => {
   const { span, shell, tier, tierId } = section
   const y = tier.height
   const r = baseRadius + tier.offset - walkway
@@ -43,15 +48,17 @@ function front(section: Section, left = -0.5, right = 0.5) {
   }
 }
 
-function glassPanel(
+/** Создаёт стеклянную панель. */
+const glassPanel = (
   { span, lights }: Section,
   r: number,
   low: number,
   high: number,
   center: number,
   width: number,
-) {
+) => {
   const lamp = high - 0.6
+  /** Формирует прямоугольную область. */
   const rect = (w: number, bottom: number, top: number) => [
     span.point(center - w, r, bottom),
     span.point(center + w, r, bottom),
@@ -70,7 +77,8 @@ function glassPanel(
   }
 }
 
-function gallery(section: Section, r: number, low: number, high: number) {
+/** Собирает галерею ракурсов. */
+const gallery = (section: Section, r: number, low: number, high: number) => {
   const { span, shell, lights, tierId } = section
   const vip = tierId === 1
   const panelWidth = vip ? stadium.vipBoxWidth : stadium.lobbyBayWidth
@@ -124,7 +132,8 @@ function gallery(section: Section, r: number, low: number, high: number) {
   }
 }
 
-function rear(section: Section) {
+/** Определяет заднюю поверхность. */
+const rear = (section: Section) => {
   const { span, tier, shell, tierId } = section
   const back = baseRadius + tier.offset + (tier.rows - 0.5) * rowDepth
   const y = tier.height + tier.rows * tier.rise
@@ -164,7 +173,8 @@ function rear(section: Section) {
   }
 }
 
-function bowlSide(side: number, seats: Seat[], signs: EntranceSigns) {
+/** Рассчитывает сторону чаши стадиона. */
+const bowlSide = (side: number, seats: Seat[], signs: EntranceSigns) => {
   const shell = new SurfaceBatch()
   const lights = new SurfaceBatch()
   for (const [tierId, tier] of tiers.entries()) {
@@ -189,7 +199,8 @@ function bowlSide(side: number, seats: Seat[], signs: EntranceSigns) {
   return { shell: shell.geometry(), lights: lights.geometry() }
 }
 
-export function createStands(crowdTime?: { value: number }) {
+/** Строит ярусы трибун. */
+export const createStands = (crowdTime?: { value: number }) => {
   const group = new Group()
   group.name = 'Stands'
   const floor = new Mesh(

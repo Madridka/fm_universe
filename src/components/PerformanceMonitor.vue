@@ -1,7 +1,15 @@
 <script setup lang="ts">
+/** Показывает показатели кадра и графики производительности сцены. */
+
 import { computed, ref, watchPostEffect } from 'vue'
-import { historyMs, type HistoryPoint, type MonitorSnapshot } from '../game/diagnostics/Monitor'
-import type { Inventory } from '../game/diagnostics/SceneDiagnostics'
+import { useI18n } from 'vue-i18n'
+
+import { historyMs } from '@/game/diagnostics/Monitor'
+
+import type { HistoryPoint, MonitorSnapshot } from '@/game/diagnostics/Monitor'
+import type { Inventory } from '@/game/diagnostics/SceneDiagnostics'
+
+const { t, locale } = useI18n()
 
 const props = defineProps<{
   snapshot: MonitorSnapshot | null
@@ -16,11 +24,16 @@ const props = defineProps<{
 }>()
 const showGraphs = ref(true)
 const chart = ref<HTMLCanvasElement>()
-const numbers = new Intl.NumberFormat('ru-RU')
+const numbers = new Intl.NumberFormat(locale.value)
+/** Форматирует показатель для отображения. */
 const value = (n: number | null | undefined, digits = 1) => (n == null ? 'N/A' : n.toFixed(digits))
-const ms = (n?: number | null) => (n == null ? 'N/A' : n.toFixed(2) + ' мс')
-const bytes = (n?: number | null) => (n == null ? 'N/A' : value(n / 1048576) + ' МиБ')
-const flag = (b: boolean | null) => (b === null ? 'N/A' : b ? 'да' : 'нет')
+/** Форматирует время в миллисекундах. */
+const ms = (n?: number | null) => (n == null ? 'N/A' : n.toFixed(2) + t('laboratory.ms'))
+/** Представляет память в мебибайтах. */
+const bytes = (n?: number | null) => (n == null ? 'N/A' : value(n / 1048576) + t('laboratory.mib'))
+/** Форматирует логическое состояние. */
+const flag = (b: boolean | null) =>
+  b === null ? 'N/A' : b ? t('laboratory.yes') : t('laboratory.no')
 
 type Section = { title: string; rows: Record<string, string | number | null | undefined> }
 const sections = computed<Section[]>(() => {
@@ -38,98 +51,98 @@ const sections = computed<Section[]>(() => {
   const scene = props.inventory
   return [
     {
-      title: 'Кадры · окно до 600',
+      title: t('laboratory.framesUpTo600'),
       rows: {
-        'Время работы сцены': value(uptimeMs / 1000) + ' с',
-        'Измерено с последнего сброса': recorded,
-        'Кадров в окне': stats?.frames,
-        'FPS мин. / макс.': value(stats?.minFps) + ' / ' + value(stats?.maxFps),
+        [t('laboratory.sceneUptime')]: value(uptimeMs / 1000) + t('laboratory.s'),
+        [t('laboratory.measuredSinceTheLastReset')]: recorded,
+        [t('laboratory.framesInWindow')]: stats?.frames,
+        [t('laboratory.fpsMinMax')]: value(stats?.minFps) + ' / ' + value(stats?.maxFps),
         '1% Low FPS': value(stats?.lowFps),
-        'Среднее время': ms(stats?.frameMs),
+        [t('laboratory.averageTime')]: ms(stats?.frameMs),
         'P95 / P99': ms(stats?.p95Ms) + ' / ' + ms(stats?.p99Ms),
-        'Самый долгий кадр': ms(stats?.maxMs),
-        'Длиннее двух медиан': stats?.longFrames,
-        'Свыше 16,67 мс': stats?.over16,
-        'Свыше 33,33 мс': stats?.over33,
-        'Свыше 50 мс': stats?.over50,
+        [t('laboratory.longestFrame')]: ms(stats?.maxMs),
+        [t('laboratory.overTwiceTheMedian')]: stats?.longFrames,
+        [t('laboratory.over1667Ms')]: stats?.over16,
+        [t('laboratory.over3333Ms')]: stats?.over33,
+        [t('laboratory.over50Ms')]: stats?.over50,
       },
     },
     {
-      title: 'CPU и GPU',
+      title: t('laboratory.cpuAndGpu'),
       rows: {
-        'CPU · обновление': ms(costs.updateMs),
-        'Логика сцены': ms(costs.logicMs),
-        Футболисты: ms(costs.playersMs),
-        Зрители: 'N/A · статичны',
-        'Рекламные панели': 'N/A · статичны',
-        'CPU · отправка команд': ms(costs.renderMs),
-        'GPU · последний замер': ms(gpuMs),
-        'Создание одного игрока': ms(props.singleMs),
-        'Создание группы': ms(props.generationMs),
+        [t('laboratory.cpuUpdate')]: ms(costs.updateMs),
+        [t('laboratory.sceneLogic')]: ms(costs.logicMs),
+        [t('football.players')]: ms(costs.playersMs),
+        [t('settings.crowd')]: t('laboratory.nAStatic'),
+        [t('laboratory.advertisingBoards')]: t('laboratory.nAStatic'),
+        [t('laboratory.cpuCommandSubmission')]: ms(costs.renderMs),
+        [t('laboratory.gpuLastSample')]: ms(gpuMs),
+        [t('laboratory.singlePlayerCreation')]: ms(props.singleMs),
+        [t('laboratory.groupCreation')]: ms(props.generationMs),
       },
     },
     {
-      title: 'Three.js · за кадр',
+      title: t('laboratory.threeJsPerFrame'),
       rows: {
-        'Вызовы отрисовки': counters.calls,
-        Треугольники: counters.triangles,
-        Линии: counters.lines,
-        Точки: counters.points,
+        [t('laboratory.drawCalls')]: counters.calls,
+        [t('laboratory.triangles')]: counters.triangles,
+        [t('laboratory.lines')]: counters.lines,
+        [t('laboratory.points')]: counters.points,
       },
     },
     {
-      title: 'Объекты сцены',
+      title: t('laboratory.sceneObjects'),
       rows: {
-        Всего: scene?.objects,
-        'Логически видимы': scene?.visible,
+        [t('laboratory.total')]: scene?.objects,
+        [t('laboratory.logicallyVisible')]: scene?.visible,
         Mesh: scene?.meshes,
         SkinnedMesh: scene?.skinnedMeshes,
         InstancedMesh: scene?.instancedMeshes,
-        'Экземпляры InstancedMesh': scene?.instances,
-        'Источники света': scene?.lights,
-        'Активные скелеты': scene?.skeletons,
+        [t('laboratory.instancedmeshInstances')]: scene?.instances,
+        [t('laboratory.lights')]: scene?.lights,
+        [t('laboratory.activeSkeletons')]: scene?.skeletons,
         castShadow: scene?.castShadow,
         receiveShadow: scene?.receiveShadow,
       },
     },
     {
-      title: 'Память и ресурсы',
+      title: t('laboratory.memoryAndResources'),
       rows: {
-        'Геометрии в renderer.info': counters.geometries,
-        'Текстуры в renderer.info': counters.textures,
-        'Шейдерные программы': counters.programs,
-        'Материалы сцены': scene?.materials,
-        'Геометрии сцены': scene?.geometries,
-        'Текстуры сцены': scene?.textures,
-        'Буферы сцены · оценка': bytes(scene?.geometryBytes),
-        'Текстуры сцены · оценка': bytes(scene?.textureBytes),
-        'JS Heap · занято': bytes(heap?.used),
-        'JS Heap · выделено': bytes(heap?.total),
-        'JS Heap · лимит': bytes(heap?.limit),
+        [t('laboratory.geometriesInRendererInfo')]: counters.geometries,
+        [t('laboratory.texturesInRendererInfo')]: counters.textures,
+        [t('laboratory.shaderPrograms')]: counters.programs,
+        [t('laboratory.sceneMaterials')]: scene?.materials,
+        [t('laboratory.sceneGeometries')]: scene?.geometries,
+        [t('laboratory.sceneTextures')]: scene?.textures,
+        [t('laboratory.sceneBuffersEstimate')]: bytes(scene?.geometryBytes),
+        [t('laboratory.sceneTexturesEstimate')]: bytes(scene?.textureBytes),
+        [t('laboratory.jsHeapUsed')]: bytes(heap?.used),
+        [t('laboratory.jsHeapAllocated')]: bytes(heap?.total),
+        [t('laboratory.jsHeapLimit')]: bytes(heap?.limit),
       },
     },
     {
-      title: 'Окружение и качество',
+      title: t('laboratory.environmentAndQuality'),
       rows: {
-        Браузер: env.browser,
-        Система: env.os,
-        'Логические процессоры': env.processors,
+        [t('laboratory.browser')]: env.browser,
+        [t('laboratory.system')]: env.os,
+        [t('laboratory.logicalProcessors')]: env.processors,
         WebGL: env.webgl,
-        'GPU · производитель': env.gpuVendor,
-        'GPU · рендерер': env.gpuRenderer,
-        Окно: env.window,
-        'Canvas в CSS': env.canvas,
-        'Canvas в пикселях': env.canvasPixels,
+        [t('laboratory.gpuVendor')]: env.gpuVendor,
+        [t('laboratory.gpuRenderer')]: env.gpuRenderer,
+        [t('laboratory.window')]: env.window,
+        [t('laboratory.canvasInCss')]: env.canvas,
+        [t('laboratory.canvasInPixels')]: env.canvasPixels,
         'DPR / pixel ratio': value(env.dpr, 2) + ' / ' + value(env.pixelRatio, 3),
-        'Буфер отрисовки': env.resolution,
-        Масштаб: env.scale * 100 + '%',
-        Сглаживание: flag(env.antialias),
-        Тени: flag(env.shadows),
-        'Карта теней': env.shadowType,
-        'Размер карты': env.shadowResolution,
-        'Тональная компрессия': env.toneMapping,
-        Экспозиция: env.exposure,
-        'Цветовое пространство': env.outputColorSpace,
+        [t('laboratory.drawingBuffer')]: env.resolution,
+        [t('controls.zoom')]: env.scale * 100 + '%',
+        [t('settings.antialiasing')]: flag(env.antialias),
+        [t('settings.shadows')]: flag(env.shadows),
+        [t('laboratory.shadowMap')]: env.shadowType,
+        [t('laboratory.mapSize')]: env.shadowResolution,
+        [t('laboratory.toneMapping')]: env.toneMapping,
+        [t('laboratory.exposure')]: env.exposure,
+        [t('laboratory.colourSpace')]: env.outputColorSpace,
       },
     },
   ]
@@ -138,7 +151,7 @@ const sections = computed<Section[]>(() => {
 type Series = { key: Exclude<keyof HistoryPoint, 'time'>; label: string; color: string }
 const series: Series[] = [
   { key: 'fps', label: 'FPS', color: '#54edd7' },
-  { key: 'frameMs', label: 'Кадр, мс', color: '#ffcf80' },
+  { key: 'frameMs', label: t('laboratory.frameMs'), color: '#ffcf80' },
   { key: 'calls', label: 'Draw calls', color: '#82bbff' },
   { key: 'heapUsed', label: 'JS Heap', color: '#d3a6ff' },
 ]
@@ -166,6 +179,7 @@ watchPostEffect(() => {
     const bottom = top + 55
     let max = key === 'frameMs' ? 56 : 1
     for (const point of history) max = Math.max(max, point[key] ?? 0)
+    /** Вычисляет высоту точки профиля. */
     const y = (v: number) => bottom - (v / max) * 35
     ctx.fillStyle = '#ffffff08'
     ctx.fillRect(0, top + 19, width, 36)
@@ -198,18 +212,20 @@ watchPostEffect(() => {
 <template>
   <div v-if="snapshot" class="monitor">
     <div class="caption">
-      <span>{{ camera }} · {{ players }} игр.</span>
+      <span>{{ camera }} · {{ players }} {{ t('laboratory.players') }}</span>
       <span>{{ snapshot.environment.resolution }} · {{ snapshot.environment.scale * 100 }}%</span>
     </div>
-    <div class="rates">
+    <div class="rates tw:mx-0 tw:my-2 tw:rounded-md tw:p-2 tw:text-center">
       <span
-        >FPS <strong>{{ value(snapshot.currentFps) }}</strong></span
+        >FPS <strong class="tw:block">{{ value(snapshot.currentFps) }}</strong></span
       >
       <span
-        >Ср. FPS <strong>{{ value(snapshot.stats?.fps) }}</strong></span
+        >{{ t('laboratory.avgFps') }}
+        <strong class="tw:block">{{ value(snapshot.stats?.fps) }}</strong></span
       >
       <span
-        >Кадр, мс <strong>{{ value(snapshot.currentMs) }}</strong></span
+        >{{ t('laboratory.frameMs') }}
+        <strong class="tw:block">{{ value(snapshot.currentMs) }}</strong></span
       >
     </div>
     <div class="caption">
@@ -217,38 +233,40 @@ watchPostEffect(() => {
       <span>△ {{ numbers.format(snapshot.counters.triangles) }}</span>
     </div>
     <template v-if="!compact">
-      <label class="graph-switch">
+      <label
+        class="graph-switch tw:flex tw:cursor-pointer tw:items-center tw:gap-1.5 tw:px-0 tw:py-3"
+      >
         <input v-model="showGraphs" type="checkbox" />
-        Графики · {{ historyMs / 1000 }} с
+        {{ t('laboratory.charts') }} {{ historyMs / 1000 }} {{ t('laboratory.sAlt') }}
       </label>
       <template v-if="showGraphs">
-        <canvas
-          ref="chart"
-          role="img"
-          aria-label="История FPS, времени кадра, вызовов отрисовки и памяти JS"
-        />
-        <p>Линии времени кадра снизу вверх — 16,67 / 33,33 / 50 мс</p>
+        <canvas ref="chart" role="img" :aria-label="t('laboratory.fpsFrameTimeDrawCallsAnd')" />
+        <p>{{ t('laboratory.frameTimeLinesFromBottomTo') }}</p>
       </template>
       <details v-for="section in sections" :key="section.title">
-        <summary>{{ section.title }}</summary>
+        <summary class="tw:cursor-pointer tw:px-0 tw:py-2 tw:font-semibold">
+          {{ section.title }}
+        </summary>
         <dl>
           <div v-for="(reading, key) in section.rows" :key="key">
             <dt>{{ key }}</dt>
-            <dd>
+            <dd class="tw:m-0">
               {{ typeof reading === 'number' ? numbers.format(reading) : (reading ?? 'N/A') }}
             </dd>
           </div>
         </dl>
       </details>
       <details v-if="position || diagnostics">
-        <summary>Камера и модель</summary>
+        <summary class="tw:cursor-pointer tw:px-0 tw:py-2 tw:font-semibold">
+          {{ t('laboratory.cameraAndModel') }}
+        </summary>
         <pre
           >{{ position }}
 {{ diagnostics }}</pre>
       </details>
     </template>
   </div>
-  <p v-else>Сбор статистики…</p>
+  <p v-else>{{ t('laboratory.collectingStatistics') }}</p>
 </template>
 
 <style scoped>
@@ -265,11 +283,7 @@ dl div {
   gap: 6px;
 }
 .rates {
-  margin: 8px 0;
-  text-align: center;
   background: #060c1f99;
-  padding: 8px;
-  border-radius: 6px;
 }
 .rates span {
   flex: 1;
@@ -277,7 +291,6 @@ dl div {
   color: #b7c8e0;
 }
 strong {
-  display: block;
   color: #ebf5ff;
   font-size: 18px;
   line-height: 1.2;
@@ -296,13 +309,7 @@ dl {
 dd {
   text-align: right;
 }
-.graph-switch {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-  padding: 12px 0;
-}
+
 input {
   accent-color: #54edd7;
   margin: 0;
@@ -314,11 +321,7 @@ canvas {
 details {
   border-top: 1px solid #c5e0ff22;
 }
-summary {
-  padding: 8px 0;
-  cursor: pointer;
-  font-weight: 600;
-}
+
 p,
 pre,
 dl {
@@ -333,7 +336,6 @@ dl div {
   padding: 3px 0;
 }
 dd {
-  margin: 0;
   max-width: 62%;
   overflow-wrap: anywhere;
   color: #f2f7ff;

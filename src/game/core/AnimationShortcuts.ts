@@ -1,27 +1,32 @@
-import {
-  stateSpeeds,
-  type AnimationChoice,
-  type AnimationCommand,
-  type PlayerAnimationState,
-} from '../player/animations/AnimationView'
-import type { Shortcut } from './Shortcuts'
+import { stateSpeeds } from '@/game/player/animations/AnimationView'
+
+import animationRu from '@/locales/ru/animation.json'
+import controlsRu from '@/locales/ru/controls.json'
+import menuRu from '@/locales/ru/menu.json'
+
+import type { Shortcut } from '@/game/core/Shortcuts'
+import type {
+  AnimationChoice,
+  AnimationCommand,
+  PlayerAnimationState,
+} from '@/game/player/animations/AnimationView'
 
 export const animationLabels = {
-  static: 'Статичная поза',
-  idle: 'Ожидание',
-  walk: 'Ходьба',
-  jog: 'Лёгкий бег',
-  run: 'Бег',
-  sprint: 'Спринт',
-  auto: 'Автовыбор по скорости',
+  static: controlsRu.staticPose,
+  idle: controlsRu.idle,
+  walk: controlsRu.walk,
+  jog: controlsRu.jog,
+  run: controlsRu.run,
+  sprint: controlsRu.sprint,
+  auto: controlsRu.autoBySpeed,
 } satisfies Record<AnimationChoice, string>
 
 export const stateLabels: Record<PlayerAnimationState, string> = {
   ...animationLabels,
-  defensiveIdle: 'Защитная стойка',
-  strafeLeft: 'Приставной влево',
-  strafeRight: 'Приставной вправо',
-  backpedal: 'Спиной вперёд',
+  defensiveIdle: controlsRu.defensiveStance,
+  strafeLeft: controlsRu.sidestepLeft,
+  strafeRight: controlsRu.sidestepRight,
+  backpedal: controlsRu.backpedal,
 }
 
 type AnimationBinding = Omit<Shortcut, 'action' | 'enabled'> & {
@@ -37,43 +42,44 @@ export const animationBindings: AnimationBinding[] = [
     label: animationLabels[value],
     description:
       value === 'auto'
-        ? 'Подбирать движение по скорости'
+        ? controlsRu.selectMotionBySpeed
         : value === 'static'
-          ? 'Вернуть исходную стойку'
+          ? controlsRu.restoreInitialStance
           : value === 'idle'
-            ? 'Дыхание и перенос веса'
-            : stateSpeeds[value] + ' м/с',
+            ? controlsRu.breathingAndWeightShift
+            : stateSpeeds[value] + controlsRu.mS,
     command: { type: 'state', value },
   })),
   {
     code: 'KeyP',
     category: 'Анимации',
-    label: 'Пауза',
-    description: 'Приостановить или продолжить',
+    label: animationRu.pause,
+    description: controlsRu.pauseOrResume,
     command: { type: 'togglePause' },
   },
   {
     code: 'KeyP',
     shift: true,
     category: 'Анимации',
-    label: 'Сброс анимации',
-    description: 'Остановить в начале цикла и пути',
+    label: controlsRu.resetAnimation,
+    description: controlsRu.stopAtTheStartOfThe,
     command: { type: 'reset' },
   },
   {
     code: 'KeyD',
     category: 'Анимации',
-    label: 'Движение',
-    description: 'На месте или по прямой',
+    label: menuRu.movement,
+    description: controlsRu.inPlaceOrStraightLine,
     command: { type: 'mode' },
   },
 ]
 
-export function animationShortcuts(
+/** Связывает команды анимации с обработчиками. */
+export const animationShortcuts = (
   send: (command: AnimationCommand) => void,
   enabled: () => boolean,
   single: () => boolean,
-): Shortcut[] {
+): Shortcut[] => {
   return animationBindings.map(({ command, ...binding }) => ({
     ...binding,
     enabled: () => enabled() && (command.type !== 'mode' || single()),

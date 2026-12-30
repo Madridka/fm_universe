@@ -1,16 +1,27 @@
 <script setup lang="ts">
+/** Объединяет настройки нагрузочной сцены, запуск замеров и отчёты. */
+
 import { computed, ref, watch } from 'vue'
-import { testCameraNames } from '../game/config/camera.config'
-import { maxSeed, randomSeed } from '../game/player/appearance'
-import { defaultOptions, layers, type RenderOptions } from '../game/diagnostics/SceneDiagnostics'
-import { groups, testSequence, timings, type TestGroup } from '../game/diagnostics/Benchmark'
-import type { Diagnostics, DiagnosticState, LiveStats } from '../game/diagnostics/Diagnostics'
-import { memoryTests } from '../game/diagnostics/MemoryTest'
-import { playerCounts } from '../game/diagnostics/TestSquad'
-import PerformanceMonitor from './PerformanceMonitor.vue'
-import InventoryTable from './InventoryTable.vue'
-import MemoryResults from './MemoryResults.vue'
-import BenchmarkResults from './BenchmarkResults.vue'
+import { useI18n } from 'vue-i18n'
+
+import BenchmarkResults from '@/components/BenchmarkResults.vue'
+import InventoryTable from '@/components/InventoryTable.vue'
+import MemoryResults from '@/components/MemoryResults.vue'
+import PerformanceMonitor from '@/components/PerformanceMonitor.vue'
+
+import { testCameraNames } from '@/game/config/camera.config'
+import { groups, testSequence, timings } from '@/game/diagnostics/Benchmark'
+import { memoryTests } from '@/game/diagnostics/MemoryTest'
+import { defaultOptions, layers } from '@/game/diagnostics/SceneDiagnostics'
+import { playerCounts } from '@/game/diagnostics/TestSquad'
+import { maxSeed, randomSeed } from '@/game/player/appearance'
+import { translateLabel } from '@/i18n'
+
+import type { TestGroup } from '@/game/diagnostics/Benchmark'
+import type { Diagnostics, DiagnosticState, LiveStats } from '@/game/diagnostics/Diagnostics'
+import type { RenderOptions } from '@/game/diagnostics/SceneDiagnostics'
+
+const { t } = useI18n()
 
 const props = defineProps<{
   opened: boolean
@@ -40,19 +51,19 @@ const included = ref<Record<TestGroup, boolean>>({
   Cameras: true,
   Stress: false,
 })
-const selected = computed(() => groups.filter((group) => included.value[group]))
+const selected = computed(() => groups.filter(group => included.value[group]))
 const sequence = computed(() => testSequence(selected.value))
 const minimized = ref(false)
 
 watch(
   () => props.state.report,
-  (report) => {
+  report => {
     if (report) tab.value = 'Results'
   },
 )
 watch(
   () => props.state.memory,
-  (memory) => {
+  memory => {
     if (memory) tab.value = 'Memory'
   },
 )
@@ -68,20 +79,23 @@ watch(
 watch(tab, () => content.value?.scrollTo(0, 0))
 watch(
   () => manual.value.seed,
-  (value) => {
+  value => {
     seed.value = value
   },
 )
 
-function configure(changes: Partial<RenderOptions>) {
+/** Передаёт параметры сценарию. */
+const configure = (changes: Partial<RenderOptions>) => {
   props.tools.configure({ ...options.value, ...changes })
 }
 
-function setLimit(event: Event) {
+/** Ограничивает значение заданным порогом. */
+const setLimit = (event: Event) => {
   configure({ pixelRatioLimit: Number((event.target as HTMLSelectElement).value) })
 }
 
-function launch(mode: keyof typeof timings) {
+/** Запускает выбранный сценарий. */
+const launch = (mode: keyof typeof timings) => {
   const { scale, pixelRatioLimit } = options.value
   props.tools.benchmark({
     mode,
@@ -105,20 +119,26 @@ function launch(mode: keyof typeof timings) {
   >
     <template v-if="progress">
       <header>
-        <strong>{{ progress.index + 1 }} / {{ progress.total }} · {{ progress.phase }}</strong>
+        <strong
+          >{{ progress.index + 1 }} / {{ progress.total }} ·
+          {{ translateLabel(progress.phase) }}</strong
+        >
         <button v-if="opened" @click="minimized = !minimized">
-          {{ minimized ? 'Подробнее' : 'Свернуть' }}
+          {{ minimized ? t('laboratory.details') : t('laboratory.collapse') }}
         </button>
-        <button class="stop" @click="tools.stop()">Стоп</button>
+        <button class="stop" @click="tools.stop()">{{ t('laboratory.stop') }}</button>
       </header>
-      <p>{{ progress.name }} · Далее {{ progress.total - progress.index - 1 }}</p>
+      <p>
+        {{ translateLabel(progress.name) }} {{ t('laboratory.next') }}
+        {{ progress.total - progress.index - 1 }}
+      </p>
       <progress
         :value="progress.index + progress.fraction"
         :max="progress.total"
-        aria-label="Общий прогресс"
+        :aria-label="t('laboratory.overallProgress')"
       />
       <p v-if="opened && !minimized">
-        Параметры зафиксированы. После возврата на вкладку прерванный замер начнётся заново.
+        {{ t('laboratory.settingsLockedInterruptedMeasurementsRestartWhen') }}
       </p>
     </template>
     <template v-else>
@@ -127,33 +147,43 @@ function launch(mode: keyof typeof timings) {
         <button v-if="!folded" @click="compact = !compact">
           {{ compact ? 'Detailed' : 'Compact' }}
         </button>
-        <button :aria-label="folded ? 'Развернуть' : 'Свернуть'" @click="folded = !folded">
+        <button
+          :aria-label="folded ? t('laboratory.expand') : t('laboratory.collapse')"
+          @click="folded = !folded"
+        >
           {{ folded ? '+' : '−' }}
         </button>
-        <button aria-label="Закрыть монитор" @click="$emit('toggle')">×</button>
+        <button :aria-label="t('laboratory.closeMonitor')" @click="$emit('toggle')">×</button>
       </header>
       <template v-if="!folded">
-        <nav v-if="!compact && !state.movement" aria-label="Диагностика">
+        <nav v-if="!compact && !state.movement" :aria-label="t('laboratory.diagnostics')">
           <button v-for="name in tabs" :key="name" :aria-pressed="tab === name" @click="tab = name">
             {{ name }}
           </button>
-          <button v-if="!state.testing" @click="$emit('animations')">Анимации и движение</button>
+          <button v-if="!state.testing" @click="$emit('animations')">
+            {{ t('laboratory.animationsAndMovement') }}
+          </button>
         </nav>
         <div v-if="state.testing && !compact" class="test">
-          <span v-if="state.movement">Движение · seed {{ state.movement.seed }}</span>
-          <span v-else>{{ manual.count }} игр. · {{ manual.camera }} · seed {{ manual.seed }}</span>
-          <button @click="tools.exit()">В редактор</button>
+          <span v-if="state.movement"
+            >{{ t('laboratory.movementSeed') }} {{ state.movement.seed }}</span
+          >
+          <span v-else
+            >{{ manual.count }} {{ t('laboratory.playersAlt') }} {{ manual.camera }} · seed
+            {{ manual.seed }}</span
+          >
+          <button @click="tools.exit()">{{ t('laboratory.toEditor') }}</button>
         </div>
         <div ref="content" class="content">
-          <p v-if="state.issue" role="alert">{{ state.issue }}</p>
+          <p v-if="state.issue" role="alert">{{ translateLabel(state.issue) }}</p>
           <template v-if="compact || tab === 'Monitor' || state.movement">
             <PerformanceMonitor v-if="info" v-bind="info" :compact="compact" />
-            <p v-else>Сбор статистики…</p>
+            <p v-else>{{ t('laboratory.collectingStatistics') }}</p>
           </template>
           <template v-else-if="tab === 'Scene'">
             <h3>Scene Diagnostics</h3>
             <div class="row">
-              <span>Рендер</span>
+              <span>{{ t('laboratory.rendering') }}</span>
               <button
                 v-for="scale in scales"
                 :key="scale"
@@ -164,7 +194,7 @@ function launch(mode: keyof typeof timings) {
               </button>
             </div>
             <label class="row"
-              >Предел pixel ratio
+              >{{ t('laboratory.pixelRatioLimit') }}
               <select :value="options.pixelRatioLimit" @change="setLimit">
                 <option v-for="cap in [1, 1.25, 1.5, 1.75, 2, 3, 4]" :key="cap" :value="cap">
                   {{ cap }}
@@ -172,24 +202,26 @@ function launch(mode: keyof typeof timings) {
               </select>
             </label>
             <div class="row">
-              <span>Буфер {{ info?.snapshot.environment.resolution ?? '…' }}</span>
-              <button @click="tools.configure(defaultOptions)">Сбросить сцену</button>
+              <span
+                >{{ t('laboratory.buffer') }}
+                {{ info?.snapshot.environment.resolution ?? '…' }}</span
+              >
+              <button @click="tools.configure(defaultOptions)">
+                {{ t('laboratory.resetScene') }}
+              </button>
             </div>
             <details v-if="info">
-              <summary>Геометрия по категориям</summary>
+              <summary>{{ t('laboratory.geometryByCategory') }}</summary>
               <InventoryTable :rows="info.inventory.categories" />
               <p>
-                Показаны все объекты с учётом экземпляров, включая скрытые. Части игроков используют
-                общие буферы. Складывать строки нельзя. Фактические вызовы отрисовки показаны в
-                Monitor.
+                {{ t('laboratory.includesHiddenObjectsAndInstancesPlayer') }}
               </p>
             </details>
             <p>
-              Настройки графики применяются при входе в 3D. Здесь изменения временные. Выключение
-              игроков останавливает их обновления.
+              {{ t('laboratory.graphicsSettingsApplyOnEntering3d') }}
             </p>
             <label v-for="(label, key) in layers" :key="key" class="row layer">
-              {{ label }}
+              {{ translateLabel(label) }}
               <input
                 type="checkbox"
                 :checked="options[key]"
@@ -208,11 +240,13 @@ function launch(mode: keyof typeof timings) {
                 :max="maxSeed"
                 step="1"
               />
-              <button @click="seed = randomSeed()">Новый seed</button>
+              <button @click="seed = randomSeed()">{{ t('laboratory.newSeed') }}</button>
             </div>
-            <p v-if="!validSeed" role="alert">Укажите целое число от 0 до {{ maxSeed }}.</p>
+            <p v-if="!validSeed" role="alert">
+              {{ t('laboratory.enterAnIntegerFrom0To') }} {{ maxSeed }}.
+            </p>
             <template v-if="tab === 'Players'">
-              <h3>Нагрузочная сцена · 4-3-3</h3>
+              <h3>{{ t('laboratory.loadScene433') }}</h3>
               <div class="actions">
                 <button
                   v-for="count in playerCounts"
@@ -225,36 +259,42 @@ function launch(mode: keyof typeof timings) {
                 </button>
               </div>
               <p>
-                Нажмите на число для запуска. У каждой команды свой вратарь. В составе из 25 моделей
-                есть три фигуры в цветах судей. 44 — стресс-тест.
+                {{ t('laboratory.selectANumberToStartEach') }}
               </p>
               <button
                 class="primary"
                 :disabled="!validSeed"
                 @click="tools.show(manual.count, seed)"
               >
-                {{ state.testing ? 'Пересоздать' : 'Начать тест' }} · {{ manual.count }} игр.
+                {{ state.testing ? t('laboratory.recreate') : t('laboratory.startTest') }} ·
+                {{ manual.count }} {{ t('laboratory.players') }}
               </button>
               <template v-if="info?.inventory.player.length">
-                <h3>{{ state.testing ? 'Первый' : 'Выбранный' }} футболист</h3>
+                <h3>
+                  {{ state.testing ? t('laboratory.first') : t('laboratory.selected') }}
+                  {{ t('laboratory.player') }}
+                </h3>
                 <InventoryTable :rows="info.inventory.player" />
-                <p>Одежда, тело и аксессуары делят сетку. Оценки памяти частично пересекаются.</p>
+                <p>{{ t('laboratory.clothingBodyAndAccessoriesShareA') }}</p>
               </template>
             </template>
             <template v-else>
-              <h3>Автоматический benchmark</h3>
+              <h3>{{ t('laboratory.automaticBenchmark') }}</h3>
               <p>
-                Полная сцена, масштаб {{ options.scale * 100 }}%, предел
-                {{ options.pixelRatioLimit }}. После теста вернутся текущие настройки.
+                {{ t('laboratory.fullSceneScale') }} {{ options.scale * 100
+                }}{{ t('laboratory.limit') }} {{ options.pixelRatioLimit
+                }}{{ t('laboratory.currentSettingsWillBeRestoredAfter') }}
               </p>
               <label v-for="group in groups" :key="group" class="row layer">
-                {{ group }} {{ group === 'Stress' ? '· 44 персонажа' : '' }}
+                {{ group }} {{ group === 'Stress' ? t('laboratory.value44Characters') : '' }}
                 <input v-model="included[group]" type="checkbox" />
               </label>
               <details>
-                <summary>Сценарии с эталонами · {{ sequence.length }}</summary>
+                <summary>
+                  {{ t('laboratory.scenariosWithBaselines') }} {{ sequence.length }}
+                </summary>
                 <p v-for="item in sequence" :key="item.id">
-                  {{ item.id }}. {{ item.name }} · {{ item.camera }}
+                  {{ item.id }}. {{ translateLabel(item.name) }} · {{ item.camera }}
                 </p>
               </details>
               <button
@@ -265,18 +305,19 @@ function launch(mode: keyof typeof timings) {
                 @click="launch(mode)"
               >
                 <strong>{{ mode }} Benchmark</strong>
-                <span>{{ warmup / 1000 }} с прогрев + {{ measure / 1000 }} с замер</span>
+                <span
+                  >{{ warmup / 1000 }} {{ t('laboratory.sWarmUp') }} {{ measure / 1000 }}
+                  {{ t('laboratory.sMeasurement') }}</span
+                >
               </button>
               <p>
-                Для сравнения используйте production-сборку. Смена размера окна или DPR остановит
-                серию. Подготовка и генерация исключены из замера.
+                {{ t('laboratory.useAProductionBuildForComparison') }}
               </p>
             </template>
           </template>
           <template v-else-if="tab === 'Cameras'">
             <p>
-              Выбор ракурса включает нагрузочную сцену. В Free используйте мышь или сенсорное
-              управление.
+              {{ t('laboratory.choosingAViewOpensTheLoad') }}
             </p>
             <button
               v-for="(camera, i) in testCameraNames"
@@ -288,28 +329,27 @@ function launch(mode: keyof typeof timings) {
             >
               {{ camera }} <kbd>{{ i + 1 }}</kbd>
             </button>
-            <p>All 22 охватывает обе команды. Число игроков меняется в Players.</p>
+            <p>{{ t('laboratory.all22CoversBothTeamsAdjust') }}</p>
           </template>
           <template v-else-if="tab === 'Memory'">
-            <h3>Жизненный цикл · по 10 повторов</h3>
+            <h3>{{ t('laboratory.lifecycle10RepetitionsEach') }}</h3>
             <button
               v-for="(label, mode) in memoryTests"
               :key="mode"
               class="run"
               @click="tools.memoryTest(mode)"
             >
-              {{ label }}
+              {{ translateLabel(label) }}
             </button>
             <p>
-              Второй тест меняет у одной модели роль, экипировку, внешность, эмблему, номер и
-              аксессуары.
+              {{ t('laboratory.theSecondTestChangesOneModel') }}
             </p>
             <MemoryResults v-if="state.memory" :report="state.memory" />
           </template>
           <template v-else-if="tab === 'Results'">
             <BenchmarkResults v-if="state.report" :report="state.report" :tools="tools" />
             <p v-else>
-              Запустите серию во вкладке Benchmark. Результаты хранятся до перезагрузки страницы.
+              {{ t('laboratory.startASeriesInBenchmarkResults') }}
             </p>
           </template>
         </div>

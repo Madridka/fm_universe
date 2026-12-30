@@ -9,6 +9,7 @@ export type DatabaseSnapshotId = `snapshot-${string}`
 export type RegistrationId = `reg-${string}`
 
 export type VerificationStatus = 'VERIFIED' | 'PARTIAL' | 'UNVERIFIED' | 'TEST_FIXTURE'
+/** Происхождение факта и уровень его проверки на дату получения. */
 export interface SourceMetadata {
   readonly sourceName: string
   readonly sourceUrl?: string
@@ -24,6 +25,7 @@ interface NamedEntity {
   readonly sourceMetadata?: SourceMetadata
 }
 
+/** Футбольная страна с собственным идентификатором и кодами ассоциаций. */
 export interface Country extends NamedEntity {
   readonly id: CountryId
   readonly name: string
@@ -33,6 +35,7 @@ export interface Country extends NamedEntity {
   readonly flagAssetId?: string
 }
 
+/** Постоянные сведения об игроке без привязки к сезону и клубу. */
 export interface PlayerIdentity extends NamedEntity {
   readonly id: PlayerId
   readonly firstName: string
@@ -48,6 +51,7 @@ export interface PlayerIdentity extends NamedEntity {
   readonly photoAssetId?: string
 }
 
+/** Идентичность клуба, сохраняемая при смене названия или состава. */
 export interface ClubIdentity extends NamedEntity {
   readonly id: ClubId
   readonly name: string
@@ -75,6 +79,7 @@ export const competitionTypes = [
 ] as const
 export type CompetitionType = (typeof competitionTypes)[number]
 
+/** Постоянная запись соревнования без сезонных правил. */
 export interface Competition extends NamedEntity {
   readonly id: CompetitionId
   readonly name: string

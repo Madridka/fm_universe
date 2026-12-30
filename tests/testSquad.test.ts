@@ -1,10 +1,12 @@
 import { expect, test } from 'bun:test'
-import { pitch } from '../src/game/config/pitch.config'
-import { playerCounts, testPlayer, TestSquad } from '../src/game/diagnostics/TestSquad'
-import { maxSeed } from '../src/game/player/appearance'
-import { armEquipment } from '../src/game/player/geometry/ArmEquipment'
 
-function squad(count: number, seed: number) {
+import { pitch } from '@/game/config/pitch.config'
+import { playerCounts, testPlayer, TestSquad } from '@/game/diagnostics/TestSquad'
+import { maxSeed } from '@/game/player/appearance'
+import { armEquipment } from '@/game/player/geometry/ArmEquipment'
+
+/** Собирает состав команды. */
+const squad = (count: number, seed: number) => {
   return Array.from({ length: count }, (_, i) => testPlayer(i, seed))
 }
 
@@ -21,10 +23,10 @@ test('Seed воспроизводит все параметры и сохран�
   expect(new Set(baseline.map(({ x, z }) => [x, z].join('/'))).size).toBe(44)
   expect(new Set(baseline.map(({ config }) => config.kit.shirtNumber)).size).toBe(44)
   const players = baseline.slice(0, 22).map(({ config }) => config.appearance)
-  expect(new Set(players.map((p) => p.bodyType)).size).toBeGreaterThan(1)
-  expect(new Set(players.map((p) => p.hair.style)).size).toBeGreaterThan(1)
-  expect(new Set(players.map((p) => JSON.stringify(p.face))).size).toBeGreaterThan(1)
-  expect(new Set(players.map((p) => JSON.stringify(p.accessories))).size).toBeGreaterThan(1)
+  expect(new Set(players.map(p => p.bodyType)).size).toBeGreaterThan(1)
+  expect(new Set(players.map(p => p.hair.style)).size).toBeGreaterThan(1)
+  expect(new Set(players.map(p => JSON.stringify(p.face))).size).toBeGreaterThan(1)
+  expect(new Set(players.map(p => JSON.stringify(p.accessories))).size).toBeGreaterThan(1)
 })
 
 test('Две зеркальные 4-3-3, вратари с перчатками и три модели бригады в отдельной форме', () => {

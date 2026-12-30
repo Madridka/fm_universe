@@ -1,6 +1,9 @@
 <script setup lang="ts">
+/** Сравнивает замеры сценариев и экспортирует отчёты. */
+
 import { computed, nextTick, ref, watch } from 'vue'
-import type { Diagnostics, Report } from '../game/diagnostics/Diagnostics'
+import { useI18n } from 'vue-i18n'
+
 import {
   columns,
   download,
@@ -8,8 +11,19 @@ import {
   keys,
   reading,
   textReport,
-  type Column,
-} from '../game/diagnostics/Report'
+} from '@/game/diagnostics/Report'
+import { translateLabel } from '@/i18n'
+
+import type { Diagnostics, Report } from '@/game/diagnostics/Diagnostics'
+import type { Column } from '@/game/diagnostics/Report'
+
+/** Меняет порядок отображения строк. */
+const sort = (key: Column) => {
+  descending.value = column.value === key && !descending.value
+  column.value = key
+}
+
+const { t, locale } = useI18n()
 
 const props = defineProps<{ report: Report; tools: Diagnostics }>()
 const column = ref<Column>('id')
@@ -27,14 +41,9 @@ const rows = computed(() => {
     if (left === null) return 1
     if (right === null) return -1
     if (typeof left === 'number' && typeof right === 'number') return direction * (left - right)
-    return direction * String(left).localeCompare(String(right), 'ru', { numeric: true })
+    return direction * String(left).localeCompare(String(right), locale.value, { numeric: true })
   })
 })
-
-function sort(key: Column) {
-  descending.value = column.value === key && !descending.value
-  column.value = key
-}
 
 watch(
   () => props.report,
@@ -44,7 +53,8 @@ watch(
   },
 )
 
-async function copy() {
+/** Копирует выбранные данные. */
+const copy = async () => {
   const report = props.report
   const text = textReport(report)
   copied.value = false
@@ -64,28 +74,43 @@ async function copy() {
 <template>
   <p role="status">
     {{ report.plan.mode }} · seed {{ report.plan.seed }} ·
-    {{ report.complete ? 'Завершено' : 'Прервано' }} · замеров {{ rows.length }}
+    {{ report.complete ? t('laboratory.completed') : t('laboratory.interrupted') }}
+    {{ t('laboratory.samples') }} {{ rows.length }}
   </p>
   <p v-for="item in report.skipped" :key="item.id">
-    {{ item.id }} · {{ item.name }} — недоступно, сценарий пропущен.
+    {{ item.id }} · {{ translateLabel(item.name) }} {{ t('laboratory.unavailableScenarioSkipped') }}
   </p>
   <div class="actions">
-    <button class="primary" @click="tools.benchmark(report.plan)">Повторить тест</button>
+    <button class="primary" @click="tools.benchmark(report.plan)">
+      {{ t('laboratory.repeatTest') }}
+    </button>
     <template v-if="rows.length">
-      <button @click="copy">Скопировать отчёт</button>
-      <button @click="download(report, 'json')">Экспорт JSON</button>
-      <button @click="download(report, 'csv')">Экспорт CSV</button>
+      <button @click="copy">{{ t('laboratory.copyReport') }}</button>
+      <button @click="download(report, 'json')">{{ t('laboratory.exportJson') }}</button>
+      <button @click="download(report, 'csv')">{{ t('laboratory.exportCsv') }}</button>
     </template>
-    <button @click="tools.clear()">Очистить результаты</button>
+    <button @click="tools.clear()">{{ t('laboratory.clearResults') }}</button>
   </div>
-  <p v-if="copied" role="status">Отчёт скопирован.</p>
+  <p v-if="copied" role="status">{{ t('laboratory.reportCopied') }}</p>
   <template v-else-if="fallback">
-    <p role="status">Браузер ограничил доступ к буферу обмена. Скопируйте выделенный текст.</p>
-    <textarea ref="manualCopy" readonly rows="4" :value="fallback" aria-label="Текст отчёта" />
+    <p role="status">{{ t('laboratory.clipboardAccessIsRestrictedCopyThe') }}</p>
+    <textarea
+      class="tw:box-border tw:w-full tw:rounded-md tw:p-1.5"
+      ref="manualCopy"
+      readonly
+      rows="4"
+      :value="fallback"
+      :aria-label="t('laboratory.reportText')"
+    />
   </template>
   <template v-if="rows.length">
-    <div class="scroll results" tabindex="0" role="region" aria-label="Сравнение сценариев">
-      <table aria-label="Результаты benchmark">
+    <div
+      class="scroll results tw:mt-3"
+      tabindex="0"
+      role="region"
+      :aria-label="t('laboratory.compareScenarios')"
+    >
+      <table :aria-label="t('laboratory.benchmarkResults')">
         <thead>
           <tr>
             <th
@@ -94,8 +119,9 @@ async function copy() {
               scope="col"
               :aria-sort="column === key ? (descending ? 'descending' : 'ascending') : undefined"
             >
-              <button :aria-label="columns[key]" @click="sort(key)">
-                {{ columns[key] }}<span v-if="column === key">{{ descending ? ' ↓' : ' ↑' }}</span>
+              <button :aria-label="translateLabel(columns[key])" @click="sort(key)">
+                {{ translateLabel(columns[key])
+                }}<span v-if="column === key">{{ descending ? ' ↓' : ' ↑' }}</span>
               </button>
             </th>
           </tr>
@@ -103,21 +129,20 @@ async function copy() {
         <tbody>
           <tr v-for="row in rows" :key="row.id">
             <td v-for="key in keys" :key="key" :class="{ metric: key === 'frameMs' }">
-              {{ reading(row, key) }}
+              {{ translateLabel(String(reading(row, key))) }}
             </td>
           </tr>
         </tbody>
       </table>
     </div>
-    <p>Нажмите заголовок для сортировки. «К №» указывает номер эталона. {{ interpretation }}</p>
+    <p>{{ t('laboratory.clickAHeadingToSortRef') }} {{ translateLabel(interpretation) }}</p>
   </template>
-  <p v-else>Нет завершённых сценариев.</p>
+  <p v-else>{{ t('laboratory.noCompletedScenarios') }}</p>
 </template>
 
 <style scoped>
 .results {
   max-height: 48vh;
-  margin-top: 12px;
 }
 .results th {
   position: sticky;
@@ -140,12 +165,8 @@ async function copy() {
   color: #54edd7;
 }
 textarea {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 6px;
   font: 12px/1.5 monospace;
   border: 1px solid #c5e0ff36;
-  border-radius: 6px;
   background: #070e26;
   color: #f2f7ff;
 }

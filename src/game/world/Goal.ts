@@ -1,13 +1,15 @@
 import { CylinderGeometry, Group, Mesh, MeshLambertMaterial, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { equipment } from '../config/equipment.config'
-import { pitch } from '../config/pitch.config'
-import { contactShadow } from './ContactShadow'
-import { createGoalNet } from './GoalNet'
+
+import { equipment } from '@/game/config/equipment.config'
+import { pitch } from '@/game/config/pitch.config'
+import { contactShadow } from '@/game/world/ContactShadow'
+import { createGoalNet } from '@/game/world/GoalNet'
 
 type Point = [number, number, number]
 
-function tube(from: Point, to: Point, radius: number) {
+/** Строит трубку между точками. */
+const tube = (from: Point, to: Point, radius: number) => {
   const start = new Vector3(...from)
   const axis = new Vector3(...to).sub(start)
   const center = start.addScaledVector(axis, 0.5)
@@ -17,7 +19,8 @@ function tube(from: Point, to: Point, radius: number) {
   return geometry.translate(center.x, center.y, center.z)
 }
 
-export function createGoal() {
+/** Собирает каркас ворот и сетку. */
+export const createGoal = () => {
   const goal = new Group()
   goal.name = 'Goal'
   const { baseDepth, roofDepth, frameRadius, frameColor } = equipment.goal

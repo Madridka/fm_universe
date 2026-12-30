@@ -1,3 +1,5 @@
+import { source } from '@/data/football/sources'
+
 import type {
   ClubSnapshot,
   DatabaseSnapshot,
@@ -7,8 +9,7 @@ import type {
   Position,
   SeasonId,
   SourceMetadata,
-} from '../../../football/domain'
-import { source } from '../sources'
+} from '@/football/domain'
 
 // Входной формат именно для односуточных срезов из протоколов. В рантайме
 // состав определяется только по PlayerRegistration, исходные списки не нужны.
@@ -40,11 +41,13 @@ export interface Cut extends Omit<DatabaseSnapshot, 'seasonId'> {
   teams: readonly Team[]
 }
 
-export function uefaReport(path: string) {
+/** Описывает источник протокола УЕФА. */
+export const uefaReport = (path: string) => {
   return source('UEFA · протокол матча', `https://www.uefa.com/newsfiles/${path}.pdf`)
 }
 
-export function readCuts(seasonId: SeasonId, cuts: readonly Cut[]) {
+/** Разворачивает исторические срезы в записи базы. */
+export const readCuts = (seasonId: SeasonId, cuts: readonly Cut[]) => {
   const startPoints: DatabaseSnapshot[] = []
   const clubSnapshots: ClubSnapshot[] = []
   const playerSnapshots: PlayerSnapshot[] = []

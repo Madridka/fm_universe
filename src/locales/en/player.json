@@ -1,0 +1,14 @@
+{
+  "unspecified": "Unspecified",
+  "goalkeeper": "Goalkeeper",
+  "defender": "Defender",
+  "midfielder": "Midfielder",
+  "forward": "Forward",
+  "firstName": "First name",
+  "lastName": "Last name",
+  "number": "Number",
+  "shirtName": "Shirt name",
+  "sameAsLastName": "Same as last name",
+  "position": "Position",
+  "theBrowserBlockedFullscreenMode": "The browser blocked fullscreen mode."
+}

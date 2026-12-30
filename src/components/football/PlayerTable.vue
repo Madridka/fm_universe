@@ -1,5 +1,18 @@
 <script setup lang="ts">
+/** Фильтрует футболистов и открывает историю выбранного игрока. */
+
 import { computed, nextTick, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+import FootballImage from '@/components/football/FootballImage.vue'
+
+import { useCountryNames } from '@/composables/useCountryNames'
+
+import { displayDate, statusNames } from '@/components/football/display'
+import { resolvePlayerPhoto } from '@/football/integration/assets'
+import { translateLabel } from '@/i18n'
+
+import type { ClubRow } from '@/components/football/display'
 import type {
   ClubId,
   CountryId,
@@ -7,10 +20,16 @@ import type {
   FootballDatabase,
   PlayerIdentity,
   PlayerRegistration,
-} from '../../football'
-import { resolvePlayerPhoto } from '../../football/integration/assets'
-import { displayDate, statusNames, type ClubRow } from './display'
-import FootballImage from './FootballImage.vue'
+} from '@/football'
+
+/** Открывает выбранную запись. */
+const open = async (player: PlayerIdentity) => {
+  selected.value = player
+  await nextTick()
+  details.value?.showModal()
+}
+
+const { t } = useI18n()
 
 const props = defineProps<{
   db: FootballDatabase
@@ -20,7 +39,7 @@ const props = defineProps<{
 }>()
 
 const { db } = props
-const countries = new Map(db.data.countries.map((c) => [c.id, c.localizedNames?.ru ?? c.name]))
+const countries = useCountryNames(db)
 const search = ref<HTMLInputElement>()
 const query = ref('')
 const countryId = ref<CountryId | ''>('')
@@ -37,18 +56,20 @@ defineExpose({
   },
 })
 
-function clubName(row: PlayerRegistration | undefined, date: string) {
+/** Определяет название клуба с учётом регистрации. */
+const clubName = (row: PlayerRegistration | undefined, date: string) => {
   if (row?.clubId) {
     const name =
       db.getClubSnapshot(row.clubId, date)?.displayName ?? db.getClubById(row.clubId)?.name
-    return row.membershipType === 'LOAN' ? name + ' (аренда)' : name
+    return row.membershipType === 'LOAN' && name ? t('football.loan', { name }) : name
   }
-  if (row?.membershipType === 'FREE_AGENT') return 'Свободный агент'
-  if (row?.membershipType === 'RETIRED') return 'Завершил карьеру'
+  if (row?.membershipType === 'FREE_AGENT') return t('football.freeAgent')
+  if (row?.membershipType === 'RETIRED') return t('football.retired')
   return '—'
 }
 
-function playerAt(player: PlayerIdentity, date: string) {
+/** Собирает строку игрока на дату с регистрацией и источником. */
+const playerAt = (player: PlayerIdentity, date: string) => {
   const snapshot = db.getPlayerSnapshot(player.id, date)
   const registration = db.getPlayerRegistration(player.id, date)
   const source = snapshot?.sourceMetadata ?? registration?.sourceMetadata ?? db.data.sourceMetadata
@@ -62,116 +83,125 @@ function playerAt(player: PlayerIdentity, date: string) {
     number: registration?.shirtNumber,
     position: snapshot?.primaryPosition ?? snapshot?.positions.join(', '),
     photo: resolvePlayerPhoto(player, snapshot),
-    status: snapshot || registration ? statusNames[source.verificationStatus] : 'Вне среза',
+    status:
+      snapshot || registration
+        ? translateLabel(statusNames[source.verificationStatus])
+        : t('football.outsideSnapshot'),
     source,
   }
 }
 
 const registrations = computed(
-  () => props.squad ?? props.clubs.find((c) => c.club.id === clubId.value)?.squad,
+  () => props.squad ?? props.clubs.find(c => c.club.id === clubId.value)?.squad,
 )
 const available = computed(() => {
-  if (registrations.value) return new Set(registrations.value.map((row) => row.playerId))
+  if (registrations.value) return new Set(registrations.value.map(row => row.playerId))
   const date = props.point.date
   return new Set(
     db.data.players
       .filter(
-        (player) =>
+        player =>
           db.getPlayerSnapshot(player.id, date) || db.getPlayerRegistration(player.id, date),
       )
-      .map((player) => player.id),
+      .map(player => player.id),
   )
 })
+/** Текстовый поиск охватывает все даты, пока пользователь не ограничил состав клубом. */
 const filtered = computed(() => {
   const allDates = query.value.trim() && !registrations.value
   const names = query.value.trim() ? db.searchPlayers(query.value) : db.data.players
   return names.filter(
-    (player) =>
+    player =>
       (allDates || available.value.has(player.id)) &&
       (!countryId.value || player.nationalities.includes(countryId.value)),
   )
 })
 const rows = computed(() =>
-  filtered.value.slice(0, limit.value).map((p) => playerAt(p, props.point.date)),
+  filtered.value.slice(0, limit.value).map(p => playerAt(p, props.point.date)),
 )
 const history = computed(() => {
   const player = selected.value
   if (!player) return []
-  const dates = new Set(db.getPlayerCareerHistory(player.id).map((r) => r.validFrom))
+  const dates = new Set(db.getPlayerCareerHistory(player.id).map(r => r.validFrom))
   for (const row of db.getPlayerSnapshots(player.id)) dates.add(row.effectiveFrom)
-  return [...dates].sort().map((date) => playerAt(player, date))
+  return [...dates].sort().map(date => playerAt(player, date))
 })
 
 watch(
   () => props.point.id,
   () => {
-    if (!props.clubs.some((c) => c.club.id === clubId.value)) clubId.value = ''
+    if (!props.clubs.some(c => c.club.id === clubId.value)) clubId.value = ''
   },
 )
 watch(filtered, () => {
   limit.value = 50
 })
 
-function clearFilters() {
+/** Сбрасывает поиск и фильтры. */
+const clearFilters = () => {
   query.value = ''
   clubId.value = ''
   countryId.value = ''
 }
 
-function selectResult() {
+/** Открывает единственный результат или фокусирует список. */
+const selectResult = () => {
   if (rows.value.length === 1) void open(rows.value[0].player)
   else results.value?.querySelector('button')?.focus()
-}
-
-async function open(player: PlayerIdentity) {
-  selected.value = player
-  await nextTick()
-  details.value?.showModal()
 }
 </script>
 
 <template>
-  <div v-if="!props.squad" class="line">
+  <div
+    v-if="!props.squad"
+    class="line tw:my-2.5 tw:flex tw:flex-wrap tw:items-center tw:gap-x-5 tw:gap-y-2.5"
+  >
     <label
-      >Имя
+      >{{ t('player.firstName') }}
       <input
         ref="search"
         v-model="query"
         type="search"
-        placeholder="Найти игрока"
+        :placeholder="t('football.findAPlayer')"
         @keydown.enter.prevent="selectResult"
       />
     </label>
     <label
-      >Клуб
+      >{{ t('football.club') }}
       <select v-model="clubId">
-        <option value="">Все клубы</option>
+        <option value="">{{ t('football.allClubs') }}</option>
         <option v-for="club in clubs" :key="club.club.id" :value="club.club.id">
           {{ club.name }}
         </option>
       </select>
     </label>
     <label
-      >Страна
+      >{{ t('football.country') }}
       <select v-model="countryId">
-        <option value="">Все страны</option>
+        <option value="">{{ t('football.allCountries') }}</option>
         <option v-for="[id, name] in countries" :key="id" :value="id">{{ name }}</option>
       </select>
     </label>
-    <button v-if="query || clubId || countryId" @click="clearFilters">Сбросить</button>
-    <span class="subtle" role="status">Найдено · {{ filtered.length }}</span>
+    <button v-if="query || clubId || countryId" @click="clearFilters">
+      {{ t('football.reset') }}
+    </button>
+    <span class="subtle" role="status">{{ t('football.playerCount', filtered.length) }}</span>
   </div>
-  <div v-if="rows.length" class="grid-scroll">
-    <table ref="results" aria-label="Футболисты">
+  <div v-if="rows.length" class="grid-scroll tw:my-3 tw:overflow-auto">
+    <table
+      class="tw:w-full tw:text-left tw:text-control"
+      ref="results"
+      :aria-label="t('football.players')"
+    >
       <thead>
         <tr>
-          <th>Футболист</th>
-          <th>Возраст</th>
-          <th>Страна</th>
-          <th>Позиция</th>
-          <th>Клуб</th>
-          <th>Номер</th>
-          <th>Данные</th>
+          <th>{{ t('football.player') }}</th>
+          <th>{{ t('football.age') }}</th>
+          <th>{{ t('football.country') }}</th>
+          <th>{{ t('player.position') }}</th>
+          <th>{{ t('football.club') }}</th>
+          <th>{{ t('player.number') }}</th>
+          <th>{{ t('football.data') }}</th>
         </tr>
       </thead>
       <tbody>
@@ -182,7 +212,7 @@ async function open(player: PlayerIdentity) {
             </button>
           </td>
           <td>{{ row.age ?? '—' }}</td>
-          <td>{{ row.player.nationalities.map((id) => countries.get(id)).join(', ') || '—' }}</td>
+          <td>{{ row.player.nationalities.map(id => countries.get(id)).join(', ') || '—' }}</td>
           <td>{{ row.position || '—' }}</td>
           <td>{{ row.club }}</td>
           <td>{{ row.number ?? '—' }}</td>
@@ -191,13 +221,13 @@ async function open(player: PlayerIdentity) {
       </tbody>
     </table>
   </div>
-  <p v-else>По выбранным условиям футболистов нет.</p>
-  <button v-if="limit < filtered.length" @click="limit += 50">Показать ещё</button>
+  <p v-else>{{ t('football.noPlayersMatchTheseFilters') }}</p>
+  <button v-if="limit < filtered.length" @click="limit += 50">{{ t('football.showMore') }}</button>
   <p v-if="query && !clubId">
-    Поиск по всей базе. Пометка «Вне среза» означает, что на выбранную дату данных нет.
+    {{ t('football.searchCoversTheEntireDatabaseOutside') }}
   </p>
   <p v-else-if="rows.length">
-    Выберите футболиста, чтобы посмотреть его историю. Прочерк означает, что данных нет.
+    {{ t('football.selectAPlayerToViewTheir') }}
   </p>
   <dialog
     ref="details"
@@ -206,27 +236,28 @@ async function open(player: PlayerIdentity) {
     @close="selected = undefined"
   >
     <article v-if="selected">
-      <div class="line">
+      <div class="line tw:my-2.5 tw:flex tw:flex-wrap tw:items-center tw:gap-x-5 tw:gap-y-2.5">
         <h2 id="player-name">{{ selected.displayName }}</h2>
-        <button autofocus @click="details?.close()">Закрыть</button>
+        <button autofocus @click="details?.close()">{{ t('editor.close') }}</button>
       </div>
       <p>
-        {{ selected.fullName }} · Дата рождения {{ displayDate(selected.birthDate) }}
+        {{ selected.fullName }} {{ t('football.dateOfBirth') }}
+        {{ displayDate(selected.birthDate) }}
         <template v-if="selected.birthPlace"> · {{ selected.birthPlace }}</template>
       </p>
       <p v-if="selected.sourceMetadata?.notes">{{ selected.sourceMetadata.notes }}</p>
-      <h3>Исторические состояния</h3>
-      <div class="grid-scroll">
-        <table>
+      <h3>{{ t('football.historicalRecords') }}</h3>
+      <div class="grid-scroll tw:my-3 tw:overflow-auto">
+        <table class="tw:w-full tw:text-left tw:text-control">
           <thead>
             <tr>
-              <th>Дата</th>
-              <th>Сезон</th>
-              <th>Клуб</th>
-              <th>Возраст</th>
-              <th>Позиция</th>
-              <th>Номер</th>
-              <th>Источник</th>
+              <th>{{ t('football.date') }}</th>
+              <th>{{ t('football.season') }}</th>
+              <th>{{ t('football.club') }}</th>
+              <th>{{ t('football.age') }}</th>
+              <th>{{ t('player.position') }}</th>
+              <th>{{ t('player.number') }}</th>
+              <th>{{ t('football.source') }}</th>
             </tr>
           </thead>
           <tbody>

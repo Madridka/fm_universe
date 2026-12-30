@@ -1,10 +1,20 @@
-import type { WorldId } from '../../domain'
-import type { SaveAdapter } from './index'
+import { FootballError } from '@/football/domain/errors'
 
-function openStorage() {
+import type { WorldId } from '@/football/domain'
+import type { SaveAdapter } from '@/football/infrastructure/persistence/index'
+
+/** Открывает локальное хранилище. */
+const openStorage = () => {
   return new Promise<IDBDatabase>((resolve, reject) => {
+    /** Отмечает недоступность сценария. */
     const unavailable = () =>
-      reject(new Error('Нет доступа к IndexedDB. Проверьте настройки браузера.'))
+      reject(
+        new FootballError(
+          'noStorage',
+          'Нет доступа к IndexedDB. Проверьте настройки браузера.',
+          {},
+        ),
+      )
     try {
       const request = indexedDB.open('fm-universe-worlds', 1)
       request.onupgradeneeded = () => {
@@ -15,7 +25,13 @@ function openStorage() {
       request.onerror = unavailable
       request.onblocked = () => {
         request.onsuccess = () => request.result.close()
-        reject(new Error('Закройте другие вкладки FM Universe и повторите попытку.'))
+        reject(
+          new FootballError(
+            'blockedStorage',
+            'Закройте другие вкладки FM Universe и повторите попытку.',
+            {},
+          ),
+        )
       }
     } catch {
       unavailable()
@@ -24,18 +40,21 @@ function openStorage() {
 }
 
 // Описание и содержимое изменяются в одной транзакции. Для списка нужны только описания.
-async function transaction<T>(
+/** Выполняет операцию в транзакции IndexedDB. */
+const transaction = async <T>(
   mode: IDBTransactionMode,
   action: (worlds: IDBObjectStore, summaries: IDBObjectStore) => IDBRequest<T>,
-) {
+) => {
   const db = await openStorage()
   try {
     return await new Promise<T>((resolve, reject) => {
       const tx = db.transaction(['worlds', 'summaries'], mode)
       tx.onabort = () =>
         reject(
-          new Error(
+          new FootballError(
+            'abortedStorage',
             'Операция с сохранениями прервана. Проверьте доступ к хранилищу и свободное место.',
+            {},
           ),
         )
       try {
@@ -60,7 +79,7 @@ export const indexedDb: SaveAdapter = {
     })
   },
   read(id: WorldId) {
-    return transaction<string | undefined>('readonly', (worlds) => worlds.get(id))
+    return transaction<string | undefined>('readonly', worlds => worlds.get(id))
   },
   list() {
     return transaction('readonly', (_, summaries) => summaries.getAll())

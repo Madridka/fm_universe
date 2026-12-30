@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import type { ModeName } from '../../config/menuItems'
+/** Рисует векторный значок команды интерфейса. */
+
+import type { ModeName } from '@/config/menuItems'
 
 defineProps<{
   name: ModeName | 'editor' | 'settings' | 'fullscreen' | 'windowed' | 'back' | 'forward'

@@ -1,5 +1,6 @@
-import type { PlayerIdentity } from '../../football/domain'
-import { ligaProfile, source } from './sources'
+import { ligaProfile, source } from '@/data/football/sources'
+
+import type { PlayerIdentity } from '@/football/domain'
 
 export const players: readonly PlayerIdentity[] = [
   {

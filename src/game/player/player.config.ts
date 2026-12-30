@@ -1,5 +1,9 @@
-import { pitch } from '../config/pitch.config'
-import { defaultKit, type FootballKitConfig } from './kit/config'
+import { pitch } from '@/game/config/pitch.config'
+import { defaultKit } from '@/game/player/kit/config'
+
+import sceneRu from '@/locales/ru/scene.json'
+
+import type { FootballKitConfig } from '@/game/player/kit/config'
 
 export const bodyTypes = ['slim', 'normal', 'athletic', 'strong', 'stocky'] as const
 export const faceShapes = ['oval', 'round', 'square', 'long', 'wide', 'narrow'] as const
@@ -52,26 +56,53 @@ export type SleeveType = (typeof sleeveTypes)[number]
 export type WristbandType = (typeof wristbandTypes)[number]
 
 export const skinTones = [
-  '#f6dccd', '#efcbb6', '#e9bfa5', '#dfae8d', '#d69d7c', '#c98b63',
-  '#b97e5b', '#a96f51', '#935e43', '#7d503a', '#684130', '#573529',
-  '#492d24', '#38231e',
+  '#f6dccd',
+  '#efcbb6',
+  '#e9bfa5',
+  '#dfae8d',
+  '#d69d7c',
+  '#c98b63',
+  '#b97e5b',
+  '#a96f51',
+  '#935e43',
+  '#7d503a',
+  '#684130',
+  '#573529',
+  '#492d24',
+  '#38231e',
 ] as const
 export const hairColors = [
-  '#151315', '#241b17', '#493124', '#785236', '#6d573f',
-  '#9c8058', '#d8b576', '#ebdbb9', '#a24d29', '#aca9a3',
+  '#151315',
+  '#241b17',
+  '#493124',
+  '#785236',
+  '#6d573f',
+  '#9c8058',
+  '#d8b576',
+  '#ebdbb9',
+  '#a24d29',
+  '#aca9a3',
 ] as const
 export const eyeColors = ['#372620', '#69442b', '#996738', '#5590b7', '#567e52', '#7d8e96'] as const
 export const bootsColors = [
-  '#191919', '#f7f7f5', '#d42735', '#2153c2', '#f5d225',
-  '#f56b18', '#21aa64', '#ed5794', '#c6a15b', '#a6b0bd',
+  '#191919',
+  '#f7f7f5',
+  '#d42735',
+  '#2153c2',
+  '#f5d225',
+  '#f56b18',
+  '#21aa64',
+  '#ed5794',
+  '#c6a15b',
+  '#a6b0bd',
 ] as const
 
 // Поправки относительно пресета телосложения. Пределы симметричны относительно нуля.
 export const shoulderFields = {
-  width: { title: 'Ширина плеч', limit: 10, unit: 'мм на сторону' },
-  slope: { title: 'Наклон плеч', limit: 8, unit: 'мм' },
-  deltoid: { title: 'Объём плечевых мышц', limit: 8, unit: '%' },
-  sleeveAllowance: { title: 'Объём рукавов', limit: 4, unit: 'мм' },
+  width: { title: sceneRu.shoulderWidth, limit: 10, unit: sceneRu.mmPerSide },
+  slope: { title: sceneRu.shoulderSlope, limit: 8, unit: sceneRu.mm },
+  deltoid: { title: sceneRu.deltoidVolume, limit: 8, unit: '%' },
+  sleeveAllowance: { title: sceneRu.sleeveVolume, limit: 4, unit: sceneRu.mm },
 } as const
 
 // Индивидуальные настройки храним в прежнем поле accessories.
@@ -139,12 +170,14 @@ export interface PlayerKit {
   goalkeeper?: boolean
 }
 
+/** Параметры визуальной модели футболиста для построения сцены. */
 export interface PlayerConfig {
   appearance: PlayerAppearance
   kit: PlayerKit
 }
 
-export function sleeveTypeFor({ appearance: { accessories }, kit }: PlayerConfig): SleeveType {
+/** Выбирает длину рукава по роли. */
+export const sleeveTypeFor = ({ appearance: { accessories }, kit }: PlayerConfig): SleeveType => {
   return kit.goalkeeper ? accessories.goalkeeperSleeveType : accessories.sleeveType
 }
 

@@ -27,8 +27,6 @@
   p {
     margin: 10px 0;
   }
-  .bar,
-  .line,
   [role='tablist'],
   label,
   button {
@@ -36,18 +34,8 @@
     align-items: center;
     gap: 10px;
   }
-  .bar,
-  .line {
-    flex-wrap: wrap;
-  }
   .bar {
-    justify-content: space-between;
     border-bottom: 1px solid var(--line);
-    margin-bottom: 18px;
-  }
-  .line {
-    gap: 10px 20px;
-    margin: 10px 0;
   }
   .heading {
     margin-top: 24px;
@@ -131,14 +119,9 @@
   }
   .grid-scroll {
     max-height: calc(55vh / var(--ui-scale));
-    overflow: auto;
-    margin: 12px 0;
   }
   table {
-    font-size: 14px;
-    width: 100%;
     border-spacing: 0;
-    text-align: left;
   }
   th,
   td {

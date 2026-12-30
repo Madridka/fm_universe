@@ -1,13 +1,23 @@
 <script setup lang="ts">
+/** Связывает цвет элемента формы с палитрой или собственным оттенком. */
+
 import { computed } from 'vue'
-import { resolveColor, type KitColors, type KitColorSource } from '../../game/player/kit/config'
-import KitPicker from './KitPicker.vue'
+import { useI18n } from 'vue-i18n'
+
+import KitPicker from '@/components/kit/KitPicker.vue'
+
+import { resolveColor } from '@/game/player/kit/config'
+
+import type { KitColors, KitColorSource } from '@/game/player/kit/config'
+
+const { t } = useI18n()
 
 const props = defineProps<{ label: string; colors: KitColors; value: KitColorSource }>()
 const emit = defineEmits<{ change: [source: KitColorSource] }>()
 const resolved = computed(() => resolveColor(props.colors, props.value))
 
-function select(event: Event) {
+/** Применяет выбор пользователя. */
+const select = (event: Event) => {
   const source = (event.target as HTMLSelectElement).value as keyof KitColors | 'custom'
   emit('change', source === 'custom' ? { custom: resolved.value } : source)
 }
@@ -17,12 +27,16 @@ function select(event: Event) {
   <label class="line">
     {{ label }}
     <span class="row">
-      <span class="swatch" :style="{ backgroundColor: resolved }" :title="resolved"></span>
+      <span
+        class="swatch tw:rounded-sm"
+        :style="{ backgroundColor: resolved }"
+        :title="resolved"
+      ></span>
       <select :value="typeof value === 'string' ? value : 'custom'" @change="select">
-        <option value="primary">Основной</option>
-        <option value="secondary">Дополнительный</option>
-        <option value="accent">Акцентный</option>
-        <option value="custom">Свой цвет</option>
+        <option value="primary">{{ t('equipment.primary') }}</option>
+        <option value="secondary">{{ t('equipment.secondary') }}</option>
+        <option value="accent">{{ t('equipment.accent') }}</option>
+        <option value="custom">{{ t('laboratory.customColour') }}</option>
       </select>
     </span>
   </label>
@@ -40,6 +54,5 @@ function select(event: Event) {
   flex: 0 0 21px;
   height: 21px;
   border: 1px solid #ffffff30;
-  border-radius: 4px;
 }
 </style>

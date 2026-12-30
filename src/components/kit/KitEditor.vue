@@ -1,13 +1,23 @@
 <script setup lang="ts">
+/** Координирует разделы конструктора полевой и вратарской формы. */
+
 import { computed, ref, watch } from 'vue'
-import type { PlayerData } from '../../game/player/appearance'
-import type { SleeveType } from '../../game/player/player.config'
-import {
-  supportsSleevePattern,
-  updateKit,
-  type FootballKitConfig,
-  type KitPatch,
-} from '../../game/player/kit/config'
+import { useI18n } from 'vue-i18n'
+
+import AccessoriesEditor from '@/components/kit/AccessoriesEditor.vue'
+import KitColor from '@/components/kit/KitColor.vue'
+import KitCuff from '@/components/kit/KitCuff.vue'
+import KitLibrary from '@/components/kit/KitLibrary.vue'
+import KitPattern from '@/components/kit/KitPattern.vue'
+import KitPicker from '@/components/kit/KitPicker.vue'
+import KitRange from '@/components/kit/KitRange.vue'
+import KitSelect from '@/components/kit/KitSelect.vue'
+import KitStripes from '@/components/kit/KitStripes.vue'
+import KitThumbnail from '@/components/kit/KitThumbnail.vue'
+import PrintEditor from '@/components/kit/PrintEditor.vue'
+import PlayerIdentity from '@/components/PlayerIdentity.vue'
+
+import { supportsSleevePattern, updateKit } from '@/game/player/kit/config'
 import {
   goalkeeperPresets,
   kitPresets,
@@ -16,19 +26,18 @@ import {
   randomKit,
   swapColors,
   withMarkings,
-} from '../../game/player/kit/presets'
-import PlayerIdentity from '../PlayerIdentity.vue'
-import AccessoriesEditor from './AccessoriesEditor.vue'
-import KitLibrary from './KitLibrary.vue'
-import PrintEditor from './PrintEditor.vue'
-import KitColor from './KitColor.vue'
-import KitCuff from './KitCuff.vue'
-import KitPattern from './KitPattern.vue'
-import KitPicker from './KitPicker.vue'
-import KitRange from './KitRange.vue'
-import KitSelect from './KitSelect.vue'
-import KitStripes from './KitStripes.vue'
-import KitThumbnail from './KitThumbnail.vue'
+} from '@/game/player/kit/presets'
+
+import type { PlayerData } from '@/game/player/appearance'
+import type { FootballKitConfig, KitPatch } from '@/game/player/kit/config'
+import type { SleeveType } from '@/game/player/player.config'
+
+/** Применяет частичное изменение. */
+const patch = (changes: KitPatch) => {
+  emit('change', updateKit(props.kit, changes))
+}
+
+const { t } = useI18n()
 
 const props = defineProps<{
   kit: FootballKitConfig
@@ -42,33 +51,45 @@ const emit = defineEmits<{
   sleeve: [length: SleeveType]
   player: [player: PlayerData]
 }>()
+/** Список вкладок зависит от роли, выбранной для текущего игрока. */
 const sections = computed(() => ({
-  design: props.goalkeeper ? 'Вратарская форма' : 'Полевая форма',
-  data: 'Игровые данные',
-  print: 'Номера и фамилия',
-  crest: 'Эмблемы',
-  sponsors: 'Спонсоры и нашивки',
-  gloves: 'Перчатки',
-  boots: 'Бутсы',
-  accessories: 'Аксессуары',
-  library: 'Сохранённые комплекты',
+  design: props.goalkeeper ? t('equipment.goalkeeperKit') : t('equipment.outfieldKit'),
+  data: t('equipment.playerDetails'),
+  print: t('equipment.numbersAndName'),
+  crest: t('equipment.crests'),
+  sponsors: t('equipment.sponsorsAndPatches'),
+  gloves: t('equipment.gloves'),
+  boots: t('equipment.boots'),
+  accessories: t('equipment.accessories'),
+  library: t('equipment.savedKits'),
 }))
 export type KitSection = keyof typeof sections.value
 const section = defineModel<KitSection>('section', { required: true })
-const roleLabels = { auto: 'Авто', outfield: 'Полевой', goalkeeper: 'Вратарь' }
+const roleLabels = {
+  get auto() {
+    return t('equipment.auto')
+  },
+  get outfield() {
+    return t('equipment.outfield')
+  },
+  get goalkeeper() {
+    return t('player.goalkeeper')
+  },
+}
 const panel = ref<HTMLElement>()
 watch(section, () => panel.value?.scrollTo(0, 0))
 const presets = computed(() => (props.goalkeeper ? goalkeeperPresets : kitPresets))
 const preset = computed(() =>
   presets.value.find(
-    (item) =>
+    item =>
       item.jersey === props.kit.jersey &&
       item.shorts === props.kit.shorts &&
       item.socks === props.kit.socks &&
       item.colors === props.kit.colors,
   ),
 )
-function copyBranding() {
+/** Переносит эмблемы и спонсоров. */
+const copyBranding = () => {
   const { branding, badgeColor } = props.otherKit
   emit('change', { ...props.kit, branding, badgeColor })
 }
@@ -81,37 +102,94 @@ const shorts = computed(() => props.kit.shorts)
 const socks = computed(() => props.kit.socks)
 const colors = computed(() => props.kit.colors)
 const canRepeat = computed(() => supportsSleevePattern(jersey.value.pattern.type))
-const colorLabels = { primary: 'Основной', secondary: 'Дополнительный', accent: 'Акцентный' }
-const backLabels = { repeat: 'Повтор рисунка', solid: 'Однотонная', patch: 'Фон под номером' }
-const collarLabels = { round: 'Круглый', v: 'V-образный', polo: 'Поло' }
-const sideLabels = { none: 'Нет', stripe: 'Узкая полоса', panel: 'Широкая панель' }
+const colorLabels = {
+  get primary() {
+    return t('equipment.primary')
+  },
+  get secondary() {
+    return t('equipment.secondary')
+  },
+  get accent() {
+    return t('equipment.accent')
+  },
+}
+const backLabels = {
+  get repeat() {
+    return t('equipment.repeatPattern')
+  },
+  get solid() {
+    return t('equipment.solid')
+  },
+  get patch() {
+    return t('equipment.numberBackground')
+  },
+}
+const collarLabels = {
+  get round() {
+    return t('equipment.round')
+  },
+  get v() {
+    return t('equipment.vNeck')
+  },
+  get polo() {
+    return t('equipment.polo')
+  },
+}
+const sideLabels = {
+  get none() {
+    return t('equipment.none')
+  },
+  get stripe() {
+    return t('equipment.narrowStripe')
+  },
+  get panel() {
+    return t('equipment.widePanel')
+  },
+}
 const sockLabels = {
-  solid: 'Однотонные',
-  top: 'Контрастный верх',
-  single: 'Одна полоса',
-  double: 'Две полосы',
-  triple: 'Три полосы',
-  hoops: 'Вся длина в полоску',
+  get solid() {
+    return t('equipment.solidAlt')
+  },
+  get top() {
+    return t('equipment.contrastTop')
+  },
+  get single() {
+    return t('equipment.oneStripe')
+  },
+  get double() {
+    return t('equipment.twoStripes')
+  },
+  get triple() {
+    return t('equipment.threeStripes')
+  },
+  get hoops() {
+    return t('equipment.fullLengthStripes')
+  },
 }
-const lengthLabels = { short: 'Короткие', long: 'Длинные' }
-
-function patch(changes: KitPatch) {
-  emit('change', updateKit(props.kit, changes))
+const lengthLabels = {
+  get short() {
+    return t('editor.shortAlt')
+  },
+  get long() {
+    return t('editor.longAlt')
+  },
 }
 
-function editJersey(changes: KitPatch['jersey']) {
+/** Обновляет параметры футболки. */
+const editJersey = (changes: KitPatch['jersey']) => {
   patch({ jersey: changes })
 }
 
-function editSocks(changes: KitPatch['socks']) {
+/** Обновляет параметры гетр. */
+const editSocks = (changes: KitPatch['socks']) => {
   patch({ socks: changes })
 }
 </script>
 
 <template>
-  <section ref="panel" class="kit-editor" aria-label="Экипировка">
-    <nav class="fields" aria-label="Разделы экипировки">
-      <div class="row modes" role="group" aria-label="Роль">
+  <section ref="panel" class="kit-editor" :aria-label="t('editor.equipment')">
+    <nav class="fields" :aria-label="t('equipment.equipmentSections')">
+      <div class="row modes" role="group" :aria-label="t('equipment.role')">
         <button
           v-for="(label, role) in roleLabels"
           :key="role"
@@ -121,24 +199,27 @@ function editSocks(changes: KitPatch['socks']) {
           {{ label }}
         </button>
       </div>
-      <select aria-label="Раздел экипировки" v-model="section">
+      <select :aria-label="t('equipment.equipmentSection')" v-model="section">
         <option v-for="(label, key) in sections" :key="key" :value="key">{{ label }}</option>
       </select>
     </nav>
     <section v-if="section === 'data'" class="fields quick">
       <PlayerIdentity :player="player" @change="emit('player', $event)" />
-      <span
-        >В режиме «Авто» роль задаёт позиция. Если позиция не указана, № 1 становится
-        вратарём.</span
+      <span>{{ t('equipment.autoUsesThePlayerSPosition') }}</span>
+      <strong
+        >{{ t('equipment.currentRole') }}
+        {{ goalkeeper ? t('equipment.goalkeeper') : t('equipment.outfieldPlayer') }}</strong
       >
-      <strong>Сейчас — {{ goalkeeper ? 'вратарь' : 'полевой игрок' }}</strong>
     </section>
     <template v-else-if="section === 'print' || section === 'crest' || section === 'sponsors'">
       <PrintEditor :kit="kit" :section="section" @change="emit('change', $event)" />
       <div class="fields reset">
-        <button v-if="section === 'print'" @click="section = 'data'">Изменить имя и номер</button>
+        <button v-if="section === 'print'" @click="section = 'data'">
+          {{ t('equipment.editNameAndNumber') }}
+        </button>
         <button v-else @click="copyBranding">
-          Взять эмблему и спонсоров {{ goalkeeper ? 'полевой формы' : 'вратарской формы' }}
+          {{ t('equipment.useCrestAndSponsorsFrom') }}
+          {{ goalkeeper ? t('equipment.outfieldKitAlt') : t('equipment.goalkeeperKitAlt') }}
         </button>
       </div>
     </template>
@@ -158,7 +239,7 @@ function editSocks(changes: KitPatch['socks']) {
     />
     <template v-else>
       <details v-if="goalkeeper" open>
-        <summary>Вратарские комплекты</summary>
+        <summary>{{ t('equipment.goalkeeperKits') }}</summary>
         <div class="fields thumbnails">
           <KitThumbnail
             v-for="sample in goalkeeperPresets"
@@ -170,25 +251,27 @@ function editSocks(changes: KitPatch['socks']) {
           />
         </div>
       </details>
-      <section class="fields quick" aria-label="Быстрые действия">
+      <section class="fields quick" :aria-label="t('equipment.quickActions')">
         <button class="primary" @click="emit('change', randomKit(kit, otherKit, goalkeeper))">
-          Случайная форма
+          {{ t('equipment.randomKit') }}
         </button>
         <div class="row">
           <button @click="emit('change', randomColors(kit, otherKit, goalkeeper))">
-            Случайные цвета
+            {{ t('equipment.randomColours') }}
           </button>
-          <button @click="emit('change', randomDesign(kit))">Случайный дизайн</button>
+          <button @click="emit('change', randomDesign(kit))">
+            {{ t('equipment.randomDesign') }}
+          </button>
         </div>
       </section>
       <details>
         <summary>
-          Общие цвета
+          {{ t('equipment.teamColours') }}
           <small class="row">
             <span
               v-for="(color, key) in colors"
               :key="key"
-              class="dot"
+              class="dot tw:h-4 tw:w-4"
               :style="{ backgroundColor: color }"
             ></span>
           </small>
@@ -202,37 +285,37 @@ function editSocks(changes: KitPatch['socks']) {
             @change="patch({ colors: { [key]: $event } })"
           />
           <button @click="emit('change', swapColors(kit))">
-            Поменять основной и дополнительный
+            {{ t('equipment.swapPrimaryAndSecondary') }}
           </button>
         </div>
       </details>
       <details>
         <summary>
-          Футболка
+          {{ t('equipment.shirt') }}
           <small v-if="jersey.pattern.type !== 'solid'">{{ backLabels[jersey.back] }}</small>
         </summary>
         <div class="fields">
           <KitColor
-            label="Ткань"
+            :label="t('equipment.fabric')"
             :colors="colors"
             :value="jersey.color"
             @change="editJersey({ color: $event })"
           />
           <KitSelect
             v-if="jersey.pattern.type !== 'solid'"
-            label="Спина"
+            :label="t('equipment.back')"
             :value="jersey.back"
             :options="backLabels"
             @change="editJersey({ back: $event })"
           />
           <KitColor
-            label="Номер"
+            :label="t('player.number')"
             :colors="colors"
             :value="kit.numberColor"
             @change="patch({ numberColor: $event })"
           />
           <KitColor
-            label="Эмблема"
+            :label="t('equipment.crest')"
             :colors="colors"
             :value="kit.badgeColor"
             @change="patch({ badgeColor: $event })"
@@ -242,23 +325,23 @@ function editSocks(changes: KitPatch['socks']) {
       <KitPattern :kit="kit" @change="emit('change', $event)" />
       <details>
         <summary>
-          Воротник <small>{{ collarLabels[collar.type] }}</small>
+          {{ t('equipment.collar') }} <small>{{ collarLabels[collar.type] }}</small>
         </summary>
         <div class="fields">
           <KitSelect
-            label="Вид"
+            :label="t('equipment.style')"
             :value="collar.type"
             :options="collarLabels"
             @change="editJersey({ collar: { type: $event } })"
           />
           <KitColor
-            label="Воротник"
+            :label="t('equipment.collar')"
             :colors="colors"
             :value="collar.color"
             @change="editJersey({ collar: { color: $event } })"
           />
           <KitRange
-            label="Толщина"
+            :label="t('equipment.thickness')"
             :min="0.7"
             :max="1.4"
             :step="0.05"
@@ -272,11 +355,11 @@ function editSocks(changes: KitPatch['socks']) {
               :checked="collar.trim"
               @change="editJersey({ collar: { trim: !collar.trim } })"
             />
-            Окантовка
+            {{ t('equipment.edging') }}
           </label>
           <KitColor
             v-if="collar.trim"
-            label="Окантовка"
+            :label="t('equipment.edging')"
             :colors="colors"
             :value="collar.trimColor"
             @change="editJersey({ collar: { trimColor: $event } })"
@@ -285,12 +368,12 @@ function editSocks(changes: KitPatch['socks']) {
       </details>
       <details>
         <summary>
-          Рукава и манжеты <small>{{ lengthLabels[sleeveType] }}</small>
+          {{ t('equipment.sleevesAndCuffs') }} <small>{{ lengthLabels[sleeveType] }}</small>
         </summary>
         <div class="fields">
-          <small>Дизайн общий для команды. Длину рукавов можно выбрать для каждого игрока.</small>
+          <small>{{ t('equipment.theTeamSharesADesignSleeve') }}</small>
           <div class="line">
-            Рукава
+            {{ t('editor.sleeves') }}
             <div class="row modes">
               <button
                 v-for="(label, length) in lengthLabels"
@@ -308,17 +391,17 @@ function editSocks(changes: KitPatch['socks']) {
               :checked="sleeves.repeat"
               @change="editJersey({ sleeves: { repeat: !sleeves.repeat } })"
             />
-            Продолжить рисунок на рукавах
+            {{ t('equipment.extendPatternToSleeves') }}
           </label>
           <KitColor
             v-if="!canRepeat || !sleeves.repeat"
-            label="Рукава"
+            :label="t('editor.sleeves')"
             :colors="colors"
             :value="sleeves.color"
             @change="editJersey({ sleeves: { color: $event } })"
           />
           <KitCuff
-            label="Манжета"
+            :label="t('equipment.cuff')"
             :colors="colors"
             :value="sleeves.cuff"
             @change="editJersey({ sleeves: { cuff: $event } })"
@@ -326,37 +409,37 @@ function editSocks(changes: KitPatch['socks']) {
         </div>
       </details>
       <details>
-        <summary>Плечи и боковые вставки</summary>
+        <summary>{{ t('equipment.shouldersAndSidePanels') }}</summary>
         <div class="fields">
           <KitStripes
-            label="Плечи"
+            :label="t('equipment.shoulders')"
             :value="shoulder"
             :colors="colors"
             @change="editJersey({ shoulder: $event })"
           />
           <KitRange
             v-if="shoulder.type !== 'none'"
-            label="Длина от воротника"
+            :label="t('equipment.lengthFromCollar')"
             :min="10"
             :max="100"
             :value="shoulder.length"
             @change="editJersey({ shoulder: { length: $event } })"
           />
           <KitSelect
-            label="По бокам"
+            :label="t('equipment.sides')"
             :value="side.type"
             :options="sideLabels"
             @change="editJersey({ side: { type: $event } })"
           />
           <template v-if="side.type !== 'none'">
             <KitColor
-              label="Вставки"
+              :label="t('equipment.inserts')"
               :colors="colors"
               :value="side.color"
               @change="editJersey({ side: { color: $event } })"
             />
             <KitRange
-              label="Ширина вставки"
+              :label="t('equipment.panelWidth')"
               :min="1"
               :max="6"
               :value="side.width"
@@ -367,16 +450,16 @@ function editSocks(changes: KitPatch['socks']) {
         </div>
       </details>
       <details>
-        <summary>Шорты</summary>
+        <summary>{{ t('equipment.shorts') }}</summary>
         <div class="fields">
           <KitColor
-            label="Ткань"
+            :label="t('equipment.fabric')"
             :colors="colors"
             :value="shorts.color"
             @change="patch({ shorts: { color: $event } })"
           />
           <KitColor
-            label="Номер"
+            :label="t('player.number')"
             :colors="colors"
             :value="kit.shortsNumberColor"
             @change="patch({ shortsNumberColor: $event })"
@@ -387,32 +470,32 @@ function editSocks(changes: KitPatch['socks']) {
               :checked="shorts.waist"
               @change="patch({ shorts: { waist: !shorts.waist } })"
             />
-            Контрастный пояс
+            {{ t('equipment.contrastWaistband') }}
           </label>
           <template v-if="shorts.waist">
             <KitColor
-              label="Пояс"
+              :label="t('equipment.waistband')"
               :colors="colors"
               :value="shorts.waistColor"
               @change="patch({ shorts: { waistColor: $event } })"
             />
             <KitRange
-              label="Ширина пояса"
+              :label="t('equipment.waistbandWidth')"
               :min="12"
               :max="45"
               :value="shorts.waistWidth"
-              unit=" мм"
+              :unit="t('equipment.mm')"
               @change="patch({ shorts: { waistWidth: $event } })"
             />
           </template>
           <KitStripes
-            label="По бокам"
+            :label="t('equipment.sides')"
             :colors="colors"
             :value="shorts.side"
             @change="patch({ shorts: { side: $event } })"
           />
           <KitCuff
-            label="Окантовка"
+            :label="t('equipment.edging')"
             :colors="colors"
             :value="shorts.hem"
             @change="patch({ shorts: { hem: $event } })"
@@ -421,17 +504,17 @@ function editSocks(changes: KitPatch['socks']) {
       </details>
       <details>
         <summary>
-          Гетры <small>{{ sockLabels[socks.type] }}</small>
+          {{ t('equipment.socks') }} <small>{{ sockLabels[socks.type] }}</small>
         </summary>
         <div class="fields">
           <KitSelect
-            label="Рисунок"
+            :label="t('equipment.pattern')"
             :options="sockLabels"
             :value="socks.type"
             @change="editSocks({ type: $event })"
           />
           <KitColor
-            label="Ткань"
+            :label="t('equipment.fabric')"
             :colors="colors"
             :value="socks.color"
             @change="editSocks({ color: $event })"
@@ -439,28 +522,28 @@ function editSocks(changes: KitPatch['socks']) {
           <template v-if="socks.type !== 'solid'">
             <KitColor
               v-if="socks.type === 'top'"
-              label="Верх"
+              :label="t('equipment.top')"
               :colors="colors"
               :value="socks.topColor"
               @change="editSocks({ topColor: $event })"
             />
             <KitColor
               v-else
-              label="Полосы"
+              :label="t('equipment.stripes')"
               :colors="colors"
               :value="socks.secondary"
               @change="editSocks({ secondary: $event })"
             />
             <KitColor
               v-if="socks.type !== 'top' && socks.type !== 'single'"
-              label="Акцент"
+              :label="t('equipment.accentAlt')"
               :colors="colors"
               :value="socks.accent"
               @change="editSocks({ accent: $event })"
             />
             <KitRange
               v-if="socks.type === 'hoops'"
-              label="Количество полос"
+              :label="t('equipment.stripeCount')"
               :min="3"
               :max="10"
               :value="socks.count"
@@ -468,34 +551,39 @@ function editSocks(changes: KitPatch['socks']) {
               @change="editSocks({ count: $event })"
             />
             <KitRange
-              :label="socks.type === 'top' ? 'Ширина верха' : 'Толщина полосы'"
+              :label="
+                socks.type === 'top' ? t('equipment.topWidth') : t('equipment.stripeThickness')
+              "
               :min="5"
               :max="30"
               :value="socks.thickness"
               :factor="socks.type === 'top' ? 3 : 1"
-              unit=" мм"
+              :unit="t('equipment.mm')"
               @change="editSocks({ thickness: $event })"
             />
             <KitRange
               v-if="socks.type !== 'top' && socks.type !== 'single'"
               :label="
-                socks.type === 'hoops' ? 'Зазор до акцентной полосы' : 'Расстояние между полосами'
+                socks.type === 'hoops'
+                  ? t('equipment.gapToAccentStripe')
+                  : t('equipment.stripeSpacing')
               "
               :min="3"
               :max="18"
               :value="socks.gap"
-              unit=" мм"
+              :unit="t('equipment.mm')"
               @change="editSocks({ gap: $event })"
             />
             <small v-if="socks.type === 'hoops'">
-              Если полосы не помещаются по длине гетры, зазор автоматически уменьшается.
+              {{ t('equipment.theGapShrinksAutomaticallyIfThe') }}
             </small>
           </template>
         </div>
       </details>
       <details v-if="!goalkeeper">
         <summary>
-          Готовые комплекты <small>{{ preset?.name ?? 'Свой дизайн' }}</small>
+          {{ t('equipment.kitPresets') }}
+          <small>{{ preset?.name ?? t('equipment.customDesign') }}</small>
         </summary>
         <div class="fields thumbnails">
           <KitThumbnail
@@ -509,7 +597,7 @@ function editSocks(changes: KitPatch['socks']) {
         </div>
       </details>
       <div class="fields reset">
-        <button @click="emit('change', presets[0])">Сбросить настройки формы</button>
+        <button @click="emit('change', presets[0])">{{ t('equipment.resetKit') }}</button>
       </div>
     </template>
   </section>
@@ -542,8 +630,6 @@ function editSocks(changes: KitPatch['socks']) {
   padding-top: 14px;
 }
 .dot {
-  width: 16px;
-  height: 16px;
   border: 1px solid #ffffff3b;
   border-radius: 50%;
 }

@@ -1,17 +1,15 @@
-import {
-  resolveColor,
-  supportsSleevePattern,
-  type FootballKitConfig,
-  type JerseyPatternConfig,
-} from './config'
-import { jerseyMargin, jerseyWidth } from './layout'
+import { resolveColor, supportsSleevePattern } from '@/game/player/kit/config'
+import { jerseyMargin, jerseyWidth } from '@/game/player/kit/layout'
+
+import type { FootballKitConfig, JerseyPatternConfig } from '@/game/player/kit/config'
 
 type Context = CanvasRenderingContext2D
 const faceSize = 512
 
 // Шаг задаётся относительно периода 1/count. При стандартном шаге раппорт
 // занимает всё полотно, при меньшем полосы собираются ближе к центру.
-function stripes(ctx: Context, pattern: JerseyPatternConfig, height: number) {
+/** Рисует последовательность полос. */
+const stripes = (ctx: Context, pattern: JerseyPatternConfig, height: number) => {
   const { type, width, ratio, count, gap, offsetX, offsetY, double } = pattern
   const horizontal = type === 'horizontal'
   const pair = type === 'pinstripes' && double
@@ -35,7 +33,8 @@ function stripes(ctx: Context, pattern: JerseyPatternConfig, height: number) {
   }
 }
 
-function checker(ctx: Context, pattern: JerseyPatternConfig, height: number) {
+/** Формирует шахматный узор. */
+const checker = (ctx: Context, pattern: JerseyPatternConfig, height: number) => {
   const { columns, rows, scale, offsetX, offsetY } = pattern
   const w = scale / columns
   const h = scale / rows
@@ -50,13 +49,14 @@ function checker(ctx: Context, pattern: JerseyPatternConfig, height: number) {
   }
 }
 
-function gradient(
+/** Задаёт переход цветов. */
+const gradient = (
   ctx: Context,
   pattern: JerseyPatternConfig,
   base: string,
   ink: string,
   height: number,
-) {
+) => {
   const { direction, start, end, invert } = pattern
   const from = invert ? 100 - start : start
   const to = invert ? 100 - end : end
@@ -71,7 +71,8 @@ function gradient(
 
 // Линии выходят за границы выкройки, чтобы срез на боковом шве
 // не зависел от угла диагонали или толщины окантовки.
-function band(ctx: Context, p: JerseyPatternConfig, ink: string, trim: string) {
+/** Формирует полосу. */
+const band = (ctx: Context, p: JerseyPatternConfig, ink: string, trim: string) => {
   const { type, width, border, borderWidth, offsetX, offsetY, depth, double } = p
   const edge = border ? borderWidth : 0
   ctx.beginPath()
@@ -104,7 +105,8 @@ function band(ctx: Context, p: JerseyPatternConfig, ink: string, trim: string) {
 
 // Одно полотно 512 × 512 в координатах атласа. Сами размеры рисунка —
 // в процентах. Тот же генератор используется для рукавов и миниатюр.
-export function drawPattern(ctx: Context, { colors, jersey }: FootballKitConfig, height = 100) {
+/** Наносит узор формы. */
+export const drawPattern = (ctx: Context, { colors, jersey }: FootballKitConfig, height = 100) => {
   const p = jersey.pattern
   const swap = p.invert && p.type !== 'gradient'
   const base = resolveColor(colors, swap ? p.color : jersey.color)
@@ -144,7 +146,8 @@ export function drawPattern(ctx: Context, { colors, jersey }: FootballKitConfig,
   ctx.restore()
 }
 
-export function drawJersey(ctx: Context, kit: FootballKitConfig) {
+/** Рисует развёртку футболки. */
+export const drawJersey = (ctx: Context, kit: FootballKitConfig) => {
   const { colors, jersey } = kit
   const { side, back } = jersey
   const base = resolveColor(colors, jersey.color)
@@ -186,7 +189,8 @@ export function drawJersey(ctx: Context, kit: FootballKitConfig) {
 
 // Силуэт в координатах 160 × 140. Печать конкретного игрока не перекрывает
 // рисунок в маленьких образцах.
-export function drawKitThumbnail(canvas: HTMLCanvasElement, kit: FootballKitConfig) {
+/** Рисует миниатюру комплекта. */
+export const drawKitThumbnail = (canvas: HTMLCanvasElement, kit: FootballKitConfig) => {
   const ctx = canvas.getContext('2d')!
   const { colors, jersey } = kit
   const { sleeves, side, collar, shoulder } = jersey

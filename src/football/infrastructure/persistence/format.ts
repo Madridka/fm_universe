@@ -1,39 +1,57 @@
-import type { FootballDatabase } from '../../database/repository'
 import {
   containsDate,
   isCalendarDate,
   positions,
-  worldModes,
   worldClubId,
+  worldModes,
   worldPlayerId,
-  type GameWorld,
-  type PlayerSnapshot,
-} from '../../domain'
+} from '@/football/domain'
+import { FootballError } from '@/football/domain/errors'
+
+import type { FootballDatabase } from '@/football/database/repository'
+import type { GameWorld, PlayerSnapshot } from '@/football/domain'
 
 export const saveVersion = 1
 
-function requireValue(condition: unknown, field: string): asserts condition {
-  if (!condition) throw new Error(`Повреждено сохранение. Проверьте поле «${field}».`)
+/** Прерывает чтение повреждённого поля сохранения. */
+const requireValue: (condition: unknown, field: string) => asserts condition = (
+  condition,
+  field,
+) => {
+  if (!condition)
+    throw new FootballError('corruptSave', `Повреждено сохранение. Проверьте поле «${field}».`, {
+      field,
+    })
 }
 
-function record(value: unknown) {
+/** Проверяет структуру записи. */
+const record = (value: unknown) => {
   return !!value && typeof value === 'object' && !Array.isArray(value)
 }
 
-function nonEmpty(value: unknown) {
+/** Проверяет наличие содержательной строки. */
+const nonEmpty = (value: unknown) => {
   return typeof value === 'string' && value.trim().length > 0
 }
 
 // Проверяем только исходные ссылки и форму данных. Значения изменяемых полей
 // (включая клуб игрока) берутся из файла даже при переходе в следующий сезон.
-function checkWorld(input: unknown, db: FootballDatabase): asserts input is GameWorld {
+/** Проверяет структуру мира и ссылки на исходную базу до загрузки. */
+const checkWorld: (input: unknown, db: FootballDatabase) => asserts input is GameWorld = (
+  input,
+  db,
+) => {
   requireValue(record(input), 'world')
   const world = input as GameWorld
   if (
     world.schemaVersion !== db.data.schemaVersion ||
     world.contentVersion !== db.data.contentVersion
   ) {
-    throw new Error('Сохранение требует другой версии футбольной базы.')
+    throw new FootballError(
+      'databaseVersion',
+      'Сохранение требует другой версии футбольной базы.',
+      {},
+    )
   }
   requireValue(typeof world.id === 'string' && /^world-[\w-]+$/.test(world.id), 'id')
   requireValue(worldModes.includes(world.mode), 'mode')
@@ -91,8 +109,7 @@ function checkWorld(input: unknown, db: FootballDatabase): asserts input is Game
     }
   }
   requireValue(
-    world.selectedClubId === undefined ||
-      world.clubs.some((c) => c.clubId === world.selectedClubId),
+    world.selectedClubId === undefined || world.clubs.some(c => c.clubId === world.selectedClubId),
     'selectedClubId',
   )
   for (const player of world.players) {
@@ -125,19 +142,22 @@ function checkWorld(input: unknown, db: FootballDatabase): asserts input is Game
   requireValue(expected.size === 0, 'players')
 }
 
-export function readSave(db: FootballDatabase, json: string) {
+/** Разбирает версию сохранения и проверяет ссылки на базу. */
+export const readSave = (db: FootballDatabase, json: string) => {
   let save: { saveVersion?: unknown; world?: unknown }
   try {
     save = JSON.parse(json)
   } catch {
-    throw new Error('Не удалось прочитать JSON сохранения.')
+    throw new FootballError('invalidJson', 'Не удалось прочитать JSON сохранения.', {})
   }
-  if (save?.saveVersion !== saveVersion) throw new Error('Неподдерживаемая версия сохранения.')
+  if (save?.saveVersion !== saveVersion)
+    throw new FootballError('saveVersion', 'Неподдерживаемая версия сохранения.', {})
   checkWorld(save.world, db)
   return save.world
 }
 
-export function writeSave(db: FootballDatabase, world: GameWorld) {
+/** Проверяет мир перед сериализацией с версией формата. */
+export const writeSave = (db: FootballDatabase, world: GameWorld) => {
   checkWorld(world, db)
   return JSON.stringify({ saveVersion, world })
 }

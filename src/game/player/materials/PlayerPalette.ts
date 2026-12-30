@@ -1,6 +1,7 @@
+import { resolveColor } from '@/game/player/kit/config'
+
+import type { PlayerAppearance, PlayerKit, WristbandType } from '@/game/player/player.config'
 import type { CanvasTexture } from 'three'
-import { resolveColor } from '../kit/config'
-import type { PlayerAppearance, PlayerKit, WristbandType } from '../player.config'
 
 // Сетка 32 × 32 в свободном углу персонального атласа. Пустая ячейка
 // white оставляет видимым общий слой формы и цвет вершин.
@@ -26,13 +27,18 @@ export const paintUV = {
 
 // Персональная повязка занимает свободную полосу под шортами. D — расстояние
 // от плеча в выкройке рукава, не зависящее от длины руки.
-export function captainUV(index: number, d: number, sign: number): [number, number] {
+/** Определяет координаты текстуры повязки. */
+export const captainUV = (index: number, d: number, sign: number): [number, number] => {
   const u = 8 + (sign > 0 ? index : 12 - index) * 65
   const v = 840 + (Math.max(0.133, Math.min(0.26, d)) - 0.133) * 1300
   return [u, v]
 }
 
-function paints({ skinTone, accessories: a }: PlayerAppearance, { design, goalkeeper }: PlayerKit) {
+/** Подбирает цвета элементов. */
+const paints = (
+  { skinTone, accessories: a }: PlayerAppearance,
+  { design, goalkeeper }: PlayerKit,
+) => {
   const bands: Record<WristbandType, string> = {
     none: '#ffffff',
     white: '#f5f5f5',
@@ -62,7 +68,8 @@ function paints({ skinTone, accessories: a }: PlayerAppearance, { design, goalke
   }
 }
 
-export function paletteKey(appearance: PlayerAppearance, kit: PlayerKit) {
+/** Строит ключ палитры. */
+export const paletteKey = (appearance: PlayerAppearance, kit: PlayerKit) => {
   const a = appearance.accessories
   return [
     paints(appearance, kit),
@@ -75,11 +82,12 @@ export function paletteKey(appearance: PlayerAppearance, kit: PlayerKit) {
   ]
 }
 
-export function updateKitColors(
+/** Обновляет палитру комплекта. */
+export const updateKitColors = (
   texture: CanvasTexture,
   appearance: PlayerAppearance,
   kit: PlayerKit,
-) {
+) => {
   const ctx = texture.image.getContext('2d')!
   const palette = paints(appearance, kit)
   for (const zone of Object.keys(palette) as (keyof typeof palette)[]) {

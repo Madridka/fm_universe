@@ -1,11 +1,8 @@
 import { expect, test } from 'bun:test'
-import {
-  createHeadGeometry,
-  recolorHead,
-  setHeadBlink,
-} from '../src/game/player/geometry/HeadGeometry'
-import { headContour } from '../src/game/player/geometry/HeadShape'
-import { baseAppearance, faceShapes } from '../src/game/player/player.config'
+
+import { createHeadGeometry, recolorHead, setHeadBlink } from '@/game/player/geometry/HeadGeometry'
+import { headContour } from '@/game/player/geometry/HeadShape'
+import { baseAppearance, faceShapes } from '@/game/player/player.config'
 
 test('Оба века смыкаются у зрачка без расхождения границ кожи и глаз', () => {
   for (const shape of faceShapes) {

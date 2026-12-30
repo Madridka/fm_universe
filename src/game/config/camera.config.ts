@@ -1,6 +1,11 @@
+import { pitch } from '@/game/config/pitch.config'
+import { stadium } from '@/game/config/stadium.config'
+
+import controlsRu from '@/locales/ru/controls.json'
+import editorRu from '@/locales/ru/editor.json'
+import sceneRu from '@/locales/ru/scene.json'
+
 import type { Vector3Tuple } from 'three'
-import { pitch } from './pitch.config'
-import { stadium } from './stadium.config'
 
 type CameraPreset = {
   name: string
@@ -41,15 +46,15 @@ export type TestCamera = keyof typeof testCameras
 export const testCameraNames = Object.keys(testCameras) as TestCamera[]
 
 export const movementViews = {
-  broadcast: 'Телевизионная',
-  tactical: 'Сверху',
-  back: 'Сзади',
-  field: 'С уровня поля',
-  free: 'Свободная',
-  front: 'Спереди',
-  all: 'Все 22',
-  side: 'Сбоку',
-  close: 'Крупный план',
+  broadcast: sceneRu.broadcast,
+  tactical: sceneRu.overhead,
+  back: sceneRu.rear,
+  field: controlsRu.pitchLevel,
+  free: sceneRu.free,
+  front: sceneRu.front,
+  all: sceneRu.all22,
+  side: sceneRu.side,
+  close: editorRu.closeUp,
 }
 export type MovementView = keyof typeof movementViews
 

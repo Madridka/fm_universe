@@ -1,24 +1,38 @@
 <script setup lang="ts">
+/** Настраивает нанесение имени и номера на форму. */
+
 import { computed, ref } from 'vue'
-import {
-  updateKit,
-  type FootballKitConfig,
-  type KitColorSource,
-} from '../../game/player/kit/config'
-import { kitFonts, type KitPrinting, type PrintStyle } from '../../game/player/kit/markings'
-import BrandingEditor from './BrandingEditor.vue'
-import KitColor from './KitColor.vue'
-import KitRange from './KitRange.vue'
-import KitSelect from './KitSelect.vue'
+import { useI18n } from 'vue-i18n'
+
+import BrandingEditor from '@/components/kit/BrandingEditor.vue'
+import KitColor from '@/components/kit/KitColor.vue'
+import KitRange from '@/components/kit/KitRange.vue'
+import KitSelect from '@/components/kit/KitSelect.vue'
+
+import { updateKit } from '@/game/player/kit/config'
+import { kitFonts } from '@/game/player/kit/markings'
+
+import type { FootballKitConfig, KitColorSource } from '@/game/player/kit/config'
+import type { KitPrinting, PrintStyle } from '@/game/player/kit/markings'
+
+const { t } = useI18n()
 
 const props = defineProps<{ kit: FootballKitConfig; section: 'print' | 'crest' | 'sponsors' }>()
 const emit = defineEmits<{ change: [kit: FootballKitConfig] }>()
 const area = ref<keyof KitPrinting>('back')
 const areas = {
-  back: 'Номер на спине',
-  chest: 'Номер на груди',
-  shorts: 'Номер на шортах',
-  name: 'Фамилия',
+  get back() {
+    return t('equipment.backNumber')
+  },
+  get chest() {
+    return t('equipment.chestNumber')
+  },
+  get shorts() {
+    return t('equipment.shortsNumber')
+  },
+  get name() {
+    return t('player.lastName')
+  },
 }
 const current = computed(() => props.kit.printing[area.value])
 const ink = computed(() => {
@@ -28,15 +42,18 @@ const ink = computed(() => {
   return kit.printing[area.value].color
 })
 
-function edit(changes: Partial<PrintStyle>) {
+/** Передаёт изменения редактора. */
+const edit = (changes: Partial<PrintStyle>) => {
   emit('change', updateKit(props.kit, { printing: { [area.value]: changes } }))
 }
 
-function editName(changes: Partial<KitPrinting['name']>) {
+/** Редактирует имя. */
+const editName = (changes: Partial<KitPrinting['name']>) => {
   emit('change', updateKit(props.kit, { printing: { name: changes } }))
 }
 
-function setInk(color: KitColorSource | 'number') {
+/** Настраивает цвет печати. */
+const setInk = (color: KitColorSource | 'number') => {
   if (area.value === 'name' || area.value === 'chest') {
     emit('change', updateKit(props.kit, { printing: { [area.value]: { color } } }))
   } else if (color !== 'number') {
@@ -52,19 +69,24 @@ function setInk(color: KitColorSource | 'number') {
 </script>
 
 <template>
-  <div v-if="section === 'print'" class="fields lettering">
-    <KitSelect label="Область печати" :value="area" :options="areas" @change="area = $event" />
+  <div v-if="section === 'print'" class="fields lettering tw:pt-3">
+    <KitSelect
+      :label="t('equipment.printArea')"
+      :value="area"
+      :options="areas"
+      @change="area = $event"
+    />
     <label class="check">
       <input
         type="checkbox"
         :checked="current.enabled"
         @change="edit({ enabled: !current.enabled })"
       />
-      {{ area === 'name' ? 'Показывать фамилию' : 'Показывать номер' }}
+      {{ area === 'name' ? t('equipment.showSurname') : t('equipment.showNumber') }}
     </label>
     <template v-if="current.enabled">
       <KitSelect
-        label="Шрифт"
+        :label="t('equipment.font')"
         :options="kitFonts"
         :value="current.font"
         @change="edit({ font: $event })"
@@ -76,7 +98,7 @@ function setInk(color: KitColorSource | 'number') {
             :checked="kit.printing.name.uppercase"
             @change="editName({ uppercase: !kit.printing.name.uppercase })"
           />
-          Прописные буквы
+          {{ t('equipment.uppercase') }}
         </label>
         <label class="check">
           <input
@@ -84,7 +106,7 @@ function setInk(color: KitColorSource | 'number') {
             :checked="kit.printing.name.arc"
             @change="editName({ arc: !kit.printing.name.arc })"
           />
-          По дуге
+          {{ t('equipment.curved') }}
         </label>
       </template>
       <label v-if="area === 'name' || area === 'chest'" class="check">
@@ -93,31 +115,31 @@ function setInk(color: KitColorSource | 'number') {
           :checked="ink === 'number'"
           @change="setInk(ink === 'number' ? kit.numberColor : 'number')"
         />
-        Цвет номера на спине
+        {{ t('equipment.backNumberColour') }}
       </label>
       <KitColor
         v-if="ink !== 'number'"
-        label="Цвет печати"
+        :label="t('equipment.printColour')"
         :colors="kit.colors"
         :value="ink"
         @change="setInk"
       />
       <KitRange
-        label="Размер"
+        :label="t('equipment.size')"
         :min="30"
         :max="160"
         :value="current.size"
         @change="edit({ size: $event })"
       />
       <KitRange
-        label="Интервал"
+        :label="t('equipment.spacing')"
         :min="0"
         :max="40"
         :value="current.spacing"
         @change="edit({ spacing: $event })"
       />
       <KitRange
-        label="Толщина обводки"
+        :label="t('equipment.outlineWidth')"
         :min="0"
         :max="8"
         :step="0.5"
@@ -131,33 +153,31 @@ function setInk(color: KitColorSource | 'number') {
             :checked="current.outlineColor === 'auto'"
             @change="edit({ outlineColor: current.outlineColor === 'auto' ? 'accent' : 'auto' })"
           />
-          Контрастная обводка
+          {{ t('equipment.contrastOutline') }}
         </label>
         <KitColor
           v-if="current.outlineColor !== 'auto'"
-          label="Обводка"
+          :label="t('equipment.outline')"
           :colors="kit.colors"
           :value="current.outlineColor"
           @change="edit({ outlineColor: $event })"
         />
       </template>
       <KitRange
-        label="По горизонтали"
+        :label="t('equipment.horizontal')"
         :min="-100"
         :max="100"
         :value="current.offsetX"
         @change="edit({ offsetX: $event })"
       />
       <KitRange
-        label="По вертикали"
+        :label="t('equipment.vertical')"
         :min="-100"
         :max="100"
         :value="current.offsetY"
         @change="edit({ offsetY: $event })"
       />
-      <small
-        >Размер ограничен полем печати. Смещение измеряется от центра до свободного края.</small
-      >
+      <small>{{ t('equipment.sizeIsLimitedByThePrint') }}</small>
     </template>
   </div>
   <BrandingEditor
@@ -169,8 +189,4 @@ function setInk(color: KitColorSource | 'number') {
   />
 </template>
 
-<style scoped>
-.lettering {
-  padding-top: 12px;
-}
-</style>
+<style scoped></style>

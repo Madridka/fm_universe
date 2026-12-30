@@ -1,15 +1,17 @@
+import { competitions, countries } from '@/data/football/catalog'
+import { clubs } from '@/data/football/clubs'
+import { readCuts } from '@/data/football/historical/cuts'
+import { players } from '@/data/football/players'
+import { edition } from '@/data/football/sources'
+
+import type { Cut } from '@/data/football/historical/cuts'
 import type {
   CompetitionId,
   CompetitionSeason,
   FootballData,
   Season,
   SeasonId,
-} from '../../football/domain'
-import { competitions, countries } from './catalog'
-import { clubs } from './clubs'
-import { type Cut, readCuts } from './historical/cuts'
-import { players } from './players'
-import { edition } from './sources'
+} from '@/football/domain'
 
 interface SeasonPack {
   season: Omit<Season, 'availableDataSnapshots'>
@@ -20,7 +22,8 @@ interface SeasonPack {
 
 // Общие границы только для имеющихся европейских наборов. Для календарной
 // лиги или нестандартного сезона передаём собственное описание в pack.season.
-function crossYear(year: number): SeasonPack['season'] {
+/** Формирует сезон с переходом между годами. */
+const crossYear = (year: number): SeasonPack['season'] => {
   return {
     id: `season-${year}-${year + 1}`,
     displayName: `${year}/${String(year + 1).slice(-2)}`,
@@ -36,37 +39,38 @@ const packs: SeasonPack[] = [
   {
     season: crossYear(2026),
     competitions: ['competition-la-liga'],
-    load: () => import('./historical/2026-27'),
+    load: () => import('@/data/football/historical/2026-27'),
   },
   {
     season: crossYear(2022),
     competitions: ['competition-champions-league'],
-    load: () => import('./historical/2022-23'),
+    load: () => import('@/data/football/historical/2022-23'),
   },
   {
     season: crossYear(2019),
     competitions: ['competition-champions-league'],
     dependencies: ['season-2018-2019'],
-    load: () => import('./historical/2019-20'),
+    load: () => import('@/data/football/historical/2019-20'),
   },
   {
     season: crossYear(2018),
     competitions: ['competition-champions-league', 'competition-europa-league'],
-    load: () => import('./historical/2018-19'),
+    load: () => import('@/data/football/historical/2018-19'),
   },
   {
     season: crossYear(2017),
     competitions: ['competition-champions-league'],
-    load: () => import('./historical/2017-18'),
+    load: () => import('@/data/football/historical/2017-18'),
   },
   {
     season: crossYear(2013),
     competitions: ['competition-champions-league'],
-    load: () => import('./historical/2013-14'),
+    load: () => import('@/data/football/historical/2013-14'),
   },
 ]
 
-async function loadSeason(pack: SeasonPack) {
+/** Загружает данные одного сезона. */
+const loadSeason = async (pack: SeasonPack) => {
   const { id } = pack.season
   const history = readCuts(id, (await pack.load()).default)
   const competitionSeasons = pack.competitions.map((competitionId): CompetitionSeason => ({
@@ -77,20 +81,21 @@ async function loadSeason(pack: SeasonPack) {
   return { ...history, season: pack.season, competitionSeasons }
 }
 
-export async function loadFootballData(seasonIds?: readonly SeasonId[]): Promise<FootballData> {
-  const selected = new Set(seasonIds ?? packs.map((pack) => pack.season.id))
+/** Объединяет справочники и запрошенные пакеты сезонов. */
+export const loadFootballData = async (seasonIds?: readonly SeasonId[]): Promise<FootballData> => {
+  const selected = new Set(seasonIds ?? packs.map(pack => pack.season.id))
   for (const id of selected) {
-    const pack = packs.find((pack) => pack.season.id === id)
+    const pack = packs.find(pack => pack.season.id === id)
     if (!pack) throw new Error(`Набор сезона «${id}» недоступен.`)
     for (const dependency of pack.dependencies ?? []) selected.add(dependency)
   }
   const loaded = await Promise.all(
-    packs.filter((pack) => selected.has(pack.season.id)).map(loadSeason),
+    packs.filter(pack => selected.has(pack.season.id)).map(loadSeason),
   )
   // Срез принадлежит историческому сезону, точка старта может относиться к следующему.
   const startPoints = loaded
-    .flatMap((p) => p.startPoints)
-    .filter((p) => !seasonIds || selected.has(p.seasonId))
+    .flatMap(p => p.startPoints)
+    .filter(p => !seasonIds || selected.has(p.seasonId))
     .sort((a, b) => a.date.localeCompare(b.date))
   return {
     schemaVersion: 1,
@@ -102,12 +107,12 @@ export async function loadFootballData(seasonIds?: readonly SeasonId[]): Promise
     players,
     seasons: loaded.map(({ season }) => ({
       ...season,
-      availableDataSnapshots: startPoints.filter((p) => p.seasonId === season.id).map((p) => p.id),
+      availableDataSnapshots: startPoints.filter(p => p.seasonId === season.id).map(p => p.id),
     })),
-    competitionSeasons: loaded.flatMap((p) => p.competitionSeasons),
+    competitionSeasons: loaded.flatMap(p => p.competitionSeasons),
     startPoints,
-    clubSnapshots: loaded.flatMap((p) => p.clubSnapshots),
-    playerSnapshots: loaded.flatMap((p) => p.playerSnapshots),
-    registrations: loaded.flatMap((p) => p.registrations),
+    clubSnapshots: loaded.flatMap(p => p.clubSnapshots),
+    playerSnapshots: loaded.flatMap(p => p.playerSnapshots),
+    registrations: loaded.flatMap(p => p.registrations),
   }
 }

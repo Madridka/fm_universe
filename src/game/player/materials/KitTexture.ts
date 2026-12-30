@@ -1,13 +1,30 @@
 import { CanvasTexture, Color, MeshStandardMaterial, SRGBColorSpace } from 'three'
-import { resolveColor, type FootballKitConfig } from '../kit/config'
-import { drawLettering } from '../kit/lettering'
-import type { PrintStyle } from '../kit/markings'
-import { chestSponsor } from '../kit/printLayout'
-import type { PlayerAppearance, PlayerKit } from '../player.config'
-import { paletteKey, updateKitColors } from './PlayerPalette'
-export { paintUV, updateKitColors } from './PlayerPalette'
 
-export function kitTextureKey(kit: PlayerKit, appearance: PlayerAppearance) {
+import { resolveColor } from '@/game/player/kit/config'
+import { drawLettering } from '@/game/player/kit/lettering'
+import { chestSponsor } from '@/game/player/kit/printLayout'
+import { paletteKey, updateKitColors } from '@/game/player/materials/PlayerPalette'
+
+import type { FootballKitConfig } from '@/game/player/kit/config'
+import type { PrintStyle } from '@/game/player/kit/markings'
+import type { PlayerAppearance, PlayerKit } from '@/game/player/player.config'
+
+/** Изменяет параметры нанесения номера и имени. */
+export const updatePrint = (
+  texture: CanvasTexture,
+  kit: PlayerKit,
+  appearance: PlayerAppearance,
+) => {
+  const ctx = texture.image.getContext('2d')!
+  ctx.clearRect(0, 0, 1024, 824)
+  drawLettering(ctx, kit)
+  updateKitColors(texture, appearance, kit)
+}
+
+export { paintUV, updateKitColors } from '@/game/player/materials/PlayerPalette'
+
+/** Строит ключ кеша текстуры формы. */
+export const kitTextureKey = (kit: PlayerKit, appearance: PlayerAppearance) => {
   const { printing, branding } = kit.design
   const masks = [printing.back, printing.chest, printing.shorts, printing.name].map(
     ({ enabled, font, outline, size, offsetX, offsetY, spacing }: PrintStyle) => [
@@ -31,7 +48,8 @@ export function kitTextureKey(kit: PlayerKit, appearance: PlayerAppearance) {
   ])
 }
 
-export function createKitTexture(kit: PlayerKit, appearance: PlayerAppearance) {
+/** Создаёт атлас элементов экипировки. */
+export const createKitTexture = (kit: PlayerKit, appearance: PlayerAppearance) => {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 1024
   const texture = new CanvasTexture(canvas)
@@ -41,14 +59,8 @@ export function createKitTexture(kit: PlayerKit, appearance: PlayerAppearance) {
   return texture
 }
 
-export function updatePrint(texture: CanvasTexture, kit: PlayerKit, appearance: PlayerAppearance) {
-  const ctx = texture.image.getContext('2d')!
-  ctx.clearRect(0, 0, 1024, 824)
-  drawLettering(ctx, kit)
-  updateKitColors(texture, appearance, kit)
-}
-
-function inkColors({ colors, numberColor, shortsNumberColor, printing }: FootballKitConfig) {
+/** Собирает палитру печати. */
+const inkColors = ({ colors, numberColor, shortsNumberColor, printing }: FootballKitConfig) => {
   const { back, chest, shorts, name } = printing
   const fills = [
     numberColor,
@@ -62,7 +74,8 @@ function inkColors({ colors, numberColor, shortsNumberColor, printing }: Footbal
   }))
 }
 
-export function inkKey(design: FootballKitConfig) {
+/** Строит ключ кеша печати. */
+export const inkKey = (design: FootballKitConfig) => {
   return JSON.stringify(inkColors(design))
 }
 
@@ -82,6 +95,7 @@ export class KitMaterial extends MeshStandardMaterial {
     this.defines = { ...this.defines, USE_UV: '' }
   }
 
+  /** Обновляет цвет печати. */
   setInk(design: FootballKitConfig) {
     inkColors(design).forEach(({ ink, edge }, i) => {
       const { r, g, b } = this.inks[i].set(ink)
@@ -90,6 +104,7 @@ export class KitMaterial extends MeshStandardMaterial {
     })
   }
 
+  /** Дополняет шейдер перед компиляцией Three.js. */
   override onBeforeCompile(shader: Parameters<MeshStandardMaterial['onBeforeCompile']>[0]) {
     shader.uniforms.playerPrint = { value: this.print }
     shader.uniforms.inks = { value: this.inks }

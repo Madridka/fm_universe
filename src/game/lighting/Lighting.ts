@@ -7,11 +7,14 @@ import {
   Mesh,
   ShaderMaterial,
   SphereGeometry,
-  type Scene,
 } from 'three'
-import { lighting } from '../config/lighting.config'
 
-export function addLighting(scene: Scene) {
+import { lighting } from '@/game/config/lighting.config'
+
+import type { Scene } from 'three'
+
+/** Устанавливает освещение сцены. */
+export const addLighting = (scene: Scene) => {
   const { ambient, key, fill, shadow, fog, sky } = lighting
   scene.fog = new FogExp2(fog.color, fog.density)
   scene.background = new Color(sky.zenith)

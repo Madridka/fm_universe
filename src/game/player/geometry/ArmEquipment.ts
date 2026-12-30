@@ -1,4 +1,6 @@
-import { sleeveTypeFor, type PlayerConfig, type PlayerAccessories } from '../player.config'
+import { sleeveTypeFor } from '@/game/player/player.config'
+
+import type { PlayerAccessories, PlayerConfig } from '@/game/player/player.config'
 
 interface WristLayer {
   start: number
@@ -13,7 +15,8 @@ export type EquipmentLayers = typeof allEquipment
 
 // И ключ кеша, и построение сетки используют один расчёт видимых деталей.
 // Расстояния отсчитываются от плеча в метрах выкройки эталонной модели.
-export function armEquipment(config: PlayerConfig, sign: number, enabled = allEquipment) {
+/** Добавляет экипировку руки. */
+export const armEquipment = (config: PlayerConfig, sign: number, enabled = allEquipment) => {
   const { accessories: a } = config.appearance
   const keeper = config.kit.goalkeeper
   const sleeveType = sleeveTypeFor(config)
@@ -21,7 +24,8 @@ export function armEquipment(config: PlayerConfig, sign: number, enabled = allEq
   const side = left ? 'left' : 'right'
   const layers: WristLayer[] = []
   let end = 0.588
-  function layer(width: number, zone: WristLayer['zone']) {
+  /** Определяет слой отрисовки. */
+  const layer = (width: number, zone: WristLayer['zone']) => {
     const start = end - width / 1000
     layers.push({ start, end, zone })
     end = start - 0.002

@@ -1,0 +1,14 @@
+{
+  "unspecified": "Не задана",
+  "goalkeeper": "Вратарь",
+  "defender": "Защитник",
+  "midfielder": "Полузащитник",
+  "forward": "Нападающий",
+  "firstName": "Имя",
+  "lastName": "Фамилия",
+  "number": "Номер",
+  "shirtName": "Имя на футболке",
+  "sameAsLastName": "Как в поле «Фамилия»",
+  "position": "Позиция",
+  "theBrowserBlockedFullscreenMode": "Браузер запретил переключение полноэкранного режима."
+}

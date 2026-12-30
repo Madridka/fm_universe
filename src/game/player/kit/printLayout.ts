@@ -1,4 +1,4 @@
-import type { KitBrandingElement, KitPrinting } from './markings'
+import type { KitBrandingElement, KitPrinting } from '@/game/player/kit/markings'
 
 // Центры и границы областей в исходных координатах выкройки. Номер,
 // надпись и логотипы остаются в пределах своих зон при любом масштабе.
@@ -9,12 +9,13 @@ export interface PrintArea {
   height: number
 }
 
-export function fitPrint(
+/** Вписывает надпись в область печати. */
+export const fitPrint = (
   area: PrintArea,
   width: number,
   height: number,
   { offsetX, offsetY }: { offsetX: number; offsetY: number },
-) {
+) => {
   const scale = Math.min(1, area.width / width, area.height / height)
   const w = width * scale
   const h = height * scale
@@ -26,13 +27,15 @@ export function fitPrint(
   }
 }
 
-export function chestSponsor(branding: KitBrandingElement[]) {
-  return branding.some((b) => b.enabled && b.id === 'main')
+/** Задаёт размещение спонсора на груди. */
+export const chestSponsor = (branding: KitBrandingElement[]) => {
+  return branding.some(b => b.enabled && b.id === 'main')
 }
 
-export function letteringAreas(
+/** Выделяет области нанесения надписей. */
+export const letteringAreas = (
   branding: KitBrandingElement[],
-): Record<keyof KitPrinting, PrintArea> {
+): Record<keyof KitPrinting, PrintArea> => {
   return {
     name: { x: 768, y: 108, width: 252, height: 60 },
     back: { x: 768, y: 269, width: 260, height: 250 },
@@ -43,11 +46,12 @@ export function letteringAreas(
   }
 }
 
-export function brandingArea(
+/** Вычисляет область логотипа. */
+export const brandingArea = (
   { id, placement }: KitBrandingElement,
   branding: KitBrandingElement[],
-): PrintArea {
-  const crest = branding.find((b) => b.enabled && b.id === 'crest')?.placement
+): PrintArea => {
+  const crest = branding.find(b => b.enabled && b.id === 'crest')?.placement
   if (placement === 'shorts') {
     if (id === 'shorts' && crest === 'shorts') return { x: 645, y: 626, width: 98, height: 56 }
     return { x: 648, y: 710, width: 100, height: 96 }
@@ -55,7 +59,7 @@ export function brandingArea(
   if (placement === 'main') return { x: 256, y: 228, width: 248, height: 92 }
   if (placement === 'back') return { x: 768, y: 426, width: 230, height: 52 }
   if (placement === 'leftSleeve' || placement === 'rightSleeve') {
-    const shared = branding.some((b) => b.enabled && b.id !== id && b.placement === placement)
+    const shared = branding.some(b => b.enabled && b.id !== id && b.placement === placement)
     // Уровень от 245 мм и ниже оставлен капитанской повязке.
     return shared
       ? { x: 0, y: id === 'tournament' ? 143 : 210, width: 106, height: 56 }

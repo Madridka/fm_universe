@@ -1,6 +1,8 @@
-import type { PlayerKit } from '../player.config'
-import type { PrintStyle } from './markings'
-import { fitPrint, letteringAreas, type PrintArea } from './printLayout'
+import { fitPrint, letteringAreas } from '@/game/player/kit/printLayout'
+
+import type { PrintStyle } from '@/game/player/kit/markings'
+import type { PrintArea } from '@/game/player/kit/printLayout'
+import type { PlayerKit } from '@/game/player/player.config'
 
 type Context = CanvasRenderingContext2D
 const fonts = {
@@ -12,7 +14,8 @@ const fonts = {
 
 // Два начертания с собственными контурами. Ширина штрихов и фасок
 // задаётся при построении глифа, без растяжения готовой маски текста.
-function digits(w: number, t: number, c: number) {
+/** Определяет разряды числа. */
+const digits = (w: number, t: number, c: number) => {
   const end = w - c
   const right = w - t
   const frame = `M0 ${c} L${c} 0 H${end} L${w} ${c} V${100 - c} L${end} 100 H${c} L0 ${100 - c} Z`
@@ -37,7 +40,8 @@ function digits(w: number, t: number, c: number) {
 const modern = digits(70, 19, 13)
 const condensed = digits(44, 13, 5)
 
-function digit(font: PrintStyle['font'], char: string) {
+/** Обрабатывает отдельную цифру. */
+const digit = (font: PrintStyle['font'], char: string) => {
   const n = Number(char)
   if (font === 'modern') return { width: 70, path: modern[n] }
   if (font === 'condensed') return { width: 44, path: condensed[n] }
@@ -47,7 +51,8 @@ function digit(font: PrintStyle['font'], char: string) {
   }
 }
 
-function glyph(ctx: Context, font: PrintStyle['font'], char: string, number: boolean) {
+/** Строит знак для печати. */
+const glyph = (ctx: Context, font: PrintStyle['font'], char: string, number: boolean) => {
   const shape = number ? digit(font, char) : undefined
   if (shape) {
     return {
@@ -70,7 +75,8 @@ function glyph(ctx: Context, font: PrintStyle['font'], char: string, number: boo
   }
 }
 
-function drawLine(
+/** Проводит линию между точками. */
+const drawLine = (
   ctx: Context,
   text: string,
   style: PrintStyle,
@@ -78,16 +84,16 @@ function drawLine(
   height: number,
   number = true,
   arc = false,
-) {
+) => {
   if (!text || !style.enabled) return
   ctx.save()
   ctx.font = fonts[style.font]
   ctx.textBaseline = 'alphabetic'
   ctx.textAlign = 'left'
   const vector = number && (style.font !== 'classic' || text === '7')
-  const letters = Array.from(text.normalize('NFC'), (char) => glyph(ctx, style.font, char, vector))
-  const ascent = Math.max(...letters.map((m) => m.ascent))
-  const descent = Math.max(0, ...letters.map((m) => m.descent))
+  const letters = Array.from(text.normalize('NFC'), char => glyph(ctx, style.font, char, vector))
+  const ascent = Math.max(...letters.map(m => m.ascent))
+  const descent = Math.max(0, ...letters.map(m => m.descent))
   const lineHeight = Math.max(1, ascent + descent)
   const outline = (lineHeight * style.outline) / 100
   const gap = 2 * outline + (lineHeight * style.spacing) / 100
@@ -130,7 +136,8 @@ function drawLine(
   ctx.restore()
 }
 
-export function drawLettering(ctx: Context, { design, shirtName, shirtNumber }: PlayerKit) {
+/** Наносит надпись на ткань. */
+export const drawLettering = (ctx: Context, { design, shirtName, shirtNumber }: PlayerKit) => {
   const { printing, branding } = design
   const { name } = printing
   const area = letteringAreas(branding)

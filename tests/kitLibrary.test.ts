@@ -1,18 +1,15 @@
 import { expect, test } from 'bun:test'
-import { assetIds, loadAsset, maxImageBytes, newId } from '../src/game/player/kit/assets'
-import { defaultKit, updateKit } from '../src/game/player/kit/config'
-import { goalkeeperPresets, kitPresets, randomKit } from '../src/game/player/kit/presets'
-import {
-  exportKit,
-  importKit,
-  isSavedKit,
-  kitTypes,
-  makeSavedKit,
-  type KitType,
-} from '../src/game/player/kit/kitFile'
-import { listKits } from '../src/game/player/kit/library'
 
-function sample() {
+import { assetIds, loadAsset, maxImageBytes, newId } from '@/game/player/kit/assets'
+import { defaultKit, updateKit } from '@/game/player/kit/config'
+import { exportKit, importKit, isSavedKit, kitTypes, makeSavedKit } from '@/game/player/kit/kitFile'
+import { listKits } from '@/game/player/kit/library'
+import { goalkeeperPresets, kitPresets, randomKit } from '@/game/player/kit/presets'
+
+import type { KitType } from '@/game/player/kit/kitFile'
+
+/** Получает очередную выборку. */
+const sample = () => {
   return makeSavedKit(defaultKit, 'Сибирь', 'home', false)
 }
 
@@ -60,7 +57,8 @@ test('JSON переносит командный дизайн и не перез
   expect(new Set([original.config.id, kit.config.id, again.kit.config.id]).size).toBe(3)
 })
 
-function portable(kit: unknown, images: Record<string, string> = {}, version = 1) {
+/** Подготавливает переносимое представление. */
+const portable = (kit: unknown, images: Record<string, string> = {}, version = 1) => {
   return new Blob([JSON.stringify({ version, kit, images })])
 }
 

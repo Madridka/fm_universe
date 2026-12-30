@@ -1,9 +1,14 @@
-import { Matrix4, Mesh, MeshStandardMaterial, SkinnedMesh, type BufferGeometry } from 'three'
-import { createBeardGeometry } from './geometry/BeardGeometry'
-import { allEquipment, type EquipmentLayers } from './geometry/ArmEquipment'
-import { bodyGeometryKey, createBodyGeometry, updateBodyCollar } from './geometry/BodyGeometry'
-import { createHairGeometry } from './geometry/HairGeometry'
-import { createHeadGeometry, recolorHead, setHeadBlink } from './geometry/HeadGeometry'
+import { Matrix4, Mesh, MeshStandardMaterial, SkinnedMesh } from 'three'
+
+import { allEquipment } from '@/game/player/geometry/ArmEquipment'
+import { createBeardGeometry } from '@/game/player/geometry/BeardGeometry'
+import {
+  bodyGeometryKey,
+  createBodyGeometry,
+  updateBodyCollar,
+} from '@/game/player/geometry/BodyGeometry'
+import { createHairGeometry } from '@/game/player/geometry/HairGeometry'
+import { createHeadGeometry, recolorHead, setHeadBlink } from '@/game/player/geometry/HeadGeometry'
 import {
   createKitTexture,
   inkKey,
@@ -11,23 +16,33 @@ import {
   kitTextureKey,
   updateKitColors,
   updatePrint,
-} from './materials/KitTexture'
-import { createTeamTexture, teamTextureKey, updateTeamTexture } from './materials/TeamTexture'
-import { createRig } from './PlayerSkeleton'
-import type { PlayerResources } from './PlayerResources'
-import type { PlayerAppearance, PlayerConfig } from './player.config'
+} from '@/game/player/materials/KitTexture'
+import {
+  createTeamTexture,
+  teamTextureKey,
+  updateTeamTexture,
+} from '@/game/player/materials/TeamTexture'
+import { createRig } from '@/game/player/PlayerSkeleton'
+
+import type { EquipmentLayers } from '@/game/player/geometry/ArmEquipment'
+import type { PlayerAppearance, PlayerConfig } from '@/game/player/player.config'
+import type { PlayerResources } from '@/game/player/PlayerResources'
+import type { BufferGeometry } from 'three'
 
 type Detail = Mesh<BufferGeometry, MeshStandardMaterial>
 
-function detailSlots(resources: PlayerResources) {
+/** Определяет доступные места детализации. */
+const detailSlots = (resources: PlayerResources) => {
   return { geometry: resources.geometry.slot(), material: resources.materials.slot() }
 }
 
-function faceKey({ face }: PlayerAppearance) {
+/** Строит ключ кеша лица. */
+const faceKey = ({ face }: PlayerAppearance) => {
   return [face.shape, face.jaw, face.nose, face.eyebrows].join('/')
 }
 
-function faceColors({ skinTone, face, hair }: PlayerAppearance) {
+/** Подбирает цвета лица. */
+const faceColors = ({ skinTone, face, hair }: PlayerAppearance) => {
   return [skinTone, face.eyeColor, hair.color].join('/')
 }
 
@@ -71,6 +86,7 @@ export class PlayerModel {
     this.updateDetails(config.appearance)
   }
 
+  /** Привязывает сетку к скелету с уже вычисленными обратными матрицами. */
   private bind() {
     this.mesh.add(this.rig.root)
     // createRig уже вычислил обратные матрицы в локальной позе привязки.
@@ -81,20 +97,23 @@ export class PlayerModel {
     if (this.beard) this.rig.head.add(this.beard)
   }
 
+  /** Подбирает геометрию тела для текущей конфигурации. */
   private body(config: PlayerConfig, collarOnly = false) {
     return this.bodySlots.geometry.use(
       'body/' + bodyGeometryKey(config, this.equipment),
       () => createBodyGeometry(this.rig, config, this.equipment),
-      collarOnly ? (body) => updateBodyCollar(body, this.rig, config) : undefined,
+      collarOnly ? body => updateBodyCollar(body, this.rig, config) : undefined,
     )
   }
 
+  /** Задаёт степень закрытия век. */
   setBlink(amount: number) {
     this.blink = amount
     setHeadBlink(this.head.geometry, this.faceDetails ? amount : 0)
   }
 
   // Временные слои не попадают в конфигурацию редактора и в сохранённую форму.
+  /** Согласует видимость элементов модели со слоями сцены. */
   setLayers({ accessories, extras, gloves, face }: EquipmentLayers & { face: boolean }) {
     const previous = this.equipment
     if (
@@ -114,12 +133,13 @@ export class PlayerModel {
     }
   }
 
+  /** Подбирает оформление одежды. */
   private cloth({ kit, appearance }: PlayerConfig) {
     const { design } = kit
     const map = this.atlas.use(
       teamTextureKey(design),
       () => createTeamTexture(design),
-      (texture) => updateTeamTexture(texture, design),
+      texture => updateTeamTexture(texture, design),
     )
     const previous = this.config.kit
     const samePrint =
@@ -130,7 +150,7 @@ export class PlayerModel {
     const print = this.print.use(
       kitTextureKey(kit, appearance),
       () => createKitTexture(kit, appearance),
-      (texture) => {
+      texture => {
         if (samePrint) updateKitColors(texture, appearance, kit)
         else updatePrint(texture, kit, appearance)
       },
@@ -152,6 +172,7 @@ export class PlayerModel {
     )
   }
 
+  /** Подбирает материал лица. */
   private faceMaterial() {
     return this.headMaterial.use(
       'face/' + this.wireframe,
@@ -164,6 +185,7 @@ export class PlayerModel {
     )
   }
 
+  /** Обновляет отдельную деталь внешности через слоты общих ресурсов. */
   private updateDetail(
     part: Detail | undefined,
     slots: ReturnType<typeof detailSlots>,
@@ -206,6 +228,7 @@ export class PlayerModel {
     return part
   }
 
+  /** Обновляет дополнительные элементы модели. */
   private updateDetails(appearance: PlayerAppearance) {
     const { face, hair, beard } = appearance
     this.hair = this.updateDetail(
@@ -227,6 +250,7 @@ export class PlayerModel {
     )
   }
 
+  /** Применяет выбранные параметры к модели. */
   apply(config: PlayerConfig) {
     const before = this.config.appearance
     const next = config.appearance
@@ -279,6 +303,7 @@ export class PlayerModel {
     )
   }
 
+  /** Переключает каркасное отображение модели. */
   toggleWireframe() {
     this.wireframe = !this.wireframe
     this.mesh.material = this.cloth(this.config)
@@ -297,12 +322,13 @@ export class PlayerModel {
     return {
       triangles: parts.reduce((sum, part) => sum + part.geometry.index!.count / 3, 0),
       bones: this.rig.skeleton.bones.length,
-      materials: new Set(parts.map((part) => part.material)).size,
+      materials: new Set(parts.map(part => part.material)).size,
       meshes: parts.length,
       height: this.height,
     }
   }
 
+  /** Освобождает ресурсы экземпляра при завершении работы. */
   dispose() {
     this.rig.skeleton.dispose()
     this.head.geometry.dispose()

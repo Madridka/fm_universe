@@ -1,13 +1,22 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { pages, ui } from '../config/menuItems'
-import { useSettingsStore } from '../stores/settings'
-import { useSceneSession } from './sceneSession'
-import { Game, type GameState } from '../game/core/Game'
-import type { LiveStats } from '../game/diagnostics/Diagnostics'
-import AppearanceEditor from './AppearanceEditor.vue'
-import ControlsHelp from './ControlsHelp.vue'
-import PerformancePanel from './PerformancePanel.vue'
+/** Связывает жизненный цикл сцены WebGL с панелями редактора и лаборатории. */
+
+import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+import AppearanceEditor from '@/components/AppearanceEditor.vue'
+import ControlsHelp from '@/components/ControlsHelp.vue'
+import PerformancePanel from '@/components/PerformancePanel.vue'
+
+import { useSettingsStore } from '@/stores/settings'
+
+import { useSceneSession } from '@/components/sceneSession'
+import { Game } from '@/game/core/Game'
+
+import type { GameState } from '@/game/core/Game'
+import type { LiveStats } from '@/game/diagnostics/Diagnostics'
+
+const { t } = useI18n()
 
 const props = defineProps<{ mode: 'editor' | 'laboratory' }>()
 const emit = defineEmits<{ ready: []; failure: [reason: unknown] }>()
@@ -22,7 +31,8 @@ const fps = ref<number>()
 const software = ref(false)
 let game: Game | undefined
 
-async function openAnimations() {
+/** Переключает редактор на анимации. */
+const openAnimations = async () => {
   game?.openAnimations()
   await nextTick()
   editor.value?.openAnimations()
@@ -46,10 +56,10 @@ onMounted(() => {
   try {
     game = new Game(
       container.value,
-      (next) => {
+      next => {
         state.value = next
       },
-      (info) => {
+      info => {
         debug.value = info
       },
       {
@@ -57,9 +67,9 @@ onMounted(() => {
         graphics: { ...settings.graphics },
         session,
         ready: () => emit('ready'),
-        failure: (reason) => emit('failure', reason),
+        failure: reason => emit('failure', reason),
         fps: settings.interface.showFps
-          ? (value) => {
+          ? value => {
               fps.value = value
             }
           : undefined,
@@ -83,26 +93,30 @@ onBeforeUnmount(() => game?.dispose())
 <template>
   <main
     ref="container"
-    class="stadium"
+    class="stadium tw:relative tw:grid tw:h-full tw:w-full"
     :class="{
       'has-editor': state?.editor && (!state.diagnostics.testing || state.diagnostics.movement),
       'hide-hints': !settings.interface.showHints,
     }"
   >
-    <nav v-if="state && !state.hidden" class="scene-nav" aria-label="Навигация">
+    <nav
+      v-if="state && !state.hidden"
+      class="scene-nav tw:top-4"
+      :aria-label="t('laboratory.navigation')"
+    >
       <RouterLink :to="{ name: 'menu' }">
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
           <path d="M7 3 2 8l5 5M2 8h12" fill="none" stroke="currentColor" stroke-width="1.5" />
         </svg>
-        {{ pages.menu }}
+        {{ t('menu.mainMenu') }}
       </RouterLink>
       <RouterLink v-if="mode === 'laboratory'" :to="{ name: 'editor' }">
-        {{ pages.editor }}
+        {{ t('menu.editor') }}
       </RouterLink>
       <RouterLink v-else-if="dev || settings.developer.showTools" :to="{ name: 'laboratory' }">
-        {{ pages.laboratory }}
+        {{ t('menu.laboratory') }}
       </RouterLink>
-      <RouterLink :to="{ name: 'settings' }">{{ pages.settings }}</RouterLink>
+      <RouterLink :to="{ name: 'settings' }">{{ t('menu.settings') }}</RouterLink>
     </nav>
     <PerformancePanel
       v-if="state && game"
@@ -137,25 +151,25 @@ onBeforeUnmount(() => game?.dispose())
       @generate-all="game?.generate(true)"
       @close="game?.toggleEditor()"
     />
-    <div v-if="state && !state.hidden && !state.help" class="scene-status">
+    <div v-if="state && !state.hidden && !state.help" class="scene-status tw:bottom-4 tw:gap-2">
       <button
         v-if="settings.interface.showHints"
-        class="help-button"
+        class="help-button tw:cursor-pointer"
         aria-haspopup="dialog"
-        :aria-label="ui.help"
+        :aria-label="t('laboratory.controls')"
         @click="game?.toggleHelp()"
       >
-        <kbd>H</kbd><span>{{ ui.help }}</span>
+        <kbd class="tw:px-1.5 tw:py-0.5">H</kbd><span>{{ t('laboratory.controls') }}</span>
       </button>
-      <span v-if="fps !== undefined" class="fps">{{ fps }} FPS</span>
+      <span v-if="fps !== undefined" class="fps tw:p-2.5 tw:whitespace-nowrap">{{ fps }} FPS</span>
       <div
         v-if="software"
         role="status"
-        class="software"
-        title="Для плавной работы включите аппаратное ускорение браузера."
+        class="software tw:font-normal"
+        :title="t('laboratory.enableHardwareAccelerationInYourBrowser')"
       >
-        Программный рендеринг
-        <button aria-label="Закрыть предупреждение" @click="software = false">×</button>
+        {{ t('laboratory.softwareRendering') }}
+        <button :aria-label="t('laboratory.dismissWarning')" @click="software = false">×</button>
       </div>
     </div>
     <ControlsHelp
@@ -170,10 +184,6 @@ onBeforeUnmount(() => game?.dispose())
 
 <style scoped>
 .stadium {
-  position: relative;
-  height: 100%;
-  width: 100%;
-  display: grid;
   place-items: center;
 }
 .stadium > :deep(canvas) {
@@ -200,7 +210,6 @@ onBeforeUnmount(() => game?.dispose())
     sans-serif;
 }
 .scene-nav {
-  top: 16px;
   padding: 3px;
 }
 .scene-nav,
@@ -230,8 +239,6 @@ onBeforeUnmount(() => game?.dispose())
   background: #54edd71a;
 }
 .scene-status {
-  bottom: 16px;
-  gap: 8px;
   max-width: calc(100% - 32px);
 }
 .help-button,
@@ -243,16 +250,12 @@ onBeforeUnmount(() => game?.dispose())
 }
 .help-button {
   font: inherit;
-  cursor: pointer;
 }
 .fps {
-  padding: 10px;
-  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 .software {
   padding-block: 5px;
-  font-weight: 400;
   font-size: 12px;
   color: #ffe1ad;
 }
@@ -273,7 +276,6 @@ kbd {
   border-bottom-width: 2px;
   border-radius: 5px;
   background: #54edd719;
-  padding: 2px 6px;
   color: #54edd7;
 }
 .stadium :deep(.debug) {

@@ -1,5 +1,5 @@
-import { pitch } from './pitch.config'
-import { stadium } from './stadium.config'
+import { pitch } from '@/game/config/pitch.config'
+import { stadium } from '@/game/config/stadium.config'
 
 export const boards = {
   x: pitch.length / 2 + 4.5,

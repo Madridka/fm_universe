@@ -1,38 +1,38 @@
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import {
-  cameras,
-  optics,
-  testBounds,
-  testCameras,
-  type TestCamera,
-  type MovementView,
-} from '../config/camera.config'
-import { pitch } from '../config/pitch.config'
+
+import { cameras, optics, testBounds, testCameras } from '@/game/config/camera.config'
+import { pitch } from '@/game/config/pitch.config'
+
+import equipmentRu from '@/locales/ru/equipment.json'
+import sceneRu from '@/locales/ru/scene.json'
+
+import type { MovementView, TestCamera } from '@/game/config/camera.config'
 
 type PreviewTarget = { position: Vector3; height: number; yaw: number }
 type TeamBounds = PreviewTarget & { width: number }
 
-function snapshot({ position, height, yaw }: PreviewTarget) {
+/** Фиксирует состояние на момент измерения. */
+const snapshot = ({ position, height, yaw }: PreviewTarget) => {
   return { position: position.clone(), height, yaw }
 }
 
 export const directions = {
-  front: 'Спереди',
-  back: 'Сзади',
-  left: 'Слева',
-  right: 'Справа',
-  angle: 'Под углом 45°',
+  front: sceneRu.front,
+  back: sceneRu.rear,
+  left: sceneRu.left,
+  right: sceneRu.right,
+  angle: sceneRu.value45Angle,
 }
 export const closeUps = {
-  torso: 'Верх тела',
-  print: 'Спина',
-  hands: 'Кисть и перчатка',
-  feet: 'Ноги и бутсы',
+  torso: sceneRu.upperBody,
+  print: equipmentRu.back,
+  hands: sceneRu.handAndGlove,
+  feet: sceneRu.legsAndBoots,
 }
 export type PreviewView = keyof typeof directions | keyof typeof closeUps
 
-export { movementViews, type MovementView } from '../config/camera.config'
+export { movementViews, type MovementView } from '@/game/config/camera.config'
 
 const movementPresets: Record<MovementView, TestCamera> = {
   broadcast: 'Broadcast',
@@ -84,6 +84,7 @@ export class CameraManager {
     return this.testView ? testCameras[this.testView] : cameras[this.active]
   }
 
+  /** Выбирает ракурс нагрузочной сцены с учётом доступности игрока. */
   test(view: TestCamera, player?: PreviewTarget) {
     this.movementView = undefined
     this.testView = view
@@ -91,6 +92,7 @@ export class CameraManager {
     this.reset()
   }
 
+  /** Определяет параметры текущего движения. */
   movement(view: MovementView, player: PreviewTarget) {
     this.movementView = view
     this.testView = movementPresets[view]
@@ -99,6 +101,7 @@ export class CameraManager {
   }
 
   // Храним собственный снимок, чтобы слежение не меняло ракурс редактора.
+  /** Обновляет слежение за движущимся игроком. */
   trackMovement({ position, height, yaw }: PreviewTarget, arrows = false) {
     const { character, movementView } = this
     if (!movementView || !character) return
@@ -117,12 +120,14 @@ export class CameraManager {
   }
 
   // Переносим орбиту целиком с сохранением ручного поворота, сдвига и масштаба.
+  /** Переносит центр орбитального обзора. */
   private moveOrbit(from: Vector3, to: Vector3) {
     this.camera.position.sub(from).add(to)
     this.controls.target.sub(from).add(to)
     this.controls.cursor.sub(from).add(to)
   }
 
+  /** Подбирает кадр для демонстрации движения. */
   private frameMovement(view: MovementView, { position, height, yaw }: PreviewTarget) {
     if (view === 'tactical' || view === 'all') return
     const { camera, controls } = this
@@ -156,6 +161,7 @@ export class CameraManager {
   }
 
   // Возвращаем и точку вращения, и смещённый центр крупного плана.
+  /** Запоминает положение камеры и точку наблюдения. */
   saveView() {
     const { active, testView, movementView, arrows, character, controls, camera } = this
     const position = camera.position.clone()
@@ -178,10 +184,12 @@ export class CameraManager {
     }
   }
 
+  /** Обновляет состояние текущего кадра. */
   update() {
     if (this.controls.enabled) this.controls.update()
   }
 
+  /** Устанавливает текущий выбор. */
   select(index: number) {
     if (!cameras[index]) return
     this.movementView = undefined
@@ -191,6 +199,7 @@ export class CameraManager {
     this.reset()
   }
 
+  /** Сдвигает точку наблюдения вслед за игроком. */
   follow(player: PreviewTarget, team: TeamBounds) {
     const previous = this.player
     this.player = snapshot(player)
@@ -215,6 +224,7 @@ export class CameraManager {
 
   // Координаты нужны для быстрых ракурсов даже при выключенном слежении.
   // При его включении переносим весь орбитальный вид на пропущенный путь.
+  /** Переносит камеру вслед за игроком при включённом слежении. */
   track(position: Vector3, follow: boolean) {
     this.player.position.copy(position)
     if (!follow || this.tracked.equals(position)) return
@@ -223,6 +233,7 @@ export class CameraManager {
     this.tracked.copy(position)
   }
 
+  /** Переводит камеру в портретный режим. */
   focusFace() {
     if (this.name !== 'Player Preview') return
     this.track(this.player.position, true)
@@ -238,6 +249,7 @@ export class CameraManager {
 
   // Координаты в системе игрока. Для крупного плана используем положение
   // запястья в текущей позе, в том числе у игроков с нестандартными плечами.
+  /** Наводит камеру на выбранную часть модели. */
   inspect(view: PreviewView, hand?: Vector3) {
     if (this.name !== 'Player Preview') return
     this.track(this.player.position, true)
@@ -271,6 +283,7 @@ export class CameraManager {
     controls.update()
   }
 
+  /** Завершает переход к целевому состоянию. */
   private settle() {
     // Завершаем инерцию предыдущего жеста перед установкой точного ракурса.
     this.controls.enableDamping = false
@@ -278,6 +291,7 @@ export class CameraManager {
     this.controls.enableDamping = true
   }
 
+  /** Возвращает исходные параметры режима. */
   reset() {
     if (this.controls.enabled) this.settle()
     this.tracked.copy(this.player.position)
@@ -311,6 +325,7 @@ export class CameraManager {
     this.resize(this.width, this.height, this.inset, this.bottom)
   }
 
+  /** Подбирает расстояние камеры для всей команды. */
   private fitTeam() {
     const { width, height, position, yaw } = this.team
     const usable = this.height - this.bottom
@@ -332,6 +347,7 @@ export class CameraManager {
     this.camera.lookAt(this.controls.target)
   }
 
+  /** Согласует размеры изображения с областью вывода. */
   resize(width: number, height: number, inset = 0, bottom = 0) {
     this.width = width
     this.height = height
@@ -396,6 +412,7 @@ export class CameraManager {
     camera.updateProjectionMatrix()
   }
 
+  /** Освобождает ресурсы экземпляра при завершении работы. */
   dispose() {
     this.controls.dispose()
   }

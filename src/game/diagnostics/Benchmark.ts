@@ -1,6 +1,8 @@
-import type { TestCamera } from '../config/camera.config'
-import type { Measurement, Monitor } from './Monitor'
-import type { RenderOptions } from './SceneDiagnostics'
+import diagnosticsRu from '@/locales/ru/diagnostics.json'
+
+import type { TestCamera } from '@/game/config/camera.config'
+import type { Measurement, Monitor } from '@/game/diagnostics/Monitor'
+import type { RenderOptions } from '@/game/diagnostics/SceneDiagnostics'
 
 export const groups = ['Baseline', 'Isolation', 'Resolution', 'Cameras', 'Stress'] as const
 export type TestGroup = (typeof groups)[number]
@@ -26,7 +28,8 @@ export interface Scenario {
   reference: number
 }
 
-function scenario(
+/** Подготавливает сценарий измерений. */
+const scenario = (
   id: number,
   group: TestGroup,
   name: string,
@@ -34,48 +37,49 @@ function scenario(
   changes: Partial<RenderOptions> = {},
   players = 22,
   camera: TestCamera = 'Broadcast',
-): Scenario {
+): Scenario => {
   return { id, group, name, players, camera, changes, reference }
 }
 
 // Независимые патчи поверх полной сцены. Порядок задаёт и порядок измерения эталонов.
 export const scenarios: Scenario[] = [
-  scenario(1, 'Baseline', 'Стадион без игроков', 1, {}, 0),
-  scenario(2, 'Baseline', '1 футболист', 1, {}, 1),
-  scenario(3, 'Baseline', '11 футболистов', 1, {}, 11),
-  scenario(4, 'Baseline', '22 футболиста', 1),
-  scenario(5, 'Baseline', '25 персонажей', 1, {}, 25),
-  scenario(6, 'Isolation', 'Без зрителей', 4, { audience: false }),
-  scenario(7, 'Isolation', 'Без теней', 4, { shadows: false }),
-  scenario(8, 'Isolation', 'Без рекламы', 4, { boards: false }),
-  scenario(9, 'Isolation', 'Без трибун и зрителей', 4, { stands: false, audience: false }),
-  scenario(10, 'Isolation', 'Без аксессуаров', 4, { accessories: false, extras: false }),
-  scenario(11, 'Isolation', 'Без волос и бороды', 4, { hair: false, beard: false }),
-  scenario(12, 'Isolation', 'Поле и игроки', 4, { stadium: false }),
-  scenario(13, 'Isolation', 'Только игроки', 4, {
+  scenario(1, 'Baseline', diagnosticsRu.stadiumWithoutPlayers, 1, {}, 0),
+  scenario(2, 'Baseline', diagnosticsRu.value1Player, 1, {}, 1),
+  scenario(3, 'Baseline', diagnosticsRu.value11Players, 1, {}, 11),
+  scenario(4, 'Baseline', diagnosticsRu.value22Players, 1),
+  scenario(5, 'Baseline', diagnosticsRu.value25Characters, 1, {}, 25),
+  scenario(6, 'Isolation', diagnosticsRu.noCrowd, 4, { audience: false }),
+  scenario(7, 'Isolation', diagnosticsRu.noShadows, 4, { shadows: false }),
+  scenario(8, 'Isolation', diagnosticsRu.noAdvertising, 4, { boards: false }),
+  scenario(9, 'Isolation', diagnosticsRu.noStandsOrCrowd, 4, { stands: false, audience: false }),
+  scenario(10, 'Isolation', diagnosticsRu.noAccessories, 4, { accessories: false, extras: false }),
+  scenario(11, 'Isolation', diagnosticsRu.noHairOrBeard, 4, { hair: false, beard: false }),
+  scenario(12, 'Isolation', diagnosticsRu.pitchAndPlayers, 4, { stadium: false }),
+  scenario(13, 'Isolation', diagnosticsRu.playersOnly, 4, {
     stadium: false,
     grass: false,
     markings: false,
     goals: false,
     equipment: false,
   }),
-  scenario(14, 'Resolution', 'Масштаб 100%', 14, { scale: 1 }),
-  scenario(15, 'Resolution', 'Масштаб 75%', 14, { scale: 0.75 }),
-  scenario(16, 'Resolution', 'Масштаб 50%', 14, { scale: 0.5 }),
-  scenario(17, 'Resolution', 'Масштаб 25%', 14, { scale: 0.25 }),
-  scenario(18, 'Cameras', 'Телетрансляция', 18),
+  scenario(14, 'Resolution', diagnosticsRu.scale100, 14, { scale: 1 }),
+  scenario(15, 'Resolution', diagnosticsRu.scale75, 14, { scale: 0.75 }),
+  scenario(16, 'Resolution', diagnosticsRu.scale50, 14, { scale: 0.5 }),
+  scenario(17, 'Resolution', diagnosticsRu.scale25, 14, { scale: 0.25 }),
+  scenario(18, 'Cameras', diagnosticsRu.broadcast, 18),
   scenario(19, 'Cameras', 'Всё поле сверху', 18, {}, 22, 'Tactical'),
   scenario(20, 'Cameras', 'Весь стадион', 18, {}, 22, 'Full stadium'),
-  scenario(21, 'Cameras', 'На уровне поля', 18, {}, 22, 'Pitch level'),
+  scenario(21, 'Cameras', diagnosticsRu.pitchLevel, 18, {}, 22, 'Pitch level'),
   scenario(22, 'Cameras', 'Все 22 в кадре', 18, {}, 22, 'All 22'),
-  scenario(23, 'Stress', '44 персонажа', 4, {}, 44),
+  scenario(23, 'Stress', diagnosticsRu.value44Characters, 4, {}, 44),
 ]
 
-export function testSequence(selected: TestGroup[]) {
+/** Собирает последовательность замеров с эталонами. */
+export const testSequence = (selected: TestGroup[]) => {
   const needFull = selected.includes('Isolation') || selected.includes('Stress')
   return scenarios
-    .filter((s) => selected.includes(s.group) || (needFull && s.id === 4))
-    .map((s) => (s.id === 4 && !selected.includes('Baseline') ? { ...s, reference: 4 } : s))
+    .filter(s => selected.includes(s.group) || (needFull && s.id === 4))
+    .map(s => (s.id === 4 && !selected.includes('Baseline') ? { ...s, reference: 4 } : s))
 }
 
 export type Result = Measurement &
@@ -90,9 +94,10 @@ export type Result = Measurement &
     deltaPct: number | null
   }
 
-export function difference(results: Result[], item: Scenario, ms: number) {
+/** Сравнивает два состояния. */
+export const difference = (results: Result[], item: Scenario, ms: number) => {
   const baseline =
-    item.reference === item.id ? ms : results.find((r) => r.id === item.reference)?.frameMs
+    item.reference === item.id ? ms : results.find(r => r.id === item.reference)?.frameMs
   return {
     deltaMs: baseline ? ms - baseline : null,
     deltaPct: baseline ? (100 * (ms - baseline)) / baseline : null,
@@ -137,7 +142,7 @@ export class Benchmark {
   get progress(): Progress {
     const item = this.sequence[this.index]
     return {
-      name: item ? String(item.id).padStart(2, '0') + ' · ' + item.name : 'Готово',
+      name: item ? String(item.id).padStart(2, '0') + ' · ' + item.name : diagnosticsRu.done,
       phase: this.phase,
       total: this.sequence.length,
       index: this.index,
@@ -145,12 +150,14 @@ export class Benchmark {
     }
   }
 
+  /** Согласует активность с видимостью. */
   visibility(hidden: boolean) {
     this.monitor.cancelMeasurement()
     this.phase = hidden ? 'Пауза' : 'Подготовка'
     this.fraction = 0
   }
 
+  /** Обновляет состояние за прошедшее время. */
   tick(now: number) {
     const item = this.sequence[this.index]
     if (!item) return true

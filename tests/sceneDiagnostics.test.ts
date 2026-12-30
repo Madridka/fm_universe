@@ -10,18 +10,15 @@ import {
   ShaderMaterial,
   SkinnedMesh,
 } from 'three'
-import { addLighting } from '../src/game/lighting/Lighting'
-import {
-  applySceneOptions,
-  defaultOptions,
-  inventory,
-} from '../src/game/diagnostics/SceneDiagnostics'
-import { playerConfig } from '../src/game/player/player.config'
-import { createRig } from '../src/game/player/PlayerSkeleton'
-import { createBodyGeometry, bodyGeometryKey } from '../src/game/player/geometry/BodyGeometry'
-import { createHeadGeometry, recolorHead } from '../src/game/player/geometry/HeadGeometry'
-import { createEquipment } from '../src/game/world/Equipment'
-import { createPitch } from '../src/game/world/Pitch'
+
+import { applySceneOptions, defaultOptions, inventory } from '@/game/diagnostics/SceneDiagnostics'
+import { addLighting } from '@/game/lighting/Lighting'
+import { bodyGeometryKey, createBodyGeometry } from '@/game/player/geometry/BodyGeometry'
+import { createHeadGeometry, recolorHead } from '@/game/player/geometry/HeadGeometry'
+import { playerConfig } from '@/game/player/player.config'
+import { createRig } from '@/game/player/PlayerSkeleton'
+import { createEquipment } from '@/game/world/Equipment'
+import { createPitch } from '@/game/world/Pitch'
 
 test('Общие буферы и текстуры считаются один раз, экземпляры и видимость отдельно', () => {
   const scene = new Scene()
@@ -60,7 +57,7 @@ test('Общие буферы и текстуры считаются один р
     textureBytes: (4 * 2 + 2 + 1 + 4) * 4,
     geometryBytes: 4 * (3 + 3 + 2) * 4 + 6 * 2 + 5 * 16 * 4,
   })
-  expect(result.categories.find((row) => row.name === 'Crowd')).toMatchObject({
+  expect(result.categories.find(row => row.name === 'Crowd')).toMatchObject({
     triangles: 6,
     materials: 1,
     textures: 1,
@@ -92,7 +89,7 @@ test('Тело, одежда, перчатки и голова точно сос
   for (const key of ['vertices', 'triangles'] as const) {
     expect(parts.reduce((sum, row) => sum + row[key], 0)).toBe(total[key])
     for (const name of ['Player body', 'Player head', 'Clothing', 'Accessories']) {
-      expect(parts.find((row) => row.name === name)![key]).toBeGreaterThan(0)
+      expect(parts.find(row => row.name === name)![key]).toBeGreaterThan(0)
     }
   }
   player.visible = false
@@ -124,6 +121,7 @@ test('Трибуны, зрители, разметка и инвентарь п�
   }
   const renderer = { shadowMap: { enabled: true } }
   scene.add(world.pitch.mesh, world.equipment)
+  /** Применяет выбранную конфигурацию. */
   const apply = (changes: Partial<typeof defaultOptions>) =>
     applySceneOptions(world, renderer, { ...defaultOptions, ...changes })
   apply({ stands: false, markings: false, shadows: false, lights: false })
@@ -146,9 +144,9 @@ test('Трибуны, зрители, разметка и инвентарь п�
   expect(scene.getObjectByName('Ball')?.visible).toBe(true)
   apply({ stadium: false, grass: false, markings: false, equipment: false, goals: false })
   expect(world.pitch.mesh.visible).toBe(false)
-  expect(world.equipment.children.every((item) => !item.visible)).toBe(true)
+  expect(world.equipment.children.every(item => !item.visible)).toBe(true)
   apply({})
-  expect(world.equipment.children.every((item) => item.visible)).toBe(true)
+  expect(world.equipment.children.every(item => item.visible)).toBe(true)
   expect(shadow.material.visible).toBe(true)
   expect(world.pitch.layers.grassDetail.value).toBe(true)
   expect(world.keyLight.castShadow).toBe(true)

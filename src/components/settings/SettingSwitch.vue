@@ -1,11 +1,13 @@
 <script setup lang="ts">
+/** Передаёт изменение логического параметра родительскому разделу. */
+
 const enabled = defineModel<boolean>({ required: true })
 </script>
 
 <template>
   <button class="row" role="switch" :aria-checked="enabled" @click="enabled = !enabled">
     <slot />
-    <span class="track" aria-hidden="true"></span>
+    <span class="track tw:flex tw:h-5 tw:items-center tw:rounded-xl" aria-hidden="true"></span>
   </button>
 </template>
 
@@ -19,11 +21,7 @@ button {
   font: inherit;
 }
 .track {
-  display: flex;
-  align-items: center;
   flex: 0 0 36px;
-  height: 20px;
-  border-radius: 12px;
   background: #435161;
 }
 .track::after {

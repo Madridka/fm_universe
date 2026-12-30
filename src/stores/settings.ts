@@ -1,7 +1,11 @@
 import { defineStore } from 'pinia'
 import { reactive, ref, toRefs, watch } from 'vue'
-import { menuThemes, type MainMenuTheme } from '../config/menuThemes'
-import { lighting } from '../game/config/lighting.config'
+
+import { lighting } from '@/game/config/lighting.config'
+
+import { menuThemes } from '@/config/menuThemes'
+
+import type { MainMenuTheme } from '@/config/menuThemes'
 
 export const settingsKey = 'fm-universe-settings'
 export const interfaceScales = [0.9, 0.95, 1, 1.05, 1.1, 1.15]
@@ -9,6 +13,7 @@ export const renderScales = [0.25, 0.5, 0.75, 1] as const
 export const pixelRatioLimits = [1, 1.25, 1.5, 1.75, 2, 3, 4]
 export const shadowResolutions = [512, 1024, 2048, 4096]
 
+/** Сохраняемые параметры отрисовки, применяемые при входе в сцену. */
 export interface GraphicsSettings {
   scale: (typeof renderScales)[number]
   pixelRatioLimit: number
@@ -21,9 +26,11 @@ export interface GraphicsSettings {
   antialias: boolean
 }
 
+/** Версионная структура настроек браузера с независимым сбросом разделов. */
 export interface GameSettings {
   version: number
   interface: {
+    language: 'ru' | 'en'
     mainMenuTheme: MainMenuTheme
     scale: number
     showHints: boolean
@@ -36,10 +43,12 @@ export interface GameSettings {
 
 export type SettingsSection = Exclude<keyof GameSettings, 'version'>
 
-function defaults(): GameSettings {
+/** Создаёт независимые настройки по умолчанию. */
+const defaults = (): GameSettings => {
   return {
     version: 1,
     interface: {
+      language: 'ru',
       mainMenuTheme: 'panorama',
       scale: 1,
       showHints: true,
@@ -63,11 +72,12 @@ function defaults(): GameSettings {
 
 // Берём только известные ключи. Для чисел и строк действуют те же списки,
 // которые видны при выборе значений в настройках.
-function restoreSection<T extends object>(
+/** Переносит только известные допустимые настройки раздела. */
+const restoreSection = <T extends object>(
   target: T,
   source: unknown,
   choices: Partial<{ [K in keyof T]: readonly T[K][] }> = {},
-) {
+) => {
   if (!source || typeof source !== 'object') return
   const saved = source as Partial<T>
   for (const key of Object.keys(target) as (keyof T)[]) {
@@ -79,7 +89,8 @@ function restoreSection<T extends object>(
   }
 }
 
-function load(raw: string | null) {
+/** Восстанавливает совместимые поля настроек, сохраняя умолчания для новых параметров. */
+const load = (raw: string | null) => {
   const state = defaults()
   if (!raw) return state
   let saved: Partial<GameSettings> | null
@@ -90,7 +101,8 @@ function load(raw: string | null) {
   }
   if (!saved || (saved.version !== undefined && saved.version !== state.version)) return state
   restoreSection(state.interface, saved.interface, {
-    mainMenuTheme: menuThemes.map((theme) => theme.id),
+    language: ['ru', 'en'],
+    mainMenuTheme: menuThemes.map(theme => theme.id),
     scale: interfaceScales,
   })
   restoreSection(state.graphics, saved.graphics, {
@@ -102,6 +114,7 @@ function load(raw: string | null) {
   return state
 }
 
+/** Синхронно сохраняет настройки и допускает работу при запрете localStorage. */
 export const useSettingsStore = defineStore('settings', () => {
   const persistenceFailed = ref(false)
   let raw: string | null = null
@@ -124,7 +137,8 @@ export const useSettingsStore = defineStore('settings', () => {
     { flush: 'sync' },
   )
 
-  function reset(section?: SettingsSection) {
+  /** Восстанавливает исходное состояние. */
+  const reset = (section?: SettingsSection) => {
     const initial = defaults()
     if (section) Object.assign(state[section], initial[section])
     else Object.assign(state, initial)

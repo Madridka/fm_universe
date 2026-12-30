@@ -1,5 +1,6 @@
-import { ligaProfile, source } from '../sources'
-import type { Cut } from './cuts'
+import { ligaProfile, source } from '@/data/football/sources'
+
+import type { Cut } from '@/data/football/historical/cuts'
 
 export default [
   {

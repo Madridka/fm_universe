@@ -1,4 +1,6 @@
 <script setup lang="ts">
+/** Отображает числовую настройку формы с единицей измерения. */
+
 withDefaults(
   defineProps<{
     label: string

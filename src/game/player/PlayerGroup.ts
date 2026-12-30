@@ -1,24 +1,27 @@
 import { Mesh, MeshBasicMaterial, Raycaster, RingGeometry, Vector2, Vector3 } from 'three'
-import type { Camera, Scene } from 'three'
+
 import {
   createDemoTeam,
   generatePlayerAppearance,
   isGoalkeeper,
   randomSeed,
-  type PlayerData,
-} from './appearance'
-import { FootballPlayer } from './FootballPlayer'
-import type { FootballKitConfig } from './kit/config'
-import { goalkeeperPresets } from './kit/presets'
-import { retainAssets } from './kit/assets'
-import { playerConfig, playerStart } from './player.config'
-import { PlayerResources } from './PlayerResources'
+} from '@/game/player/appearance'
+import { FootballPlayer } from '@/game/player/FootballPlayer'
+import { retainAssets } from '@/game/player/kit/assets'
+import { goalkeeperPresets } from '@/game/player/kit/presets'
+import { playerConfig, playerStart } from '@/game/player/player.config'
+import { PlayerResources } from '@/game/player/PlayerResources'
+
+import type { PlayerData } from '@/game/player/appearance'
+import type { FootballKitConfig } from '@/game/player/kit/config'
+import type { Camera, Scene } from 'three'
 
 const spacing = 1.55
 const center = new Vector3(playerStart.x, 0, playerStart.z)
 const across = new Vector3(Math.cos(playerStart.yaw), 0, -Math.sin(playerStart.yaw))
 
-function configuration(data: PlayerData, design: FootballKitConfig) {
+/** Собирает конфигурацию. */
+const configuration = (data: PlayerData, design: FootballKitConfig) => {
   return {
     appearance: data.appearance,
     kit: {
@@ -30,7 +33,8 @@ function configuration(data: PlayerData, design: FootballKitConfig) {
   }
 }
 
-function randomize(player: PlayerData): PlayerData {
+/** Обновляет случайные параметры. */
+const randomize = (player: PlayerData): PlayerData => {
   const seed = randomSeed()
   return { ...player, seed, appearance: generatePlayerAppearance(seed) }
 }
@@ -75,7 +79,7 @@ export class PlayerGroup {
     const draft = session?.draft
     this.players = draft?.players ?? createDemoTeam()
     this.selected =
-      draft?.selected ?? this.players.findIndex((p) => p.number === playerConfig.kit.shirtNumber)
+      draft?.selected ?? this.players.findIndex(p => p.number === playerConfig.kit.shirtNumber)
     this.fieldKit = draft?.fieldKit ?? playerConfig.kit.design
     this.keeperKit = draft?.keeperKit ?? goalkeeperPresets[0]
     this.marker.rotation.x = -Math.PI / 2
@@ -107,6 +111,7 @@ export class PlayerGroup {
     return isGoalkeeper(this.players[this.selected])
   }
 
+  /** Выбирает дизайн формы по роли. */
   private designFor(player: PlayerData) {
     return isGoalkeeper(player) ? this.keeperKit : this.fieldKit
   }
@@ -132,15 +137,17 @@ export class PlayerGroup {
       position: center,
       yaw: playerStart.yaw,
       width: (this.players.length - 1) * spacing + 1.65,
-      height: Math.max(...this.players.map((player) => player.appearance.height)) + 0.12,
+      height: Math.max(...this.players.map(player => player.appearance.height)) + 0.12,
     }
   }
 
+  /** Определяет положение объекта. */
   private position(index: number) {
     const offset = this.team ? (index - (this.players.length - 1) / 2) * spacing : 0
     return center.clone().addScaledVector(across, offset)
   }
 
+  /** Переносит состояние контроллера на модель. */
   private updateModel(index: number, data: PlayerData) {
     const entry = this.models.get(index)
     if (!entry) return false
@@ -165,6 +172,7 @@ export class PlayerGroup {
 
   // Данные всей команды существуют сразу. Модели создаются только при показе,
   // скрытые игроки не участвуют даже в обходе графа сцены и пересчёте матриц.
+  /** Согласует состояние модели и контроллера. */
   private synchronize() {
     let shadowChanged = false
     for (const [index, player] of this.active) {
@@ -210,6 +218,7 @@ export class PlayerGroup {
     return shadowChanged
   }
 
+  /** Переключает показ команды. */
   showTeam(team: boolean) {
     if (team && !this.team) {
       for (const { player } of this.models.values()) {
@@ -221,6 +230,7 @@ export class PlayerGroup {
     this.synchronize()
   }
 
+  /** Разворачивает модель в обратную сторону. */
   turnAround() {
     const player = this.current
     if (!player) return
@@ -229,11 +239,13 @@ export class PlayerGroup {
       player.yaw === playerStart.yaw ? playerStart.yaw + Math.PI : playerStart.yaw
   }
 
+  /** Управляет видимостью игроков. */
   showPlayers(visible: boolean) {
     this.visible = visible
     this.synchronize()
   }
 
+  /** Устанавливает текущий выбор. */
   select(index: number) {
     if (!this.players[index] || this.selected === index) return false
     this.selected = index
@@ -244,6 +256,7 @@ export class PlayerGroup {
     return this.synchronize()
   }
 
+  /** Находит выбранный объект по указателю. */
   pick(x: number, y: number, camera: Camera) {
     if (!this.team || !this.visible) return
     const ray = new Raycaster()
@@ -253,6 +266,7 @@ export class PlayerGroup {
     }
   }
 
+  /** Заменяет текущую модель с сохранением нужных связей. */
   private replace(players: PlayerData[]) {
     this.players = players
     let shadowChanged = false
@@ -262,6 +276,7 @@ export class PlayerGroup {
     return shadowChanged
   }
 
+  /** Обновляет параметры выбранного объекта. */
   change(player: PlayerData) {
     const previous = this.players[this.selected]
     const players = this.players.map((item, index) => {
@@ -272,6 +287,7 @@ export class PlayerGroup {
     return this.replace(players)
   }
 
+  /** Применяет комплект к моделям текущей роли. */
   changeKit(kit: FootballKitConfig, goalkeeper = this.goalkeeper) {
     if (goalkeeper) this.keeperKit = kit
     else this.fieldKit = kit
@@ -287,11 +303,13 @@ export class PlayerGroup {
     return this.replace(this.players)
   }
 
+  /** Создаёт новую конфигурацию внешности. */
   generate(all: boolean) {
     if (!all) return this.change(randomize(this.players[this.selected]))
     return this.replace(this.players.map(randomize))
   }
 
+  /** Обновляет состояние текущего кадра. */
   update(delta: number) {
     let moving = false
     for (const player of this.active.values()) if (player.update(delta)) moving = true
@@ -313,6 +331,7 @@ export class PlayerGroup {
       .join('\n')
   }
 
+  /** Освобождает графический контекст. */
   releaseContext() {
     // Потерян весь GPU-контекст, включая ранее показанные, сейчас скрытые модели.
     // Владельцы ресурсов и состояние анимации остаются неизменными.
@@ -320,6 +339,7 @@ export class PlayerGroup {
     return Array.from(this.models.values(), ({ player }) => player.group)
   }
 
+  /** Освобождает ресурсы экземпляра при завершении работы. */
   dispose() {
     this.marker.removeFromParent()
     this.marker.material.dispose()

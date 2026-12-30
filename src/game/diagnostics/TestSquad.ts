@@ -1,11 +1,13 @@
 import { Group } from 'three'
-import { pitch } from '../config/pitch.config'
-import { generatePlayerAppearance, maxSeed } from '../player/appearance'
-import { FootballPlayer } from '../player/FootballPlayer'
-import { defaultKit, updateKit } from '../player/kit/config'
-import { goalkeeperPresets, kitPresets } from '../player/kit/presets'
-import type { PlayerConfig } from '../player/player.config'
-import { PlayerResources } from '../player/PlayerResources'
+
+import { pitch } from '@/game/config/pitch.config'
+import { generatePlayerAppearance, maxSeed } from '@/game/player/appearance'
+import { FootballPlayer } from '@/game/player/FootballPlayer'
+import { defaultKit, updateKit } from '@/game/player/kit/config'
+import { goalkeeperPresets, kitPresets } from '@/game/player/kit/presets'
+import { PlayerResources } from '@/game/player/PlayerResources'
+
+import type { PlayerConfig } from '@/game/player/player.config'
 
 export const playerCounts = [0, 1, 5, 11, 22, 25, 44] as const
 
@@ -36,7 +38,8 @@ const officialKit = updateKit(defaultKit, {
   shortsNumberColor: 'primary',
 })
 
-export function testPlacement(index: number) {
+/** Проверяет расположение элемента. */
+export const testPlacement = (index: number) => {
   if (index < 22) {
     const team = Math.floor(index / 11)
     const direction = team === 0 ? 1 : -1
@@ -76,7 +79,8 @@ export function testPlacement(index: number) {
 
 // Номер слота определяет независимый seed. Численность и порядок прошлых
 // запусков не участвуют в выборе внешности, экипировки или координат.
-export function testPlayer(index: number, seed: number) {
+/** Формирует тестового игрока. */
+export const testPlayer = (index: number, seed: number) => {
   const { x, z, yaw, number, goalkeeper, design } = testPlacement(index)
   const playerSeed = (seed + Math.imul(index, 0x9e3779b9)) >>> 0
   const appearance = generatePlayerAppearance(playerSeed, {
@@ -124,8 +128,9 @@ export class TestSquad {
     return this.players[0]
   }
 
+  /** Создаёт нагрузочный состав указанного размера с воспроизводимым seed. */
   generate(count: number, seed: number, single?: PlayerConfig) {
-    if (!playerCounts.some((n) => n === count)) throw new Error('Недопустимое число игроков.')
+    if (!playerCounts.some(n => n === count)) throw new Error('Недопустимое число игроков.')
     if (!Number.isInteger(seed) || seed < 0 || seed > maxSeed) throw new Error('Недопустимый seed.')
     this.clear()
     if (!count) return
@@ -156,17 +161,19 @@ export class TestSquad {
     }
   }
 
+  /** Обновляет состояние текущего кадра. */
   update(delta: number) {
     if (!this.root.visible) return
     for (const player of this.players) player.updateReference(delta)
   }
 
+  /** Согласует новую внешность с экипировкой. */
   changeAppearanceAndKit(cycle: number) {
     const goalkeeper = cycle % 2 === 1
     const presets = goalkeeper ? goalkeeperPresets : kitPresets
     const preset = presets[Math.floor(cycle / 2) % presets.length]
     const design = updateKit(preset, {
-      branding: preset.branding.map((item) =>
+      branding: preset.branding.map(item =>
         item.type === 'crest'
           ? { ...item, assetId: goalkeeper ? 'demo:circuit' : 'demo:rush' }
           : item,
@@ -187,10 +194,12 @@ export class TestSquad {
     }
   }
 
+  /** Освобождает графический контекст. */
   releaseContext() {
     for (const player of this.players) player.releaseContext()
   }
 
+  /** Очищает накопленные данные. */
   clear() {
     for (const player of this.players) player.dispose()
     this.players.length = 0
@@ -199,6 +208,7 @@ export class TestSquad {
     this.generation = { singleMs: null, groupMs: null }
   }
 
+  /** Освобождает ресурсы экземпляра при завершении работы. */
   dispose() {
     this.clear()
     this.root.removeFromParent()

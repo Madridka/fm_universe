@@ -1,5 +1,16 @@
 <script setup lang="ts">
+/** Редактирует внешность, экипировку и анимацию выбранной модели. */
+
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+import AnimationEditor from '@/components/AnimationEditor.vue'
+import ColorPalette from '@/components/ColorPalette.vue'
+import KitEditor from '@/components/kit/KitEditor.vue'
+import MovementPanel from '@/components/MovementPanel.vue'
+import PlayerIdentity from '@/components/PlayerIdentity.vue'
+
+import { closeUps, directions } from '@/game/camera/CameraManager'
 import {
   generatePlayerAppearance,
   isGoalkeeper,
@@ -8,30 +19,33 @@ import {
   randomSeed,
   resolveAppearance,
   serializePlayer,
-  type AppearanceOverrides,
-  type PlayerData,
-} from '../game/player/appearance'
+} from '@/game/player/appearance'
 import {
   baseAppearance,
-  sleeveTypes,
   eyeColors,
   hairColors,
   shoulderFields,
   skinTones,
-  type BeardStyle,
-  type BodyType,
-  type HairStyle,
-  type PlayerAppearance,
-} from '../game/player/player.config'
-import { closeUps, directions, type PreviewView } from '../game/camera/CameraManager'
-import type { FootballKitConfig } from '../game/player/kit/config'
-import type { AnimationCommand, AnimationView } from '../game/player/animations/AnimationView'
-import AnimationEditor from './AnimationEditor.vue'
-import MovementPanel from './MovementPanel.vue'
-import type { MovementSnapshot, MovementCommand } from '../game/diagnostics/MovementDemo'
-import PlayerIdentity from './PlayerIdentity.vue'
-import ColorPalette from './ColorPalette.vue'
-import KitEditor, { type KitSection } from './kit/KitEditor.vue'
+  sleeveTypes,
+} from '@/game/player/player.config'
+import { translateLabel } from '@/i18n'
+
+import type { KitSection } from '@/components/kit/KitEditor.vue'
+import type { PreviewView } from '@/game/camera/CameraManager'
+import type { MovementCommand, MovementSnapshot } from '@/game/diagnostics/MovementDemo'
+import type { AnimationCommand, AnimationView } from '@/game/player/animations/AnimationView'
+import type { AppearanceOverrides, PlayerData } from '@/game/player/appearance'
+import type { FootballKitConfig } from '@/game/player/kit/config'
+import type { BeardStyle, BodyType, HairStyle, PlayerAppearance } from '@/game/player/player.config'
+
+/** Переключает ракурс осмотра. */
+const inspect = (event: Event) => {
+  const selector = event.target as HTMLSelectElement
+  emit('inspect', selector.value as PreviewView)
+  selector.selectedIndex = 0
+}
+
+const { t } = useI18n()
 
 const props = defineProps<{
   players: PlayerData[]
@@ -58,7 +72,17 @@ const emit = defineEmits<{
 }>()
 const player = computed(() => props.players[props.selected])
 const a = computed(() => player.value.appearance)
-const tabs = { appearance: 'Внешность', kit: 'Экипировка', animation: 'Анимации' }
+const tabs = {
+  get appearance() {
+    return t('editor.appearance')
+  },
+  get kit() {
+    return t('editor.equipment')
+  },
+  get animation() {
+    return t('animation.animations')
+  },
+}
 const tab = ref<keyof typeof tabs>('appearance')
 defineExpose({
   openAnimations: () => {
@@ -69,128 +93,222 @@ defineExpose({
 // могут перезаписать неподтверждённое значение поля, например seed.
 watch(
   () => tab.value === 'animation',
-  (visible) => emit('animationVisible', visible),
+  visible => emit('animationVisible', visible),
 )
 onBeforeUnmount(() => {
   if (tab.value === 'animation') emit('animationVisible', false)
 })
 const section = ref<KitSection>('design')
-const sleeveKey = computed(() => goalkeeper.value ? 'goalkeeperSleeveType' : 'sleeveType')
-function openSection(key: KitSection) {
+const sleeveKey = computed(() => (goalkeeper.value ? 'goalkeeperSleeveType' : 'sleeveType'))
+/** Показывает раздел редактора. */
+const openSection = (key: KitSection) => {
   section.value = key
   tab.value = 'kit'
 }
 
 const buildLabels: Record<BodyType, string> = {
-  slim: 'Худощавое',
-  normal: 'Обычное',
-  athletic: 'Атлетическое',
-  strong: 'Мощное',
-  stocky: 'Коренастое',
+  get slim() {
+    return t('editor.slim')
+  },
+  get normal() {
+    return t('editor.regular')
+  },
+  get athletic() {
+    return t('editor.athletic')
+  },
+  get strong() {
+    return t('editor.powerful')
+  },
+  get stocky() {
+    return t('editor.stocky')
+  },
 }
 type Face = Omit<PlayerAppearance['face'], 'eyeColor'>
 const faceFields: { [K in keyof Face]: { title: string; options: Record<Face[K], string> } } = {
   shape: {
-    title: 'Форма лица',
+    title: t('editor.faceShape'),
     options: {
-      oval: 'Овальная', round: 'Круглая', square: 'Квадратная',
-      long: 'Вытянутая', wide: 'Широкая', narrow: 'Узкая',
+      oval: t('editor.oval'),
+      round: t('editor.round'),
+      square: t('editor.square'),
+      long: t('editor.long'),
+      wide: t('editor.broad'),
+      narrow: t('editor.narrow'),
     },
   },
   jaw: {
-    title: 'Челюсть',
-    options: { standard: 'Обычная', wide: 'Широкая', narrow: 'Узкая', square: 'Квадратная' },
+    title: t('editor.jaw'),
+    options: {
+      standard: t('editor.standard'),
+      wide: t('editor.broad'),
+      narrow: t('editor.narrow'),
+      square: t('editor.square'),
+    },
   },
   nose: {
-    title: 'Нос',
-    options: { standard: 'Обычный', narrow: 'Узкий', wide: 'Широкий', long: 'Удлинённый' },
+    title: t('editor.nose'),
+    options: {
+      standard: t('editor.regularAlt'),
+      narrow: t('editor.narrowAlt'),
+      wide: t('editor.wide'),
+      long: t('editor.elongated'),
+    },
   },
   eyebrows: {
-    title: 'Брови',
+    title: t('editor.eyebrows'),
     options: {
-      standard: 'Обычные', thin: 'Тонкие', thick: 'Густые',
-      straight: 'Прямые', arched: 'Изогнутые',
+      standard: t('editor.regularAltAlt'),
+      thin: t('editor.thin'),
+      thick: t('editor.thick'),
+      straight: t('editor.straight'),
+      arched: t('editor.arched'),
     },
   },
 }
 const hairLabels: Record<HairStyle, string> = {
-  bald: 'Без волос',
-  buzzCut: 'Под машинку',
-  short: 'Короткая',
-  shortFade: 'Фейд',
-  sidePart: 'Боковой пробор',
-  slickBack: 'Зачёс назад',
-  spiky: 'Короткий ёжик',
-  medium: 'Средняя длина',
-  messy: 'Растрёпанная',
-  curlyShort: 'Короткие кудри',
-  curlyMedium: 'Пышные кудри',
-  afro: 'Афро',
-  mohawk: 'Ирокез',
-  long: 'До плеч',
-  ponytail: 'Хвост',
-  manBun: 'Пучок',
-  receding: 'С залысинами',
+  get bald() {
+    return t('editor.bald')
+  },
+  get buzzCut() {
+    return t('editor.buzzCut')
+  },
+  get short() {
+    return t('editor.short')
+  },
+  get shortFade() {
+    return t('editor.fade')
+  },
+  get sidePart() {
+    return t('editor.sidePart')
+  },
+  get slickBack() {
+    return t('editor.slickedBack')
+  },
+  get spiky() {
+    return t('editor.spiky')
+  },
+  get medium() {
+    return t('editor.mediumLength')
+  },
+  get messy() {
+    return t('editor.tousled')
+  },
+  get curlyShort() {
+    return t('editor.shortCurls')
+  },
+  get curlyMedium() {
+    return t('editor.fullCurls')
+  },
+  get afro() {
+    return t('editor.afro')
+  },
+  get mohawk() {
+    return t('editor.mohawk')
+  },
+  get long() {
+    return t('editor.shoulderLength')
+  },
+  get ponytail() {
+    return t('editor.ponytail')
+  },
+  get manBun() {
+    return t('editor.bun')
+  },
+  get receding() {
+    return t('editor.receding')
+  },
 }
 const beardLabels: Record<BeardStyle, string> = {
-  clean: 'Гладко выбрит',
-  stubble: 'Лёгкая щетина',
-  heavyStubble: 'Густая щетина',
-  shortBeard: 'Короткая борода',
-  fullBeard: 'Густая борода',
-  goatee: 'Эспаньолка',
-  mustache: 'Усы',
-  mustacheGoatee: 'Усы и бородка',
+  get clean() {
+    return t('editor.cleanShaven')
+  },
+  get stubble() {
+    return t('editor.lightStubble')
+  },
+  get heavyStubble() {
+    return t('editor.heavyStubble')
+  },
+  get shortBeard() {
+    return t('editor.shortBeard')
+  },
+  get fullBeard() {
+    return t('editor.fullBeard')
+  },
+  get goatee() {
+    return t('editor.goatee')
+  },
+  get mustache() {
+    return t('editor.moustache')
+  },
+  get mustacheGoatee() {
+    return t('editor.moustacheAndGoatee')
+  },
 }
 const goalkeeper = computed(() => isGoalkeeper(player.value))
 
-function inspect(event: Event) {
-  const selector = event.target as HTMLSelectElement
-  emit('inspect', selector.value as PreviewView)
-  selector.selectedIndex = 0
-}
-const hairNames = [
-  'Чёрный', 'Тёмно-коричневый', 'Коричневый', 'Светло-коричневый', 'Тёмно-русый',
-  'Русый', 'Блонд', 'Платиновый блонд', 'Рыжий', 'Седой',
-]
-const eyeNames = ['Тёмно-карие', 'Карие', 'Светло-карие', 'Голубые', 'Зелёные', 'Серые']
+const hairNames = computed(() => [
+  t('editor.black'),
+  t('editor.darkBrown'),
+  t('editor.brown'),
+  t('editor.lightBrown'),
+  t('editor.darkBlond'),
+  t('editor.sandyBlond'),
+  t('editor.blond'),
+  t('editor.platinumBlond'),
+  t('editor.ginger'),
+  t('editor.grey'),
+])
+const eyeNames = computed(() => [
+  t('editor.darkBrownAlt'),
+  t('editor.brownAlt'),
+  t('editor.lightBrownAlt'),
+  t('editor.blue'),
+  t('editor.green'),
+  t('editor.greyAlt'),
+])
 
 const draft = ref('')
 const importing = ref(false)
 const message = ref('')
 const jsonBox = ref<HTMLTextAreaElement>()
-function dismissImport() {
+/** Закрывает импорт конфигурации. */
+const dismissImport = () => {
   importing.value = false
   message.value = ''
   draft.value = ''
 }
 watch(() => props.selected, dismissImport)
 
-function text(event: Event) {
+/** Читает значение поля ввода или списка. */
+const text = (event: Event) => {
   return (event.target as HTMLInputElement | HTMLSelectElement).value
 }
 
 // После выбора мышью фокус иначе остаётся на select и перехватывает
 // буквенные команды. Текст и числа остаются в режиме ввода до Enter или blur.
-function releasePicker(event: Event) {
+/** Освобождает состояние выбора. */
+const releasePicker = (event: Event) => {
   const field = event.target
   if (
     field instanceof HTMLSelectElement ||
     (field instanceof HTMLInputElement && ['range', 'color'].includes(field.type))
-  ) field.blur()
+  )
+    field.blur()
 }
 
-
-function update(changes: Partial<PlayerData>) {
+/** Согласует состояние с текущими параметрами. */
+const update = (changes: Partial<PlayerData>) => {
   message.value = ''
   emit('change', { ...player.value, ...changes })
 }
 
-function patch(changes: AppearanceOverrides) {
+/** Применяет частичное изменение. */
+const patch = (changes: AppearanceOverrides) => {
   update({ appearance: resolveAppearance(changes, a.value) })
 }
 
-function changeNumber(key: 'seed' | 'height' | 'weight', event: Event) {
+/** Применяет допустимое изменение роста, массы или начального значения генератора. */
+const changeNumber = (key: 'seed' | 'height' | 'weight', event: Event) => {
   const field = event.target as HTMLInputElement
   const value = field.valueAsNumber
   const physical = key === 'height' || key === 'weight'
@@ -202,11 +320,13 @@ function changeNumber(key: 'seed' | 'height' | 'weight', event: Event) {
   else update({ [key]: value })
 }
 
-function generate(seed: number) {
+/** Запускает генерацию модели. */
+const generate = (seed: number) => {
   update({ seed, appearance: generatePlayerAppearance(seed) })
 }
 
-async function showJSON(value = '') {
+/** Открывает представление конфигурации JSON. */
+const showJSON = async (value = '') => {
   message.value = ''
   draft.value = value
   importing.value = true
@@ -215,95 +335,112 @@ async function showJSON(value = '') {
   jsonBox.value?.select()
 }
 
-async function copyJSON() {
+/** Копирует JSON игрока. */
+const copyJSON = async () => {
   const payload = serializePlayer(player.value)
   try {
     await navigator.clipboard.writeText(payload)
-    message.value = 'Конфигурация игрока скопирована.'
+    message.value = t('editor.playerConfigurationCopied')
   } catch {
     await showJSON(payload)
-    message.value = 'Выделенный JSON можно скопировать вручную.'
+    message.value = t('editor.copyTheSelectedJsonManually')
   }
 }
 
-function importJSON() {
+/** Восстанавливает конфигурацию из JSON. */
+const importJSON = () => {
   try {
     update(parsePlayerJSON(draft.value, player.value))
     importing.value = false
     draft.value = ''
-    message.value = 'Конфигурация игрока восстановлена.'
+    message.value = t('editor.playerConfigurationRestored')
   } catch (reason) {
-    message.value = reason instanceof Error ? reason.message : 'Некорректный JSON.'
+    message.value =
+      reason instanceof Error ? translateLabel(reason.message) : t('editor.invalidJson')
   }
 }
 </script>
 
 <template>
   <aside
-    class="appearance-editor"
-    aria-label="Редактор футболиста"
+    class="appearance-editor tw:absolute tw:top-4 tw:right-4 tw:flex tw:overflow-hidden tw:rounded-xl tw:text-white"
+    :aria-label="t('editor.playerEditor')"
     @change="releasePicker"
   >
-    <header v-if="!movement">
-      <div class="row heading">
-        <div class="row tabs" role="group" aria-label="Раздел редактора">
+    <header class="tw:grid tw:px-3.5 tw:py-3" v-if="!movement">
+      <div class="row heading tw:justify-between">
+        <div class="row tabs" role="group" :aria-label="t('editor.editorSection')">
           <button
             v-for="(label, key) in tabs"
             :key="key"
             :aria-pressed="tab === key"
             @click="tab = key"
           >
-            {{ label }}
+            {{ translateLabel(label) }}
           </button>
         </div>
-        <button class="icon close" title="Закрыть (E)" aria-label="Закрыть" @click="emit('close')">
+        <button
+          class="icon close tw:p-0"
+          :title="t('editor.closeE')"
+          :aria-label="t('editor.close')"
+          @click="emit('close')"
+        >
           ×
         </button>
       </div>
       <div class="row modes">
         <button
-          aria-label="Показать одного игрока"
+          :aria-label="t('editor.showOnePlayer')"
           :aria-pressed="!team"
           @click="emit('mode', false)"
         >
-          Игрок <kbd>6</kbd>
+          {{ t('editor.player') }} <kbd class="tw:ml-1.5 tw:inline-block tw:rounded-sm">6</kbd>
         </button>
-        <button aria-label="Приблизить лицо" @click="emit('focusFace')">
-          Лицо <kbd>C</kbd>
+        <button :aria-label="t('editor.zoomInOnFace')" @click="emit('focusFace')">
+          {{ t('editor.face') }} <kbd class="tw:ml-1.5 tw:inline-block tw:rounded-sm">C</kbd>
         </button>
-        <button aria-label="Показать команду" :aria-pressed="team" @click="emit('mode', true)">
-          Команда <kbd>7</kbd>
+        <button :aria-label="t('editor.showTeam')" :aria-pressed="team" @click="emit('mode', true)">
+          {{ t('editor.team') }} <kbd class="tw:ml-1.5 tw:inline-block tw:rounded-sm">7</kbd>
         </button>
       </div>
       <div class="row selection">
         <button
-          class="icon"
-          aria-label="Предыдущий футболист"
+          class="icon tw:p-0"
+          :aria-label="t('editor.previousPlayer')"
           @click="emit('select', (selected + players.length - 1) % players.length)"
-        >‹</button>
+        >
+          ‹
+        </button>
         <select
-          aria-label="Выбор футболиста"
+          :aria-label="t('editor.selectPlayer')"
           :value="selected"
           @change="emit('select', Number(text($event)))"
         >
           <option v-for="(item, index) in players" :key="index" :value="index">
-            №{{ item.number }} · {{ item.firstName }} {{ item.surname }}{{ isGoalkeeper(item) ? ' · ВР' : '' }}
+            №{{ item.number }} · {{ item.firstName }} {{ item.surname
+            }}{{ isGoalkeeper(item) ? t('editor.gk') : '' }}
           </option>
         </select>
         <button
-          class="icon"
-          aria-label="Следующий футболист"
+          class="icon tw:p-0"
+          :aria-label="t('editor.nextPlayer')"
           @click="emit('select', (selected + 1) % players.length)"
-        >›</button>
+        >
+          ›
+        </button>
       </div>
       <div class="row views">
-        <select aria-label="Ракурс" @change="inspect">
-          <option value="" disabled selected>Ракурс</option>
-          <option v-for="(label, key) in directions" :key="key" :value="key">{{ label }}</option>
+        <select :aria-label="t('editor.viewAngle')" @change="inspect">
+          <option value="" disabled selected>{{ t('editor.viewAngle') }}</option>
+          <option v-for="(label, key) in directions" :key="key" :value="key">
+            {{ translateLabel(label) }}
+          </option>
         </select>
-        <select aria-label="Крупный план" @change="inspect">
-          <option value="" disabled selected>Крупный план</option>
-          <option v-for="(label, key) in closeUps" :key="key" :value="key">{{ label }}</option>
+        <select :aria-label="t('editor.closeUp')" @change="inspect">
+          <option value="" disabled selected>{{ t('editor.closeUp') }}</option>
+          <option v-for="(label, key) in closeUps" :key="key" :value="key">
+            {{ translateLabel(label) }}
+          </option>
         </select>
       </div>
     </header>
@@ -322,11 +459,7 @@ function importJSON() {
       @sleeve="patch({ accessories: { [sleeveKey]: $event } })"
     />
     <template v-if="tab === 'animation'">
-      <MovementPanel
-        v-if="movement"
-        :view="movement"
-        @command="emit('move', $event)"
-      />
+      <MovementPanel v-if="movement" :view="movement" @command="emit('move', $event)" />
       <AnimationEditor
         v-else-if="animation"
         class="scroll"
@@ -335,13 +468,13 @@ function importJSON() {
         @command="emit('animate', $event)"
         @demo="emit('demo', $event)"
       />
-      <p v-else>Включите показ игроков в разделе Scene (Shift + H).</p>
+      <p class="tw:m-0 tw:px-3.5 tw:py-2" v-else>{{ t('editor.enablePlayersInSceneShiftH') }}</p>
     </template>
     <div v-show="tab === 'appearance'" class="scroll">
       <details open>
-        <summary>Общие параметры</summary>
+        <summary>{{ t('editor.generalSettings') }}</summary>
         <div class="fields">
-          <div v-if="tab === 'appearance'" class="player-fields">
+          <div v-if="tab === 'appearance'" class="player-fields tw:grid">
             <PlayerIdentity :player="player" @change="update" />
           </div>
           <div class="row seed">
@@ -355,36 +488,51 @@ function importJSON() {
                 @change="changeNumber('seed', $event)"
               />
             </label>
-            <button @click="generate(player.seed)">Сгенерировать по seed</button>
+            <button @click="generate(player.seed)">{{ t('editor.generateFromSeed') }}</button>
           </div>
           <label class="line">
-            Телосложение
+            {{ t('editor.build') }}
             <select :value="a.bodyType" @change="patch({ bodyType: text($event) as BodyType })">
-              <option v-for="(label, id) in buildLabels" :key="id" :value="id">{{ label }}</option>
+              <option v-for="(label, id) in buildLabels" :key="id" :value="id">
+                {{ translateLabel(label) }}
+              </option>
             </select>
           </label>
           <div class="row">
-            <label class="height">
-              Рост, м
+            <label class="height tw:flex tw:items-center tw:gap-2.5 tw:whitespace-nowrap">
+              {{ t('editor.heightM') }}
               <input
-                type="range" min="1.6" max="2.05" step="0.01" :value="a.height"
+                type="range"
+                min="1.6"
+                max="2.05"
+                step="0.01"
+                :value="a.height"
                 @input="changeNumber('height', $event)"
               />
             </label>
             <input
-              type="number" class="measure" aria-label="Рост в метрах" min="1.6" max="2.05"
-              step="0.01" :value="a.height.toFixed(2)" @change="changeNumber('height', $event)"
+              type="number"
+              class="measure"
+              :aria-label="t('editor.heightInMetres')"
+              min="1.6"
+              max="2.05"
+              step="0.01"
+              :value="a.height.toFixed(2)"
+              @change="changeNumber('height', $event)"
             />
           </div>
           <label class="line">
-            Вес, кг
+            {{ t('editor.weightKg') }}
             <input
-              type="number" min="45" max="140" :value="a.weight"
+              type="number"
+              min="45"
+              max="140"
+              :value="a.weight"
               @change="changeNumber('weight', $event)"
             />
           </label>
           <ColorPalette
-            label="Цвет кожи"
+            :label="t('editor.skinTone')"
             :colors="skinTones"
             :value="a.skinTone"
             @change="patch({ skinTone: $event })"
@@ -393,118 +541,175 @@ function importJSON() {
       </details>
 
       <details>
-        <summary>Плечевой пояс <small>{{ buildLabels[a.bodyType] }}</small></summary>
+        <summary>
+          {{ t('editor.shoulders') }} <small>{{ buildLabels[a.bodyType] }}</small>
+        </summary>
         <div class="fields">
-          <span>Ноль соответствует выбранному телосложению. Чем больше наклон, тем ниже край плеча.</span>
+          <span>{{ t('editor.zeroMatchesTheSelectedBuildA') }}</span>
           <label v-for="(field, key) in shoulderFields" :key="key">
             <span class="row">
-              {{ field.title }}
-              <small>{{ a.shoulders[key] > 0 ? '+' : '' }}{{ a.shoulders[key] }} {{ field.unit }}</small>
+              {{ translateLabel(field.title) }}
+              <small
+                >{{ a.shoulders[key] > 0 ? '+' : '' }}{{ a.shoulders[key] }}
+                {{ translateLabel(field.unit) }}</small
+              >
             </span>
             <input
               type="range"
-              :aria-label="field.title"
+              :aria-label="translateLabel(field.title)"
               :min="-field.limit"
               :max="field.limit"
               :value="a.shoulders[key]"
               @input="patch({ shoulders: { [key]: Number(text($event)) } })"
             />
           </label>
-          <button @click="patch({ shoulders: baseAppearance.shoulders })">Сбросить настройки плеч</button>
+          <button @click="patch({ shoulders: baseAppearance.shoulders })">
+            {{ t('editor.resetShoulders') }}
+          </button>
         </div>
       </details>
 
       <details>
-        <summary>Лицо <small>{{ faceFields.shape.options[a.face.shape] }}</small></summary>
+        <summary>
+          {{ t('editor.face') }} <small>{{ faceFields.shape.options[a.face.shape] }}</small>
+        </summary>
         <div class="fields">
           <label v-for="(field, key) in faceFields" :key="key" class="line">
-            {{ field.title }}
+            {{ translateLabel(field.title) }}
             <select :value="a.face[key]" @change="patch({ face: { [key]: text($event) } })">
-              <option v-for="(label, id) in field.options" :key="id" :value="id">{{ label }}</option>
+              <option v-for="(label, id) in field.options" :key="id" :value="id">
+                {{ translateLabel(label) }}
+              </option>
             </select>
           </label>
           <ColorPalette
-            label="Цвет глаз" :colors="eyeColors" :names="eyeNames" :value="a.face.eyeColor"
+            :label="t('editor.eyeColour')"
+            :colors="eyeColors"
+            :names="eyeNames"
+            :value="a.face.eyeColor"
             @change="patch({ face: { eyeColor: $event } })"
           />
         </div>
       </details>
 
       <details>
-        <summary>Волосы <small>{{ hairLabels[a.hair.style] }}</small></summary>
+        <summary>
+          {{ t('editor.hair') }} <small>{{ hairLabels[a.hair.style] }}</small>
+        </summary>
         <div class="fields">
           <label class="line">
-            Причёска
-            <select :value="a.hair.style" @change="patch({ hair: { style: text($event) as HairStyle } })">
-              <option v-for="(label, id) in hairLabels" :key="id" :value="id">{{ label }}</option>
+            {{ t('editor.hairstyle') }}
+            <select
+              :value="a.hair.style"
+              @change="patch({ hair: { style: text($event) as HairStyle } })"
+            >
+              <option v-for="(label, id) in hairLabels" :key="id" :value="id">
+                {{ translateLabel(label) }}
+              </option>
             </select>
           </label>
           <ColorPalette
-            label="Цвет волос" :colors="hairColors" :names="hairNames" :value="a.hair.color"
+            :label="t('editor.hairColour')"
+            :colors="hairColors"
+            :names="hairNames"
+            :value="a.hair.color"
             @change="patch({ hair: { color: $event } })"
           />
         </div>
       </details>
 
       <details>
-        <summary>Борода <small>{{ beardLabels[a.beard.style] }}</small></summary>
+        <summary>
+          {{ t('editor.beard') }} <small>{{ beardLabels[a.beard.style] }}</small>
+        </summary>
         <div class="fields">
           <label class="line">
-            Тип бороды
-            <select :value="a.beard.style" @change="patch({ beard: { style: text($event) as BeardStyle } })">
-              <option v-for="(label, id) in beardLabels" :key="id" :value="id">{{ label }}</option>
+            {{ t('editor.beardStyle') }}
+            <select
+              :value="a.beard.style"
+              @change="patch({ beard: { style: text($event) as BeardStyle } })"
+            >
+              <option v-for="(label, id) in beardLabels" :key="id" :value="id">
+                {{ translateLabel(label) }}
+              </option>
             </select>
           </label>
           <ColorPalette
-            label="Цвет бороды" :colors="hairColors" :names="hairNames" :value="a.beard.color"
+            :label="t('editor.beardColour')"
+            :colors="hairColors"
+            :names="hairNames"
+            :value="a.beard.color"
             @change="patch({ beard: { color: $event } })"
           />
-          <button v-if="a.beard.color !== a.hair.color" @click="patch({ beard: { color: a.hair.color } })">
-            Под цвет волос
+          <button
+            v-if="a.beard.color !== a.hair.color"
+            @click="patch({ beard: { color: a.hair.color } })"
+          >
+            {{ t('editor.matchHair') }}
           </button>
         </div>
       </details>
 
       <details>
-        <summary>Рукава и аксессуары</summary>
+        <summary>{{ t('editor.sleevesAndAccessories') }}</summary>
         <div class="fields">
           <div class="line">
-            Рукава
+            {{ t('editor.sleeves') }}
             <div class="row modes">
-              <button v-for="length in sleeveTypes" :key="length"
+              <button
+                v-for="length in sleeveTypes"
+                :key="length"
                 :aria-pressed="a.accessories[sleeveKey] === length"
                 @click="patch({ accessories: { [sleeveKey]: length } })"
-              >{{ length === 'short' ? 'Короткие' : 'Длинные' }}</button>
+              >
+                {{ length === 'short' ? t('editor.shortAlt') : t('editor.longAlt') }}
+              </button>
             </div>
           </div>
-          <button @click="openSection('boots')">Настроить бутсы</button>
-          <button @click="openSection('accessories')">Настроить аксессуары</button>
+          <button @click="openSection('boots')">{{ t('editor.customiseBoots') }}</button>
+          <button @click="openSection('accessories')">
+            {{ t('editor.customiseAccessories') }}
+          </button>
         </div>
       </details>
 
-      <section class="fields actions" aria-label="Генерация">
-        <button class="primary" @click="generate(randomSeed())">Случайная внешность <kbd>G</kbd></button>
-        <button @click="emit('generateAll')">Сгенерировать всех <kbd>Shift + G</kbd></button>
-        <button @click="update({ appearance: resolveAppearance() })">Вернуть базовую модель</button>
+      <section class="fields actions" :aria-label="t('editor.generation')">
+        <button class="primary" @click="generate(randomSeed())">
+          {{ t('editor.randomAppearance') }}
+          <kbd class="tw:ml-1.5 tw:inline-block tw:rounded-sm">G</kbd>
+        </button>
+        <button @click="emit('generateAll')">
+          {{ t('editor.generateAll') }}
+          <kbd class="tw:ml-1.5 tw:inline-block tw:rounded-sm">Shift + G</kbd>
+        </button>
+        <button @click="update({ appearance: resolveAppearance() })">
+          {{ t('editor.restoreBaseModel') }}
+        </button>
       </section>
-      <section class="fields exchange" aria-label="Импорт и экспорт">
+      <section class="fields exchange tw:pt-3" :aria-label="t('editor.importAndExport')">
         <div class="row">
-          <button @click="copyJSON">Скопировать JSON</button>
-          <button @click="showJSON()">Импортировать JSON</button>
+          <button @click="copyJSON">{{ t('editor.copyJson') }}</button>
+          <button @click="showJSON()">{{ t('editor.importJson') }}</button>
         </div>
         <template v-if="importing">
           <textarea
-            ref="jsonBox" v-model="draft" rows="6" spellcheck="false"
-            aria-label="JSON игрока" placeholder="Вставьте JSON игрока или внешности"
+            ref="jsonBox"
+            v-model="draft"
+            rows="6"
+            spellcheck="false"
+            :aria-label="t('editor.playerJson')"
+            :placeholder="t('editor.pastePlayerOrAppearanceJson')"
           ></textarea>
           <div class="row">
-            <button @click="dismissImport">Отмена</button>
-            <button class="primary" @click="importJSON">Применить</button>
+            <button @click="dismissImport">{{ t('editor.cancel') }}</button>
+            <button class="primary" @click="importJSON">{{ t('laboratory.apply') }}</button>
           </div>
         </template>
       </section>
     </div>
-    <p v-if="message && tab === 'appearance'" role="status">{{ message }}</p>
+    <p class="tw:m-0 tw:px-3.5 tw:py-2" v-if="message && tab === 'appearance'" role="status">
+      {{ message }}
+    </p>
   </aside>
 </template>
 
@@ -512,23 +717,16 @@ function importJSON() {
 .appearance-editor {
   --teal: #54edd7;
   --line: #c5e0ff22;
-  position: absolute;
   z-index: 3;
-  top: 16px;
-  right: 16px;
   width: min(326px, calc(100% - 32px));
   max-height: calc(100% - 32px);
-  display: flex;
   flex-direction: column;
   background: #070e26f0;
-  color: #fff;
   color-scheme: dark;
   font-size: 12px;
   line-height: 1.4;
   border: 1px solid var(--line);
-  border-radius: 12px;
   box-shadow: 0 16px 42px #03081652;
-  overflow: hidden;
   text-align: left;
   touch-action: pan-y;
 }
@@ -539,9 +737,7 @@ function importJSON() {
   min-width: 0;
 }
 header {
-  display: grid;
   gap: 9px;
-  padding: 12px 14px;
   border-bottom: 1px solid var(--line);
 }
 .scroll {
@@ -555,9 +751,7 @@ header {
   align-items: center;
   gap: 7px;
 }
-.heading {
-  justify-content: space-between;
-}
+
 .tabs {
   flex: 1;
   gap: 3px;
@@ -580,7 +774,9 @@ button,
 select,
 input,
 textarea,
-:deep(:where(.kit-editor, .player-fields, .animation-editor, .movement) :is(button, select, input)) {
+:deep(
+  :where(.kit-editor, .player-fields, .animation-editor, .movement) :is(button, select, input)
+) {
   font: inherit;
   color: white;
   border: 1px solid var(--line);
@@ -617,7 +813,6 @@ summary:focus-visible,
 }
 .icon {
   flex: 0 0 30px;
-  padding: 0;
   font-size: 21px;
   line-height: 1;
 }
@@ -638,12 +833,11 @@ summary:focus-visible,
   color: var(--teal);
 }
 kbd {
-  display: inline-block;
-  margin-left: 6px;
   padding: 1px 4px;
   border: 1px solid currentColor;
-  border-radius: 4px;
-  font: 10px Consolas, monospace;
+  font:
+    10px Consolas,
+    monospace;
   opacity: 0.75;
 }
 :deep(details) {
@@ -695,7 +889,6 @@ p {
   color: #cdd8e7;
 }
 .player-fields {
-  display: grid;
   gap: inherit;
 }
 label,
@@ -712,12 +905,7 @@ label,
   align-items: center;
   gap: 5px;
 }
-.height {
-  display: flex;
-  align-items: center;
-  white-space: nowrap;
-  gap: 10px;
-}
+
 :deep(input[type='range']) {
   margin: 0;
   padding: 0;
@@ -747,19 +935,18 @@ label,
 }
 .exchange {
   border-top: 1px solid var(--line);
-  padding-top: 12px;
 }
 .exchange button {
   font-size: 11px;
   padding-inline: 3px;
 }
 textarea {
-  font: 12px/1.4 Consolas, monospace;
+  font:
+    12px/1.4 Consolas,
+    monospace;
   resize: vertical;
 }
 p {
-  margin: 0;
-  padding: 8px 14px;
   border-top: 1px solid var(--line);
 }
 @media (width < 660px) {

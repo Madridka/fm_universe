@@ -4,12 +4,31 @@ import {
   resolveColor,
   setTemplate,
   updateKit,
-  type FootballKitConfig,
-  type KitColors,
-  type KitColorSource,
-  type KitPatch,
-  type TemplateType,
-} from './config'
+} from '@/game/player/kit/config'
+
+import type {
+  FootballKitConfig,
+  KitColors,
+  KitColorSource,
+  KitPatch,
+  TemplateType,
+} from '@/game/player/kit/config'
+
+/** Оценивает яркость цвета. */
+const brightness = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map(i => {
+    const value = parseInt(hex.slice(i, i + 2), 16) / 255
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/** Оценивает контраст цветов. */
+const contrast = (first: string, second: string) => {
+  const a = brightness(first) + 0.05
+  const b = brightness(second) + 0.05
+  return Math.max(a, b) / Math.min(a, b)
+}
 
 const white = '#f5f5f5'
 const black = '#141821'
@@ -18,14 +37,15 @@ const blue = '#164ab3'
 const gold = '#ffcb2f'
 
 // Все образцы собираются из тех же настроек, которые доступны в редакторе.
-function sample(
+/** Получает очередную выборку. */
+const sample = (
   name: string,
   type: TemplateType,
   primary: string,
   secondary: string,
   accent: string,
   changes: KitPatch,
-) {
+) => {
   const base = updateKit(defaultKit, {
     id: name.toLowerCase().replaceAll(' ', '-'),
     name,
@@ -181,31 +201,20 @@ export const goalkeeperPresets = [
 ]
 
 // Смена выкройки не должна убирать загруженные логотипы или сбрасывать шрифты.
-export function withMarkings(preset: FootballKitConfig, current: FootballKitConfig) {
+/** Переносит оформление между комплектами. */
+export const withMarkings = (preset: FootballKitConfig, current: FootballKitConfig) => {
   const { branding, printing } = current
   if (preset.branding === branding && preset.printing === printing) return preset
   return { ...preset, branding, printing }
 }
 
-function choose<T>(values: readonly T[]): T {
+/** Выбирает вариант из набора. */
+const choose = <T>(values: readonly T[]): T => {
   return values[Math.floor(Math.random() * values.length)]
 }
 
-function brightness(hex: string) {
-  const [r, g, b] = [1, 3, 5].map((i) => {
-    const value = parseInt(hex.slice(i, i + 2), 16) / 255
-    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
-  })
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b
-}
-
-function contrast(first: string, second: string) {
-  const a = brightness(first) + 0.05
-  const b = brightness(second) + 0.05
-  return Math.max(a, b) / Math.min(a, b)
-}
-
-function ink(colors: KitColors, base: KitColorSource): KitColorSource {
+/** Выбирает краску печати. */
+const ink = (colors: KitColors, base: KitColorSource): KitColorSource => {
   const bg = resolveColor(colors, base)
   const options = ['primary', 'secondary', 'accent'] as const
   const best = options.reduce((a, b) => (contrast(bg, colors[a]) > contrast(bg, colors[b]) ? a : b))
@@ -213,7 +222,8 @@ function ink(colors: KitColors, base: KitColorSource): KitColorSource {
   return { custom: brightness(bg) > 0.18 ? '#111111' : '#ffffff' }
 }
 
-export function swapColors(kit: FootballKitConfig) {
+/** Меняет местами основной и дополнительный цвета. */
+export const swapColors = (kit: FootballKitConfig) => {
   const { primary, secondary } = kit.colors
   return updateKit(kit, { colors: { primary: secondary, secondary: primary } })
 }
@@ -225,38 +235,42 @@ const palettes = [
   { primary: '#fec637', secondary: '#131b2b', accent: '#c72d38' },
   { primary: '#222134', secondary: '#fa8ea6', accent: white },
   { primary: '#5caeec', secondary: '#101932', accent: '#fcf2d9' },
-].filter((p) => contrast(p.primary, p.secondary) >= 3)
+].filter(p => contrast(p.primary, p.secondary) >= 3)
 
-function colorDistance(first: string, second: string) {
+/** Оценивает различие цветов. */
+const colorDistance = (first: string, second: string) => {
   const channels = [1, 3, 5].map(
-    (i) => parseInt(first.slice(i, i + 2), 16) - parseInt(second.slice(i, i + 2), 16),
+    i => parseInt(first.slice(i, i + 2), 16) - parseInt(second.slice(i, i + 2), 16),
   )
   return Math.hypot(...channels)
 }
 
-export function randomColors(kit: FootballKitConfig, other?: FootballKitConfig, keeper = false) {
-  const source = keeper ? goalkeeperPresets.map((p) => p.colors) : palettes
-  const choices = source.filter((p) => p.primary !== kit.colors.primary)
+/** Меняет палитру с сохранением рисунка. */
+export const randomColors = (kit: FootballKitConfig, other?: FootballKitConfig, keeper = false) => {
+  const source = keeper ? goalkeeperPresets.map(p => p.colors) : palettes
+  const choices = source.filter(p => p.primary !== kit.colors.primary)
   let candidates = choices
   if (other) {
     const shirt = resolveColor(other.colors, other.jersey.color)
     const pattern = resolveColor(other.colors, other.jersey.pattern.color)
+    /** Вычисляет расстояние между точками. */
     const distance = (p: KitColors) =>
       Math.min(
         colorDistance(shirt, p.primary),
         other.jersey.pattern.type === 'solid' ? Infinity : colorDistance(pattern, p.primary),
       )
     const threshold = Math.min(150, Math.max(...choices.map(distance)))
-    candidates = choices.filter((p) => distance(p) >= threshold)
+    candidates = choices.filter(p => distance(p) >= threshold)
   }
   const colors = choose(candidates)
   return updateKit(kit, { colors })
 }
 
-export function randomDesign(kit: FootballKitConfig) {
+/** Меняет рисунок с сохранением палитры. */
+export const randomDesign = (kit: FootballKitConfig) => {
   // Выбираем согласованные сочетания деталей и меняем крой и ширину
   // повторяющихся элементов в пределах, при которых они не сливаются.
-  const source = choose(kitPresets.filter((p) => currentTemplate(p) !== currentTemplate(kit)))
+  const source = choose(kitPresets.filter(p => currentTemplate(p) !== currentTemplate(kit)))
   const { colors } = kit
   const pattern = source.jersey.pattern
   const base = source.jersey.color
@@ -284,6 +298,7 @@ export function randomDesign(kit: FootballKitConfig) {
   })
 }
 
-export function randomKit(kit: FootballKitConfig, other?: FootballKitConfig, keeper = false) {
+/** Подбирает случайный комплект. */
+export const randomKit = (kit: FootballKitConfig, other?: FootballKitConfig, keeper = false) => {
   return randomDesign(randomColors(kit, other, keeper))
 }

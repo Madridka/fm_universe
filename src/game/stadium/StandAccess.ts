@@ -1,54 +1,15 @@
-import { stadium, type Tier } from '../config/stadium.config'
-import type { Sector, SurfaceBatch } from './BowlGeometry'
-import type { Seat } from './Crowd'
-import type { EntranceSigns } from './EntranceSigns'
+import { stadium } from '@/game/config/stadium.config'
 
-const { rowDepth, seatWidth, colors } = stadium
+import type { Tier } from '@/game/config/stadium.config'
+import type { Sector, SurfaceBatch } from '@/game/stadium/BowlGeometry'
+import type { Seat } from '@/game/stadium/Crowd'
+import type { EntranceSigns } from '@/game/stadium/EntranceSigns'
 
-export interface Section {
-  span: Sector
-  shell: SurfaceBatch
-  lights: SurfaceBatch
-  signs: EntranceSigns
-  tier: Tier
-  sectorId: number
-  tierId: number
-  teamTunnel: boolean
-}
-
-interface Portal {
-  firstRow: number
-  endRow: number
-  halfWidth: number
-  floor: number
-  clearance: number
-}
-
-function portals({ span, tier, teamTunnel }: Section) {
-  const radius = stadium.baseRadius + tier.offset
-  const openings: Portal[] = []
-  if (teamTunnel) {
-    openings.push({
-      firstRow: 0,
-      endRow: Math.ceil((stadium.tunnelHeight + 0.3 - tier.height) / tier.rise),
-      halfWidth: stadium.tunnelWidth / (2 * span.width(radius)),
-      floor: 0,
-      clearance: stadium.tunnelHeight,
-    })
-  }
-  if (tier.entrance !== null) {
-    openings.push({
-      firstRow: tier.entrance,
-      endRow: tier.entrance + Math.ceil((stadium.entranceHeight + 0.2) / tier.rise),
-      halfWidth: stadium.entranceWidth / (2 * span.width(radius + tier.entrance * rowDepth)),
-      floor: tier.height + tier.entrance * tier.rise,
-      clearance: stadium.entranceHeight,
-    })
-  }
-  return openings
-}
-
-function entrance({ span, tier, shell, lights, signs, tierId, sectorId }: Section, portal: Portal) {
+/** Формирует вход в сектор. */
+const entrance = (
+  { span, tier, shell, lights, signs, tierId, sectorId }: Section,
+  portal: Portal,
+) => {
   const { firstRow, endRow, halfWidth: u, floor, clearance } = portal
   const radius = stadium.baseRadius + tier.offset
   const front = firstRow ? radius + (firstRow - 0.5) * rowDepth : radius - stadium.walkway
@@ -105,7 +66,54 @@ function entrance({ span, tier, shell, lights, signs, tierId, sectorId }: Sectio
   }
 }
 
-function stair({ span, tier, shell }: Section, front: number, y: number, u: number) {
+const { rowDepth, seatWidth, colors } = stadium
+
+export interface Section {
+  span: Sector
+  shell: SurfaceBatch
+  lights: SurfaceBatch
+  signs: EntranceSigns
+  tier: Tier
+  sectorId: number
+  tierId: number
+  teamTunnel: boolean
+}
+
+interface Portal {
+  firstRow: number
+  endRow: number
+  halfWidth: number
+  floor: number
+  clearance: number
+}
+
+/** Размещает проходы между секторами. */
+const portals = ({ span, tier, teamTunnel }: Section) => {
+  const radius = stadium.baseRadius + tier.offset
+  const openings: Portal[] = []
+  if (teamTunnel) {
+    openings.push({
+      firstRow: 0,
+      endRow: Math.ceil((stadium.tunnelHeight + 0.3 - tier.height) / tier.rise),
+      halfWidth: stadium.tunnelWidth / (2 * span.width(radius)),
+      floor: 0,
+      clearance: stadium.tunnelHeight,
+    })
+  }
+  if (tier.entrance !== null) {
+    openings.push({
+      firstRow: tier.entrance,
+      endRow: tier.entrance + Math.ceil((stadium.entranceHeight + 0.2) / tier.rise),
+      halfWidth: stadium.entranceWidth / (2 * span.width(radius + tier.entrance * rowDepth)),
+      floor: tier.height + tier.entrance * tier.rise,
+      clearance: stadium.entranceHeight,
+    })
+  }
+  return openings
+}
+
+/** Строит лестницу сектора. */
+const stair = ({ span, tier, shell }: Section, front: number, y: number, u: number) => {
   // Зрительский ряд по высоте соответствует двум ступенькам прохода.
   for (let k = 0; k < 2; k++) {
     const r = front + (k * rowDepth) / 2
@@ -131,7 +139,8 @@ function stair({ span, tier, shell }: Section, front: number, y: number, u: numb
   }
 }
 
-export function rows(section: Section, seats: Seat[]) {
+/** Собирает последовательность рядов. */
+export const rows = (section: Section, seats: Seat[]) => {
   const { span, shell, tier, tierId, sectorId } = section
   const radius = stadium.baseRadius + tier.offset
   const aisle = stadium.aisleWidth / (2 * span.width(radius + (rowDepth * tier.rows) / 2))
@@ -142,7 +151,7 @@ export function rows(section: Section, seats: Seat[]) {
     const y = tier.height + tier.rise * row
     const front = r - rowDepth / 2
     const back = r + rowDepth / 2
-    const portal = openings.find((p) => p.firstRow <= row && row < p.endRow)
+    const portal = openings.find(p => p.firstRow <= row && row < p.endRow)
     const gap = portal?.halfWidth ?? aisle
     if (!portal) stair(section, front, y, gap)
 

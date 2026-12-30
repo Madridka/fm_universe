@@ -1,4 +1,3 @@
-import type { ClubIdentity, Competition, Country, PlayerIdentity, SourceMetadata } from './identity'
 import type {
   ClubSnapshot,
   CompetitionSeason,
@@ -6,12 +5,19 @@ import type {
   PlayerRegistration,
   PlayerSnapshot,
   Season,
-} from './history'
+} from '@/football/domain/history'
+import type {
+  ClubIdentity,
+  Competition,
+  Country,
+  PlayerIdentity,
+  SourceMetadata,
+} from '@/football/domain/identity'
 
-export * from './identity'
-export * from './history'
-export * from './world'
-export * from './calendar'
+export * from '@/football/domain/identity'
+export * from '@/football/domain/history'
+export * from '@/football/domain/world'
+export * from '@/football/domain/calendar'
 
 export interface FootballData {
   readonly schemaVersion: number

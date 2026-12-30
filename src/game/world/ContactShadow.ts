@@ -4,7 +4,8 @@ type Footprint = [x: number, z: number, rx: number, rz: number, opacity: number]
 
 // Под небольшими предметами разрешения общей карты теней не хватает.
 // Интерполируем прозрачность от центра эллипса к его краям без текстуры.
-export function contactShadow(...footprints: Footprint[]) {
+/** Создаёт контактную тень. */
+export const contactShadow = (...footprints: Footprint[]) => {
   const positions: number[] = []
   const colors: number[] = []
   const indices: number[] = []

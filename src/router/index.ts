@@ -1,34 +1,38 @@
-import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router'
-import { modes, pages } from '../config/menuItems'
+import { createRouter, createWebHashHistory } from 'vue-router'
 
-const scene = () => import('../views/SceneView.vue')
+import { modes, pages } from '@/config/menuItems'
+
+import type { RouteRecordRaw } from 'vue-router'
+
+/** Загружает представление сцены по требованию. */
+const scene = () => import('@/views/SceneView.vue')
 const routes: RouteRecordRaw[] = [
   {
     path: '/',
     name: 'menu',
-    component: () => import('../views/MainMenuView.vue'),
+    component: () => import('@/views/MainMenuView.vue'),
     meta: { title: pages.menu },
   },
-  ...modes.map((mode) => ({
+  ...modes.map(mode => ({
     path: '/' + mode.name,
     name: mode.name,
-    component: () => import('../views/ModeView.vue'),
+    component: () => import('@/views/ModeView.vue'),
     props: { mode },
     meta: { title: mode.title },
   })),
   {
     path: '/settings',
     name: 'settings',
-    component: () => import('../views/SettingsView.vue'),
+    component: () => import('@/views/SettingsView.vue'),
     meta: { title: pages.settings },
   },
   {
     path: '/laboratory/football-database',
     name: 'football-database',
-    component: () => import('../views/football/FootballDatabaseView.vue'),
+    component: () => import('@/views/football/FootballDatabaseView.vue'),
     meta: { title: pages.database },
   },
-  ...(['editor', 'laboratory'] as const).map((mode) => ({
+  ...(['editor', 'laboratory'] as const).map(mode => ({
     path: '/' + mode,
     name: mode,
     component: scene,
@@ -43,11 +47,8 @@ export const router = createRouter({
   routes,
 })
 
-router.afterEach((to) => {
-  document.title = to.name === 'menu' ? 'FM Universe' : to.meta.title + ' — FM Universe'
-})
-
-export function back() {
+/** Возвращает на предыдущую страницу или в меню. */
+export const back = () => {
   if (router.options.history.state.back) router.back()
   else void router.replace({ name: 'menu' })
 }

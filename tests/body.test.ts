@@ -1,18 +1,16 @@
 import { expect, test } from 'bun:test'
 import { SkinnedMesh, Vector3 } from 'three'
-import { setStance } from '../src/game/player/animations/Poses'
-import { bodyGeometryKey, createBodyGeometry } from '../src/game/player/geometry/BodyGeometry'
-import { kitTextureKey, paintUV } from '../src/game/player/materials/KitTexture'
-import { bindHeight, createRig } from '../src/game/player/PlayerSkeleton'
-import {
-  bodyTypes,
-  playerConfig,
-  type BodyType,
-  type PlayerConfig,
-  type SleeveType,
-} from '../src/game/player/player.config'
 
-function specimen(height: number, bodyType: BodyType, sleeveType: SleeveType): PlayerConfig {
+import { setStance } from '@/game/player/animations/Poses'
+import { bodyGeometryKey, createBodyGeometry } from '@/game/player/geometry/BodyGeometry'
+import { kitTextureKey, paintUV } from '@/game/player/materials/KitTexture'
+import { bodyTypes, playerConfig } from '@/game/player/player.config'
+import { bindHeight, createRig } from '@/game/player/PlayerSkeleton'
+
+import type { BodyType, PlayerConfig, SleeveType } from '@/game/player/player.config'
+
+/** Готовит образец для сравнения. */
+const specimen = (height: number, bodyType: BodyType, sleeveType: SleeveType): PlayerConfig => {
   const config = structuredClone(playerConfig)
   config.appearance.height = height
   config.appearance.bodyType = bodyType
@@ -83,7 +81,7 @@ test('Шипы опорных стоп остаются на газоне при
       mesh.bind(rig.skeleton)
       const { position } = body.attributes
       const studs = Array.from({ length: position.count }, (_, i) => i).filter(
-        (i) => position.getY(i) === 0,
+        i => position.getY(i) === 0,
       )
       expect(studs.length).toBeGreaterThan(0)
       const point = new Vector3()
@@ -101,7 +99,8 @@ test('Шипы опорных стоп остаются на газоне при
 })
 
 test('Комплекция отдельно меняет плечи и талию футболки', () => {
-  function measure(bodyType: BodyType) {
+  /** Выполняет замер сценария. */
+  const measure = (bodyType: BodyType) => {
     const config = specimen(bindHeight, bodyType, 'short')
     const rig = createRig(config.appearance)
     const { position, uv } = createBodyGeometry(rig, config).attributes
@@ -142,10 +141,12 @@ test('Рукава и напульсники используют исходны
         const expected = original.attributes[attr].array
         const actual = changed.attributes[attr].array
         expect(actual.length).toBe(expected.length)
-        expect(actual.every((value, i) => Number.isFinite(value) && value === expected[i])).toBe(true)
+        expect(actual.every((value, i) => Number.isFinite(value) && value === expected[i])).toBe(
+          true,
+        )
       }
       const { position, uv, skinIndex } = changed.attributes
-      expect(uv.array.every((v) => v >= 0 && v <= 1)).toBe(true)
+      expect(uv.array.every(v => v >= 0 && v <= 1)).toBe(true)
       for (const [index, [u, v]] of [paintUV.left, paintUV.right].entries()) {
         const limb = rig.sides[index]
         let count = 0

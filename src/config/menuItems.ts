@@ -1,5 +1,10 @@
+import animationRu from '@/locales/ru/animation.json'
+import laboratoryRu from '@/locales/ru/laboratory.json'
+import menuRu from '@/locales/ru/menu.json'
+
 export type ModeName = 'quick-match' | 'career' | 'what-if' | 'evolutions'
 
+/** Данные игрового режима для меню, маршрута и страницы описания. */
 export interface MenuItem {
   name: ModeName
   title: string
@@ -11,51 +16,49 @@ export interface MenuItem {
 export const modes: MenuItem[] = [
   {
     name: 'quick-match',
-    title: 'Быстрый матч',
+    title: menuRu.quickMatch,
     status: 'preview',
-    description:
-      'Выберите команды, определите стартовые составы и проверьте свою тактику в отдельном матче.',
+    description: menuRu.pickTeamsAndStartingLineUps,
     features: [
-      'Выбор команд, сезонов и формы',
-      'Стартовые составы и скамейка запасных',
-      'Тактические схемы и инструкции игрокам',
-      'Тренерский режим и статистика матча',
+      menuRu.teamsSeasonsAndKits,
+      menuRu.startingLineUpsAndSubstitutes,
+      menuRu.formationsAndPlayerInstructions,
+      menuRu.managerModeAndMatchStatistics,
     ],
   },
   {
     name: 'career',
-    title: 'Карьера',
+    title: menuRu.career,
     status: 'preview',
-    description: 'Выберите сезон, возглавьте клуб и создайте собственную футбольную историю.',
+    description: menuRu.pickASeasonTakeChargeOf,
     features: [
-      'Исторические сезоны и составы',
-      'Выбор клуба и даты старта',
-      'Управление командой и делегирование задач',
-      'Самостоятельное развитие футбольного мира',
+      menuRu.historicalSeasonsAndSquads,
+      menuRu.clubAndStartDateSelection,
+      menuRu.teamManagementAndDelegation,
+      menuRu.independentFootballWorldSimulation,
     ],
   },
   {
     name: 'what-if',
-    title: 'А что, если?',
+    title: menuRu.whatIf,
     status: 'preview',
-    description: 'Измените ключевое событие прошлого и узнайте, каким мог стать футбол.',
+    description: menuRu.changeAKeyEventInThe,
     features: [
-      'Сценарии из истории футбола',
-      'Выбор поворотного события',
-      'Развитие событий по новому пути',
-      'Сравнение с реальными результатами',
+      menuRu.scenariosFromFootballHistory,
+      menuRu.chooseATurningPoint,
+      menuRu.exploreAnAlternativeTimeline,
+      menuRu.compareWithRealResults,
     ],
   },
   {
     name: 'evolutions',
-    title: 'Эволюции',
+    title: menuRu.evolutions,
     status: 'preview',
-    description:
-      'Объедините команды разных эпох в одном турнире и определите сильнейшее поколение.',
+    description: menuRu.bringTeamsFromDifferentErasTogether,
     features: [
-      'Исторические составы одного клуба',
-      'Встречи команд из разных сезонов',
-      'Турниры между поколениями',
+      menuRu.historicalSquadsOfOneClub,
+      menuRu.matchesBetweenDifferentSeasons,
+      menuRu.intergenerationalTournaments,
     ],
   },
 ]
@@ -65,7 +68,8 @@ type MenuEntry = Pick<MenuItem, 'name' | 'title' | 'status'> & { id: MenuSelecti
 
 // Идентификатор пункта не зависит от маршрута. «Продолжить» и новая
 // игра смогут вести в один режим, сохраняя раздельный выбор в меню.
-export function menuItems(resume?: ModeName): MenuEntry[] {
+/** Формирует меню с отдельным пунктом продолжения при наличии сохранения. */
+export const menuItems = (resume?: ModeName): MenuEntry[] => {
   const entries: MenuEntry[] = modes.map(({ name, title, status }) => ({
     id: name,
     name,
@@ -73,27 +77,31 @@ export function menuItems(resume?: ModeName): MenuEntry[] {
     status,
   }))
   if (resume)
-    entries.unshift({ id: 'continue', name: resume, title: 'Продолжить', status: 'available' })
+    entries.unshift({
+      id: 'continue',
+      name: resume,
+      title: animationRu.continue,
+      status: 'available',
+    })
   return entries
 }
 
 export const pages = {
-  menu: 'Главное меню',
-  editor: 'Редактор',
-  settings: 'Настройки',
-  laboratory: 'Лаборатория',
-  database: 'База футбольного мира',
+  menu: menuRu.mainMenu,
+  editor: menuRu.editor,
+  settings: menuRu.settings,
+  laboratory: menuRu.laboratory,
+  database: menuRu.footballWorldDatabase,
 }
 export const ui = {
-  help: 'Управление',
-  fullscreen: 'На весь экран',
-  windowed: 'Выйти из полноэкранного режима',
-  preview: 'В разработке',
-  features: 'Что появится в режиме',
-  retry: 'Повторить',
-  loading: 'Загрузка 3D-модуля',
-  preparing: 'Подготовка стадиона и игроков',
-  loadError: 'Не удалось загрузить 3D-модуль. Проверьте подключение и повторите попытку.',
-  sceneError:
-    'Не удалось запустить 3D-сцену. Проверьте поддержку WebGL 2 и аппаратное ускорение браузера.',
+  help: laboratoryRu.controls,
+  fullscreen: menuRu.fullscreen,
+  windowed: menuRu.exitFullscreen,
+  preview: menuRu.inDevelopment,
+  features: menuRu.upcomingFeatures,
+  retry: menuRu.retry,
+  loading: menuRu.loading3dModule,
+  preparing: menuRu.preparingStadiumAndPlayers,
+  loadError: menuRu.couldNotLoadThe3dModule,
+  sceneError: menuRu.couldNotStartThe3dScene,
 }

@@ -1,42 +1,52 @@
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, shallowRef, ref } from 'vue'
-import { back } from '../router'
-import { navigation } from '../config/navigation'
-import { ShortcutRegistry } from '../game/core/Shortcuts'
-import { pages, ui } from '../config/menuItems'
-import MenuLogo from '../components/menu/MenuLogo.vue'
+/** Лениво загружает сцену и обрабатывает ошибки её запуска. */
+
+import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+
+import MenuLogo from '@/components/menu/MenuLogo.vue'
+
+import { ShortcutRegistry } from '@/game/core/Shortcuts'
+import { translateLabel } from '@/i18n'
+import { back } from '@/router'
+
+import { pages, ui } from '@/config/menuItems'
+import { navigation } from '@/config/navigation'
 
 defineProps<{ mode: 'editor' | 'laboratory' }>()
-type Canvas = (typeof import('../components/GameCanvas.vue'))['default']
+type Canvas = (typeof import('@/components/GameCanvas.vue'))['default']
 const canvas = shallowRef<Canvas>()
 const ready = ref(false)
 const error = ref('')
 let disposed = false
 
 const keys = new ShortcutRegistry([{ ...navigation.back, action: back }])
+/** Передаёт нажатие клавиши активному контексту. */
 const onKey = (event: KeyboardEvent) => keys.dispatch(event, false)
 
-async function load() {
+/** Загружает данные текущего раздела. */
+const load = async () => {
   error.value = ''
   ready.value = false
   canvas.value = undefined
   try {
-    const module = await import('../components/GameCanvas.vue')
+    const module = await import('@/components/GameCanvas.vue')
     if (!disposed) canvas.value = module.default
   } catch {
-    error.value = ui.loadError
+    error.value = translateLabel(ui.loadError)
   }
 }
 
 // Сначала Esc обрабатывают диалоги, редактор и демонстрации самой сцены.
-function onReady() {
+/** Отмечает готовность представления. */
+const onReady = () => {
   ready.value = true
   window.removeEventListener('keydown', onKey)
   window.addEventListener('keydown', onKey)
 }
 
-function fail() {
-  error.value = ui.sceneError
+/** Обрабатывает отказ операции. */
+const fail = () => {
+  error.value = translateLabel(ui.sceneError)
   canvas.value = undefined
 }
 
@@ -50,38 +60,34 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-  <div class="scene">
+  <div class="scene tw:relative tw:h-full">
     <component :is="canvas" v-if="canvas" :mode="mode" @ready="onReady" @failure="fail" />
-    <div v-if="!ready || error" class="loading">
+    <div
+      v-if="!ready || error"
+      class="loading tw:absolute tw:inset-0 tw:flex tw:items-center tw:justify-center tw:gap-5.5 tw:p-6 tw:text-center"
+    >
       <MenuLogo theme="tactics" />
       <template v-if="error">
         <p role="alert">{{ error }}</p>
-        <button @click="load">{{ ui.retry }}</button>
+        <button @click="load">{{ translateLabel(ui.retry) }}</button>
       </template>
       <template v-else>
-        <progress :aria-label="canvas ? ui.preparing : ui.loading" />
-        <span role="status">{{ canvas ? ui.preparing : ui.loading }}</span>
+        <progress
+          class="tw:h-1.5"
+          :aria-label="canvas ? translateLabel(ui.preparing) : translateLabel(ui.loading)"
+        />
+        <span role="status">{{
+          canvas ? translateLabel(ui.preparing) : translateLabel(ui.loading)
+        }}</span>
       </template>
-      <RouterLink :to="{ name: 'menu' }">{{ pages.menu }}</RouterLink>
+      <RouterLink :to="{ name: 'menu' }">{{ translateLabel(pages.menu) }}</RouterLink>
     </div>
   </div>
 </template>
 <style scoped>
-.scene {
-  position: relative;
-  height: 100%;
-}
 .loading {
-  position: absolute;
-  inset: 0;
   z-index: 10;
-  display: flex;
   flex-direction: column;
-  gap: 22px;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 24px;
   background: #0e151d;
   color: var(--muted);
 }
@@ -91,7 +97,6 @@ onBeforeUnmount(() => {
 }
 progress {
   accent-color: var(--accent);
-  height: 6px;
   width: 210px;
 }
 p {

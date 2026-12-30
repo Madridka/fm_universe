@@ -1,22 +1,43 @@
 <script setup lang="ts">
-import { shirtNumbers, type PlayerData, type PlayerIdentity } from '../game/player/appearance'
-import KitSelect from './kit/KitSelect.vue'
+/** Редактирует имя, номер и позицию игрока. */
+
+import { useI18n } from 'vue-i18n'
+
+import KitSelect from '@/components/kit/KitSelect.vue'
+
+import { shirtNumbers } from '@/game/player/appearance'
+
+import type { PlayerData, PlayerIdentity } from '@/game/player/appearance'
+
+const { t } = useI18n()
 
 const props = defineProps<{ player: PlayerData }>()
 const emit = defineEmits<{ change: [player: PlayerData] }>()
 const positionLabels = {
-  auto: 'Не задана',
-  goalkeeper: 'Вратарь',
-  defender: 'Защитник',
-  midfielder: 'Полузащитник',
-  forward: 'Нападающий',
+  get auto() {
+    return t('player.unspecified')
+  },
+  get goalkeeper() {
+    return t('player.goalkeeper')
+  },
+  get defender() {
+    return t('player.defender')
+  },
+  get midfielder() {
+    return t('player.midfielder')
+  },
+  get forward() {
+    return t('player.forward')
+  },
 }
 
-function update(changes: Partial<PlayerIdentity>) {
+/** Согласует состояние с текущими параметрами. */
+const update = (changes: Partial<PlayerIdentity>) => {
   emit('change', { ...props.player, ...changes })
 }
 
-function changeNumber(event: Event) {
+/** Меняет игровой номер. */
+const changeNumber = (event: Event) => {
   const field = event.target as HTMLInputElement
   if (field.validity.valid && Number.isInteger(field.valueAsNumber)) {
     update({ number: field.valueAsNumber })
@@ -27,7 +48,7 @@ function changeNumber(event: Event) {
 <template>
   <div class="row identity">
     <label>
-      Имя
+      {{ t('player.firstName') }}
       <input
         :value="player.firstName"
         maxlength="32"
@@ -35,7 +56,7 @@ function changeNumber(event: Event) {
       />
     </label>
     <label>
-      Фамилия
+      {{ t('player.lastName') }}
       <input
         :value="player.surname"
         maxlength="32"
@@ -43,7 +64,7 @@ function changeNumber(event: Event) {
       />
     </label>
     <label>
-      Номер
+      {{ t('player.number') }}
       <input
         type="number"
         :min="shirtNumbers.min"
@@ -55,16 +76,16 @@ function changeNumber(event: Event) {
     </label>
   </div>
   <label>
-    Имя на футболке
+    {{ t('player.shirtName') }}
     <input
       :value="player.shirtName"
-      :placeholder="player.surname || 'Как в поле «Фамилия»'"
+      :placeholder="player.surname || t('player.sameAsLastName')"
       maxlength="32"
       @input="update({ shirtName: ($event.target as HTMLInputElement).value })"
     />
   </label>
   <KitSelect
-    label="Позиция"
+    :label="t('player.position')"
     :value="player.position"
     :options="positionLabels"
     @change="update({ position: $event })"

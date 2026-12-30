@@ -1,11 +1,12 @@
 import { expect, test } from 'bun:test'
 import { SkinnedMesh, Vector3 } from 'three'
-import { setStance } from '../src/game/player/animations/Poses'
-import { createBodyGeometry } from '../src/game/player/geometry/BodyGeometry'
-import { atlasSize } from '../src/game/player/kit/layout'
-import { bodyTypes, playerConfig } from '../src/game/player/player.config'
-import { createRig } from '../src/game/player/PlayerSkeleton'
+
 import { clothIntersections } from './meshIntersections'
+import { setStance } from '@/game/player/animations/Poses'
+import { createBodyGeometry } from '@/game/player/geometry/BodyGeometry'
+import { atlasSize } from '@/game/player/kit/layout'
+import { bodyTypes, playerConfig } from '@/game/player/player.config'
+import { createRig } from '@/game/player/PlayerSkeleton'
 
 test('Все воротники сохраняют швы и не пересекают шею, плечи и грудь', () => {
   for (const bodyType of bodyTypes) {
@@ -28,19 +29,20 @@ test('Все воротники сохраняют швы и не пересек
           mesh.add(rig.root)
           mesh.bind(rig.skeleton)
           const { position, uv1 } = geometry.attributes
+          /** Формирует профиль воротника. */
           const collar = (i: number) =>
             uv1.getX(i) * atlasSize.width === 928 && (1 - uv1.getY(i)) * atlasSize.height > 1300
           const faces: number[][] = []
           const index = geometry.index!.array
           for (let i = 0; i < index.length; i += 3) {
             const face = [index[i], index[i + 1], index[i + 2]]
-            if (face.some((j) => position.getY(j) > rig.size.level(1.425))) faces.push(face)
+            if (face.some(j => position.getY(j) > rig.size.level(1.425))) faces.push(face)
           }
           const vertices = new Set(faces.flat())
-          const seam = [...vertices].filter(collar).flatMap((i) => {
+          const seam = [...vertices].filter(collar).flatMap(i => {
             const p = new Vector3().fromBufferAttribute(position, i)
             const j = [...vertices].find(
-              (k) =>
+              k =>
                 !collar(k) && p.distanceTo(new Vector3().fromBufferAttribute(position, k)) < 1e-7,
             )
             return j === undefined ? [] : [[i, j]]
@@ -51,6 +53,7 @@ test('Все воротники сохраняют швы и не пересек
             if (pose !== 'bind') setStance(rig, 0.9, pose === 'test')
             mesh.updateMatrixWorld(true)
             // Сводим sin(π) и sin(-π) на общем ребре заднего шва к нулю.
+            /** Строит точку поверхности. */
             const point = (i: number) =>
               mesh
                 .getVertexPosition(i, new Vector3())

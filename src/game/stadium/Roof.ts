@@ -9,15 +9,19 @@ import {
   Object3D,
   Vector3,
 } from 'three'
-import { roof } from '../config/arena.config'
-import { stadium } from '../config/stadium.config'
-import { Sector, sectorCount, SurfaceBatch } from './BowlGeometry'
-import { createFloodlights, type LightBank } from './Floodlights'
+
+import { roof } from '@/game/config/arena.config'
+import { stadium } from '@/game/config/stadium.config'
+import { Sector, sectorCount, SurfaceBatch } from '@/game/stadium/BowlGeometry'
+import { createFloodlights } from '@/game/stadium/Floodlights'
+
+import type { LightBank } from '@/game/stadium/Floodlights'
 
 class Trusses {
   private readonly transforms: Matrix4[] = []
   private readonly beam = new Object3D()
 
+  /** Связывает соседние элементы модели. */
   link(a: Vector3, b: Vector3, size: number) {
     this.beam.position.lerpVectors(a, b, 0.5)
     this.beam.lookAt(b)
@@ -26,6 +30,7 @@ class Trusses {
     this.transforms.push(this.beam.matrix.clone())
   }
 
+  /** Собирает объект сетки для сцены. */
   mesh() {
     const mesh = new InstancedMesh(
       new BoxGeometry(),
@@ -37,12 +42,14 @@ class Trusses {
   }
 }
 
-function addCanopy(sector: Sector, panels: SurfaceBatch, trusses: Trusses) {
+/** Добавляет навес. */
+const addCanopy = (sector: Sector, panels: SurfaceBatch, trusses: Trusses) => {
   const { inner, outer, ridge, eave, trussDepth } = roof
   const span = outer - inner
   const rise = ridge - eave
   const lower = eave - trussDepth
   const strips = 8
+  /** Строит точку поверхности. */
   const point = (t: number, drop = 0) =>
     sector.point(-0.5, inner + span * t, eave + rise * t - drop)
 
@@ -82,7 +89,8 @@ function addCanopy(sector: Sector, panels: SurfaceBatch, trusses: Trusses) {
   }
 }
 
-export function createRoof() {
+/** Формирует кровлю над секторами. */
+export const createRoof = () => {
   const group = new Group()
   const panels = new SurfaceBatch()
   const trusses = new Trusses()

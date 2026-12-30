@@ -1,5 +1,5 @@
-import { getAsset } from './assets'
-import { resolveColor, type FootballKitConfig } from './config'
+import { getAsset } from '@/game/player/kit/assets'
+import { resolveColor } from '@/game/player/kit/config'
 import {
   jerseyMargin,
   jerseyWidth,
@@ -7,9 +7,11 @@ import {
   sleeveLayout,
   sleeveTop,
   sleeveWidth,
-} from './layout'
-import type { KitBrandingElement } from './markings'
-import { brandingArea, fitPrint } from './printLayout'
+} from '@/game/player/kit/layout'
+import { brandingArea, fitPrint } from '@/game/player/kit/printLayout'
+
+import type { FootballKitConfig } from '@/game/player/kit/config'
+import type { KitBrandingElement } from '@/game/player/kit/markings'
 
 type Surface = 'jersey' | 'shorts' | 'sleeves'
 type Context = CanvasRenderingContext2D
@@ -17,7 +19,8 @@ type Context = CanvasRenderingContext2D
 // Не более одного небольшого холста на каждый встроенный рисунок.
 const samples = new Map<string, { palette: string; canvas: HTMLCanvasElement }>()
 
-export function brandingImage(kit: FootballKitConfig, id: string) {
+/** Выбирает изображение для нанесения. */
+export const brandingImage = (kit: FootballKitConfig, id: string) => {
   if (!id.startsWith('demo:')) return getAsset(id)
   const gold = resolveColor(kit.colors, kit.badgeColor)
   const base = resolveColor(kit.colors, kit.jersey.color)
@@ -80,13 +83,15 @@ export function brandingImage(kit: FootballKitConfig, id: string) {
   return canvas
 }
 
-export function brandSurface({ placement }: KitBrandingElement): Surface {
+/** Определяет поверхность логотипа. */
+export const brandSurface = ({ placement }: KitBrandingElement): Surface => {
   if (placement === 'shorts') return 'shorts'
   if (placement === 'leftSleeve' || placement === 'rightSleeve') return 'sleeves'
   return 'jersey'
 }
 
-function stamp(ctx: Context, kit: FootballKitConfig, item: KitBrandingElement, mirror = false) {
+/** Наносит элемент на текстуру. */
+const stamp = (ctx: Context, kit: FootballKitConfig, item: KitBrandingElement, mirror = false) => {
   const image = brandingImage(kit, item.assetId)
   if (!image) return
   const area = brandingArea(item, kit.branding)
@@ -108,7 +113,8 @@ function stamp(ctx: Context, kit: FootballKitConfig, item: KitBrandingElement, m
   ctx.restore()
 }
 
-export function drawBranding(ctx: Context, kit: FootballKitConfig, surface: Surface) {
+/** Наносит эмблемы и спонсоров. */
+export const drawBranding = (ctx: Context, kit: FootballKitConfig, surface: Surface) => {
   for (const item of kit.branding) {
     if (!item.enabled || brandSurface(item) !== surface) continue
     if (surface === 'sleeves') {

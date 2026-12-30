@@ -1,18 +1,21 @@
 import { expect, test } from 'bun:test'
 import { Group } from 'three'
-import type { CameraManager } from '../src/game/camera/CameraManager'
-import { movementShortcuts } from '../src/game/core/MovementShortcuts'
-import { ShortcutRegistry } from '../src/game/core/Shortcuts'
-import type { Diagnostics } from '../src/game/diagnostics/Diagnostics'
-import { MovementDemo } from '../src/game/diagnostics/MovementDemo'
-import type { TestSquad } from '../src/game/diagnostics/TestSquad'
-import { PlayerAnimation } from '../src/game/player/animations/PlayerAnimation'
-import { FootballPlayer } from '../src/game/player/FootballPlayer'
-import { playerConfig } from '../src/game/player/player.config'
-import { createRig } from '../src/game/player/PlayerSkeleton'
+
+import { movementShortcuts } from '@/game/core/MovementShortcuts'
+import { ShortcutRegistry } from '@/game/core/Shortcuts'
+import { MovementDemo } from '@/game/diagnostics/MovementDemo'
+import { PlayerAnimation } from '@/game/player/animations/PlayerAnimation'
+import { FootballPlayer } from '@/game/player/FootballPlayer'
+import { playerConfig } from '@/game/player/player.config'
+import { createRig } from '@/game/player/PlayerSkeleton'
+
+import type { CameraManager } from '@/game/camera/CameraManager'
+import type { Diagnostics } from '@/game/diagnostics/Diagnostics'
+import type { TestSquad } from '@/game/diagnostics/TestSquad'
 
 // Тот же переход от снимка к скелету без WebGL и холста для атласов формы.
-function playerWithoutTextures(seed: number) {
+/** Подготавливает модель без текстур. */
+const playerWithoutTextures = (seed: number) => {
   const group = new Group()
   const animation = new PlayerAnimation(createRig(playerConfig.appearance), seed)
   return {
@@ -53,6 +56,7 @@ test('Контекст движения меняет справку и сохр�
   const root = new Group()
   const cameras = { movement() {}, trackMovement() {} } as unknown as CameraManager
   const players = Array.from({ length: 22 }, (_, i) => playerWithoutTextures(i))
+  /** Подготавливает демонстрацию. */
   const demo = (count: number) =>
     new MovementDemo(
       { root, activePlayers: players.slice(0, count).values() } as TestSquad,
@@ -61,7 +65,8 @@ test('Контекст движения меняет справку и сохр�
     )
   const tools = { movement: demo(1) }
   const registry = new ShortcutRegistry(movementShortcuts(tools as Diagnostics))
-  const keys = () => registry.hints().map((item) => item.keys.join('+'))
+  /** Перечисляет сочетания клавиш. */
+  const keys = () => registry.hints().map(item => item.keys.join('+'))
   expect(keys()).toEqual(
     expect.arrayContaining(['W', 'A', 'S', 'D', 'Shift', 'Q', 'E', 'P', 'Shift+P', 'Esc']),
   )

@@ -1,13 +1,10 @@
 import { expect, test } from 'bun:test'
-import {
-  Color,
-  DoubleSide,
-  Mesh,
-  MeshBasicMaterial,
-  Raycaster,
-  Vector3,
-  type BufferGeometry,
-} from 'three'
+import { Color, DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
+
+import { createBeardGeometry } from '@/game/player/geometry/BeardGeometry'
+import { createHairGeometry } from '@/game/player/geometry/HairGeometry'
+import { createHeadGeometry, recolorHead } from '@/game/player/geometry/HeadGeometry'
+import { headContour } from '@/game/player/geometry/HeadShape'
 import {
   baseAppearance,
   beardStyles,
@@ -16,24 +13,23 @@ import {
   hairStyles,
   jawShapes,
   noseShapes,
-  type PlayerAppearance,
-} from '../src/game/player/player.config'
-import { createBeardGeometry } from '../src/game/player/geometry/BeardGeometry'
-import { createHairGeometry } from '../src/game/player/geometry/HairGeometry'
-import { createHeadGeometry, recolorHead } from '../src/game/player/geometry/HeadGeometry'
-import { headContour } from '../src/game/player/geometry/HeadShape'
+} from '@/game/player/player.config'
 
-function checkBuffers(geometry: BufferGeometry) {
+import type { PlayerAppearance } from '@/game/player/player.config'
+import type { BufferGeometry } from 'three'
+
+/** Сопоставляет размеры буферов. */
+const checkBuffers = (geometry: BufferGeometry) => {
   const { position, normal, color, uv } = geometry.attributes
   const index = geometry.getIndex()!
   expect(index.count).toBeGreaterThan(0)
   expect(index.count % 3).toBe(0)
-  expect(index.array.every((i) => i < position.count)).toBe(true)
+  expect(index.array.every(i => i < position.count)).toBe(true)
   for (const data of [position, normal, color, uv]) {
     expect(data.count).toBe(position.count)
     expect(data.array.every(Number.isFinite)).toBe(true)
   }
-  expect(uv.array.every((v) => v >= 0 && v <= 1)).toBe(true)
+  expect(uv.array.every(v => v >= 0 && v <= 1)).toBe(true)
   const n = new Vector3()
   for (let i = 0; i < normal.count; i++) {
     if (Math.abs(n.fromBufferAttribute(normal, i).length() - 1) > 1e-5) {
@@ -44,7 +40,8 @@ function checkBuffers(geometry: BufferGeometry) {
 
 // Проверяем переднюю поверхность до самого зрачка или линии смыкания губ.
 // Точки в широкой и вытянутой голове смещаются вместе с контурами лица.
-function unobstructed(geometry: BufferGeometry, point: number[]) {
+/** Определяет отсутствие препятствия. */
+const unobstructed = (geometry: BufferGeometry, point: number[]) => {
   const [x, y, z] = point
   const material = new MeshBasicMaterial({ side: DoubleSide })
   const ray = new Raycaster(
@@ -75,7 +72,13 @@ for (const shape of faceShapes) {
       unobstructed(hair, contour(-32, 65, 89))
       unobstructed(hair, contour(32, 65, 89))
       hair.computeBoundingBox()
-      variants.add([hair.index!.count, ...hair.boundingBox!.min.toArray(), ...hair.boundingBox!.max.toArray()].join('/'))
+      variants.add(
+        [
+          hair.index!.count,
+          ...hair.boundingBox!.min.toArray(),
+          ...hair.boundingBox!.max.toArray(),
+        ].join('/'),
+      )
     }
     expect(variants.size).toBe(hairStyles.length - 1)
   })
@@ -120,7 +123,8 @@ test('Кожа над губой обращена вперёд, тёмные н�
   for (const nose of noseShapes) {
     const head = createHeadGeometry({ ...baseAppearance, face: { ...baseAppearance.face, nose } })
     const mesh = new Mesh(head)
-    function sample(x: number, y: number) {
+    /** Получает очередную выборку. */
+    const sample = (x: number, y: number) => {
       ray.ray.origin.set(x / 1000, y / 1000, 0.15)
       const [hit] = ray.intersectObject(mesh, false)
       const { a, b, c, normal } = hit.face!
@@ -143,10 +147,22 @@ test('Кожа над губой обращена вперёд, тёмные н�
 
 test('Смена контура сохраняет размеры глаз, губ и ушей', () => {
   const segments = [
-    [[16, 65, 86], [48, 66, 79.8]],
-    [[0, -8, 86], [0, 4, 88]],
-    [[0, -1, 89], [25, -1, 80]],
-    [[82, 24, -3], [88, 83, -7]],
+    [
+      [16, 65, 86],
+      [48, 66, 79.8],
+    ],
+    [
+      [0, -8, 86],
+      [0, 4, 88],
+    ],
+    [
+      [0, -1, 89],
+      [25, -1, 80],
+    ],
+    [
+      [82, 24, -3],
+      [88, 83, -7],
+    ],
   ] as const
   for (const shape of faceShapes) {
     for (const jaw of jawShapes) {

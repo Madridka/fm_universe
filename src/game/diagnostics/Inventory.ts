@@ -12,12 +12,10 @@ import {
   Texture,
   TextureUtils,
   UnsignedShortType,
-  type BufferGeometry,
-  type Material,
-  type Object3D,
-  type Skeleton,
 } from 'three'
-import type { Surface } from '../player/geometry/Surface'
+
+import type { Surface } from '@/game/player/geometry/Surface'
+import type { BufferGeometry, Material, Object3D, Skeleton } from 'three'
 
 interface Counts {
   vertices: number
@@ -50,7 +48,8 @@ export interface Inventory extends CategoryStats {
 
 // Оценка по формату и размерам уровней. Служебные буферы драйвера, выравнивание
 // и стоимость MSAA недоступны через эти объекты.
-function textureBytes(texture: Texture) {
+/** Оценивает объём памяти текстуры. */
+const textureBytes = (texture: Texture) => {
   const { format, type } = texture
   const image = texture.image as { width?: number; height?: number } | null
   let width = image?.width ?? 0
@@ -68,7 +67,8 @@ function textureBytes(texture: Texture) {
   return size
 }
 
-function drawable(object: Object3D): object is Mesh | Line | Points {
+/** Определяет возможность отрисовки. */
+const drawable = (object: Object3D): object is Mesh | Line | Points => {
   return object instanceof Mesh || object instanceof Line || object instanceof Points
 }
 
@@ -94,6 +94,7 @@ class Counter {
     }
   }
 
+  /** Подбирает материал поверхности. */
   private material(material: Material) {
     if (this.materials.has(material)) return
     this.materials.add(material)
@@ -108,6 +109,7 @@ class Counter {
     }
   }
 
+  /** Учитывает объект и связанные с ним буферы в статистике категории. */
   add(object: Object3D, part?: Counts) {
     this.counts.objects++
     if (object instanceof DirectionalLight && object.shadow.map) {
@@ -118,7 +120,7 @@ class Counter {
     if (!drawable(object)) return
     const { geometry, material } = object
     if (object instanceof Mesh) this.counts.meshes++
-    if (Array.isArray(material)) material.forEach((value) => this.material(value))
+    if (Array.isArray(material)) material.forEach(value => this.material(value))
     else this.material(material)
     if (object instanceof SkinnedMesh && object.skeleton?.boneTexture)
       this.textures.add(object.skeleton.boneTexture)
@@ -142,6 +144,7 @@ class Counter {
       for (const attribute of group) this.buffers.add(attribute.array.buffer)
   }
 
+  /** Снимает состояние для интерфейса. */
   snapshot(sizes: Map<Texture, number>): CategoryStats {
     let geometryBytes = 0
     let estimated = 0
@@ -174,7 +177,8 @@ const categories = [
 ]
 const parts = ['Player body', 'Player head', 'Hair', 'Beard', 'Clothing', 'Accessories']
 
-function category(object: Object3D, parent: string) {
+/** Определяет категорию объекта. */
+const category = (object: Object3D, parent: string) => {
   switch (object.name) {
     case 'Sky':
     case 'Stadium base':
@@ -198,13 +202,15 @@ function category(object: Object3D, parent: string) {
   }
 }
 
-function counters(names: string[]) {
-  return Object.fromEntries(names.map((name) => [name, new Counter(name)]))
+/** Собирает счётчики рендеринга. */
+const counters = (names: string[]) => {
+  return Object.fromEntries(names.map(name => [name, new Counter(name)]))
 }
 
 // Одежда и аксессуары используют общую сетку, материал и текстуры тела.
 // Треугольники разделены точно, ресурсы в строках пересекаются. Итог независим.
-function addParts(rows: Record<string, Counter>, mesh: Mesh) {
+/** Собирает статистику частей модели. */
+const addParts = (rows: Record<string, Counter>, mesh: Mesh) => {
   if (mesh.name === 'Face') rows['Player head'].add(mesh)
   else if (mesh.name === 'Hair' || mesh.name === 'Beard') rows[mesh.name].add(mesh)
   else if (mesh.name === 'Body') {
@@ -216,7 +222,8 @@ function addParts(rows: Record<string, Counter>, mesh: Mesh) {
 }
 
 // Один обход по запросу, без updateMatrixWorld, чтения пикселей и оценки draw calls.
-export function inventory(scene: Object3D, player?: Object3D): Inventory {
+/** Собирает сведения об объектах сцены. */
+export const inventory = (scene: Object3D, player?: Object3D): Inventory => {
   const total = new Counter('Scene')
   const rows = counters([...categories, ...parts])
   const single = counters(['Total', ...parts])
@@ -231,7 +238,8 @@ export function inventory(scene: Object3D, player?: Object3D): Inventory {
     receiveShadow = 0,
     found = false
 
-  function visit(object: Object3D, parent: string, shown: boolean, selected: boolean) {
+  /** Обходит вложенные элементы. */
+  const visit = (object: Object3D, parent: string, shown: boolean, selected: boolean) => {
     const key = category(object, parent)
     const enabled = shown && object.visible
     selected ||= object === player
@@ -253,7 +261,7 @@ export function inventory(scene: Object3D, player?: Object3D): Inventory {
       enabled &&
       (!drawable(object) ||
         (Array.isArray(object.material)
-          ? object.material.some((m) => m.visible)
+          ? object.material.some(m => m.visible)
           : object.material.visible))
     if (logicallyVisible) visible++
     if (object.castShadow) castShadow++
@@ -280,7 +288,7 @@ export function inventory(scene: Object3D, player?: Object3D): Inventory {
     skeletons: skeletons.size,
     castShadow,
     receiveShadow,
-    categories: Object.values(rows).map((row) => row.snapshot(sizes)),
-    player: found ? Object.values(single).map((row) => row.snapshot(sizes)) : [],
+    categories: Object.values(rows).map(row => row.snapshot(sizes)),
+    player: found ? Object.values(single).map(row => row.snapshot(sizes)) : [],
   }
 }

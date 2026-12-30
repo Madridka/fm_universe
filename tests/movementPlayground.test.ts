@@ -1,8 +1,11 @@
 import { expect, test } from 'bun:test'
-import { pitch } from '../src/game/config/pitch.config'
-import { DemoMotor } from '../src/game/movement/DemoMotor'
-import { MovementPlayground, routes, type Route } from '../src/game/movement/MovementPlayground'
-import { movementAngle, wrapAngle } from '../src/game/movement/PlayerMotion'
+
+import { pitch } from '@/game/config/pitch.config'
+import { DemoMotor } from '@/game/movement/DemoMotor'
+import { MovementPlayground, routes } from '@/game/movement/MovementPlayground'
+import { movementAngle, wrapAngle } from '@/game/movement/PlayerMotion'
+
+import type { Route } from '@/game/movement/MovementPlayground'
 
 const radian = Math.PI / 180
 

@@ -1,21 +1,30 @@
 <script setup lang="ts">
-import { ui, type MenuItem } from '../config/menuItems'
-import PageLayout from '../components/layout/PageLayout.vue'
-import GameIcon from '../components/ui/GameIcon.vue'
+/** Показывает описание и запланированные возможности игрового режима. */
+
+import PageLayout from '@/components/layout/PageLayout.vue'
+import GameIcon from '@/components/ui/GameIcon.vue'
+
+import { translateLabel } from '@/i18n'
+
+import { ui } from '@/config/menuItems'
+
+import type { MenuItem } from '@/config/menuItems'
 
 defineProps<{ mode: MenuItem }>()
 </script>
 <template>
-  <PageLayout :title="mode.title" class="mode">
+  <PageLayout :title="translateLabel(mode.title)" class="mode">
     <template #icon><GameIcon :name="mode.name" /></template>
-    <p>{{ mode.description }}</p>
-    <section>
-      <h2>{{ ui.features }}</h2>
-      <ul>
-        <li v-for="feature in mode.features" :key="feature">{{ feature }}</li>
+    <p>{{ translateLabel(mode.description) }}</p>
+    <section class="tw:px-0 tw:py-6">
+      <h2 class="tw:font-semibold">{{ translateLabel(ui.features) }}</h2>
+      <ul class="tw:m-0 tw:grid tw:gap-2.5 tw:p-0 tw:text-muted">
+        <li v-for="feature in mode.features" :key="feature">{{ translateLabel(feature) }}</li>
       </ul>
     </section>
-    <span v-if="mode.status === 'preview'" class="status">{{ ui.preview }}</span>
+    <span v-if="mode.status === 'preview'" class="status tw:gap-2 tw:text-control">{{
+      translateLabel(ui.preview)
+    }}</span>
   </PageLayout>
 </template>
 <style scoped>
@@ -33,22 +42,15 @@ p {
   max-width: 60ch;
 }
 section {
-  padding: 24px 0;
   margin: 30px 0 22px;
   border-block: 1px solid var(--line);
 }
 h2 {
   font-size: 16px;
   margin: 0 0 14px;
-  font-weight: 600;
 }
 ul {
-  padding: 0;
-  margin: 0;
-  display: grid;
-  gap: 10px;
   list-style: none;
-  color: var(--muted);
 }
 li,
 .status {
@@ -64,9 +66,7 @@ li::before {
   background: var(--muted);
 }
 .status {
-  font-size: 14px;
   color: var(--accent);
-  gap: 8px;
 }
 .status::before {
   content: '';

@@ -1,19 +1,21 @@
 import { expect, test } from 'bun:test'
-import type { ClubSnapshot, PlayerIdentity, PlayerSnapshot } from '../../src/football/domain'
+
 import {
   resolveClubCrest,
   resolveFootballAsset,
   resolvePlayerPhoto,
-  type FootballAssets,
-} from '../../src/football/integration/assets'
+} from '@/football/integration/assets'
 import {
   createPlayerVisualConfig,
   resolvePlayerAppearance,
-  type VisualProfiles,
-} from '../../src/football/integration/playerVisuals'
-import { armEquipment } from '../../src/game/player/geometry/ArmEquipment'
-import { defaultKit, updateKit } from '../../src/game/player/kit/config'
-import { goalkeeperPresets } from '../../src/game/player/kit/presets'
+} from '@/football/integration/playerVisuals'
+import { armEquipment } from '@/game/player/geometry/ArmEquipment'
+import { defaultKit, updateKit } from '@/game/player/kit/config'
+import { goalkeeperPresets } from '@/game/player/kit/presets'
+
+import type { ClubSnapshot, PlayerIdentity, PlayerSnapshot } from '@/football/domain'
+import type { FootballAssets } from '@/football/integration/assets'
+import type { VisualProfiles } from '@/football/integration/playerVisuals'
 
 const player: PlayerIdentity = {
   id: 'player-visual-fixture',

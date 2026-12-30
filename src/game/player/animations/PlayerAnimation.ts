@@ -1,15 +1,17 @@
 import { MathUtils } from 'three'
-import { wrapAngle } from '../../movement/PlayerMotion'
-import type { PlayerRig } from '../PlayerSkeleton'
-import {
-  stateSpeeds,
-  type AnimationChoice,
-  type MotionDirection,
-  type PlayerAnimationState,
-} from './AnimationView'
-import { adaptGait, idle, mixGait, motionStyle, sampleGait } from './Gait'
-import { Locomotion } from './Locomotion'
-import { aimHead, directionFor, neutralMotion } from './MotionPose'
+
+import { wrapAngle } from '@/game/movement/PlayerMotion'
+import { stateSpeeds } from '@/game/player/animations/AnimationView'
+import { adaptGait, idle, mixGait, motionStyle, sampleGait } from '@/game/player/animations/Gait'
+import { Locomotion } from '@/game/player/animations/Locomotion'
+import { aimHead, directionFor, neutralMotion } from '@/game/player/animations/MotionPose'
+
+import type {
+  AnimationChoice,
+  MotionDirection,
+  PlayerAnimationState,
+} from '@/game/player/animations/AnimationView'
+import type { PlayerRig } from '@/game/player/PlayerSkeleton'
 
 // Внешний источник уже знает реальную скорость. Положение и поворот
 // группы задаёт вызывающий код, углы измеряются от +Z в радианах.
@@ -55,6 +57,7 @@ export class PlayerAnimation {
     this.evaluate(null)
   }
 
+  /** Обновляет привязку модели к скелету. */
   rebind(rig: PlayerRig, seed: number) {
     if (this.motion.rig !== rig) this.motion = new Locomotion(rig)
     if (this.seed !== seed) this.style = motionStyle(seed)
@@ -97,14 +100,17 @@ export class PlayerAnimation {
     return this.motion.blink
   }
 
+  /** Переключает состояние анимации. */
   setState(state: AnimationChoice) {
     this.select(state, state === 'auto' ? this.targetSpeed : stateSpeeds[state])
   }
 
+  /** Задаёт целевую скорость движения. */
   setSpeed(speed: number) {
     this.select('auto', MathUtils.clamp(speed, 0, 10))
   }
 
+  /** Устанавливает текущий выбор. */
   private select(choice: AnimationChoice, speed: number) {
     if (this.disposed || !Number.isFinite(speed)) return
     if (choice === this.choice && speed === this.targetSpeed && !this.paused) return
@@ -127,12 +133,14 @@ export class PlayerAnimation {
     }
   }
 
+  /** Завершает переход к целевому состоянию. */
   private settle() {
     this.state = this.target
     this.blend = 1
     Object.assign(this.gait, this.to)
   }
 
+  /** Вычисляет состояние для текущей фазы. */
   private evaluate(travel: number | null) {
     this.frequency = this.motion.frequency(this.gait, this.style)
     this.motion.pose(
@@ -146,13 +154,16 @@ export class PlayerAnimation {
     )
   }
 
+  /** Приостанавливает продвижение текущего сценария. */
   pause() {
     this.paused = true
   }
+  /** Продолжает приостановленный сценарий. */
   resume() {
     this.paused = false
   }
 
+  /** Возвращает исходные параметры режима. */
   reset() {
     this.clock = this.cycle = 0
     this.clearMotion()
@@ -160,6 +171,7 @@ export class PlayerAnimation {
     this.evaluate(null)
   }
 
+  /** Сбрасывает состояние перемещения. */
   private clearMotion() {
     Object.assign(this.weights, neutralMotion())
     this.facing = 0
@@ -167,6 +179,7 @@ export class PlayerAnimation {
     this.direction = 'forward'
   }
 
+  /** Подготавливает начальную позу движения. */
   resetForMotion(facingAngle = 0, defensive = false) {
     this.choice = 'auto'
     this.target = defensive ? 'defensiveIdle' : 'idle'
@@ -181,6 +194,7 @@ export class PlayerAnimation {
     this.resume()
   }
 
+  /** Переносит воспроизведение на заданную фазу. */
   seek(phase: number) {
     if (!this.paused || !Number.isFinite(phase)) return
     phase = MathUtils.clamp(phase, 0, 1)
@@ -189,10 +203,12 @@ export class PlayerAnimation {
     this.evaluate(null)
   }
 
+  /** Продвигает расчёт на один шаг. */
   step() {
     return this.paused && !this.disposed ? this.advance(1 / 60) : 0
   }
 
+  /** Обновляет состояние текущего кадра. */
   update(input: number | PlayerAnimationInput) {
     if (this.paused || this.disposed) return 0
     const delta = typeof input === 'number' ? input : input.deltaTime
@@ -212,6 +228,7 @@ export class PlayerAnimation {
     return this.advance(dt)
   }
 
+  /** Переносит рассчитанное движение на визуальную модель. */
   private applyMotion(input: PlayerAnimationInput, dt: number) {
     const { facingAngle, movementAngle, defensive, acceleration = 0, turnRate = 0 } = input
     const speed = Math.max(0, input.speed)
@@ -278,6 +295,7 @@ export class PlayerAnimation {
 
   // Шаг часов для клипов и демонстрации общий. Дробим только интеграл
   // перехода, а кости вычисляем один раз за кадр.
+  /** Продвигает состояние на заданный интервал времени. */
   private advance(dt: number) {
     if (this.blend === 1 && !this.gait.alive) return 0
     this.clock += dt
@@ -300,6 +318,7 @@ export class PlayerAnimation {
     return distance
   }
 
+  /** Освобождает ресурсы экземпляра при завершении работы. */
   dispose() {
     this.disposed = true
     this.pause()

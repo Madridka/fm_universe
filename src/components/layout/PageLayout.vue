@@ -1,18 +1,26 @@
 <script setup lang="ts">
-import MenuLogo from '../menu/MenuLogo.vue'
-import GameIcon from '../ui/GameIcon.vue'
-import { pages } from '../../config/menuItems'
+/** Задаёт общую шапку и область содержимого внутренних страниц. */
+
+import MenuLogo from '@/components/menu/MenuLogo.vue'
+import GameIcon from '@/components/ui/GameIcon.vue'
+
+import { translateLabel } from '@/i18n'
+
+import { pages } from '@/config/menuItems'
+
 defineProps<{ title: string }>()
 </script>
 <template>
-  <main class="page">
+  <main class="page tw:h-full tw:overflow-auto">
     <div class="page-inner">
-      <header>
+      <header class="tw:flex tw:items-center tw:justify-between tw:gap-3">
         <MenuLogo theme="tactics" />
-        <RouterLink :to="{ name: 'menu' }"><GameIcon name="back" />{{ pages.menu }}</RouterLink>
+        <RouterLink :to="{ name: 'menu' }"
+          ><GameIcon name="back" />{{ translateLabel(pages.menu) }}</RouterLink
+        >
       </header>
       <section class="content">
-        <h1><slot name="icon" />{{ title }}</h1>
+        <h1 class="tw:flex tw:items-center tw:gap-3.5"><slot name="icon" />{{ title }}</h1>
         <slot />
       </section>
     </div>
@@ -20,8 +28,6 @@ defineProps<{ title: string }>()
 </template>
 <style scoped>
 .page {
-  height: 100%;
-  overflow: auto;
   scrollbar-color: #485765 transparent;
   background: radial-gradient(ellipse at 60% -30%, #1c2a36, transparent 70%), #0e151d;
 }
@@ -30,10 +36,6 @@ defineProps<{ title: string }>()
   padding: 0 clamp(16px, 4.2vw, 80px) 25px;
 }
 header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
   padding: clamp(18px, 3.2vh, 36px) 0;
 }
 a {
@@ -60,9 +62,6 @@ a:hover {
   margin: clamp(0px, 2vh, 32px) auto 0;
 }
 h1 {
-  display: flex;
-  align-items: center;
-  gap: 14px;
   font-size: clamp(24px, 2vw, 32px);
   font-weight: 620;
   letter-spacing: -0.03em;

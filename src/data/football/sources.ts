@@ -1,13 +1,15 @@
-import type { SourceMetadata } from '../../football/domain'
+import type { SourceMetadata } from '@/football/domain'
 
 // Дата сверки локальной редакции. Никаких запросов к источникам при запуске.
 const retrievedAt = '2026-12-29'
 
-export function source(sourceName: string, sourceUrl: string, notes?: string): SourceMetadata {
+/** Определяет источник данных. */
+export const source = (sourceName: string, sourceUrl: string, notes?: string): SourceMetadata => {
   return { sourceName, sourceUrl, retrievedAt, verificationStatus: 'VERIFIED', notes }
 }
 
-export function ligaProfile(slug: string): SourceMetadata {
+/** Формирует ссылку на профиль лиги. */
+export const ligaProfile = (slug: string): SourceMetadata => {
   return source('LALIGA · профиль 2026/27', `https://www.laliga.com/en-GB/player/${slug}`)
 }
 

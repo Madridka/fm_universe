@@ -1,9 +1,11 @@
 // Время между началами кадров. Нельзя усреднять мгновенные значения FPS,
 // поскольку тогда короткие кадры получают непропорционально большой вес.
-export function frameStats(durations: Float64Array) {
+/** Рассчитывает статистику кадров. */
+export const frameStats = (durations: Float64Array) => {
   const frames = durations.length
   if (!frames) return null
   const sorted = durations.slice().sort()
+  /** Определяет процентиль выборки. */
   const percentile = (fraction: number) => sorted[Math.ceil(frames * fraction) - 1]
   const median = percentile(0.5)
   let sum = 0
@@ -47,6 +49,7 @@ export class FrameWindow {
   private elapsed = 0
   private samples = 0
 
+  /** Сохраняет очередной замер. */
   record(now: number) {
     if (this.start !== null && now > this.start) {
       const duration = now - this.start
@@ -57,6 +60,7 @@ export class FrameWindow {
     this.start = now
   }
 
+  /** Снимает состояние для интерфейса. */
   snapshot() {
     const currentMs = this.samples ? this.elapsed / this.samples : null
     this.elapsed = this.samples = 0
@@ -68,6 +72,7 @@ export class FrameWindow {
     }
   }
 
+  /** Возвращает исходные параметры режима. */
   reset() {
     this.start = null
     this.elapsed = this.samples = this.count = 0

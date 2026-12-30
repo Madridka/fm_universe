@@ -1,9 +1,6 @@
-import {
-  defaultBranding,
-  defaultPrinting,
-  type KitBrandingElement,
-  type KitPrinting,
-} from './markings'
+import { defaultBranding, defaultPrinting } from '@/game/player/kit/markings'
+
+import type { KitBrandingElement, KitPrinting } from '@/game/player/kit/markings'
 
 export interface KitColors {
   primary: string
@@ -13,7 +10,8 @@ export interface KitColors {
 
 export type KitColorSource = keyof KitColors | { custom: string }
 
-export function resolveColor(colors: KitColors, source: KitColorSource) {
+/** Разрешает ссылку на палитру или собственный цвет. */
+export const resolveColor = (colors: KitColors, source: KitColorSource) => {
   return typeof source === 'string' ? colors[source] : source.custom
 }
 
@@ -126,6 +124,7 @@ export interface SocksConfig {
   gap: number
 }
 
+/** Сериализуемое оформление одного комплекта с палитрой и разметкой. */
 export interface FootballKitConfig {
   id: string
   name: string
@@ -141,7 +140,8 @@ export interface FootballKitConfig {
   branding: KitBrandingElement[]
 }
 
-export function patternDefaults(type: PatternType): JerseyPatternConfig {
+/** Задаёт исходные параметры рисунка. */
+export const patternDefaults = (type: PatternType): JerseyPatternConfig => {
   const options: Partial<Record<PatternType, Partial<JerseyPatternConfig>>> = {
     vertical: { width: 100 },
     sash: { width: 15, direction: 'diagonal' },
@@ -227,7 +227,8 @@ export type KitPatch = Patch<FootballKitConfig>
 
 // Снимки конфигурации неизменяемы при редактировании. Неизменившиеся ветви
 // сохраняют ссылки, в том числе при передаче формы другому игроку.
-export function updateKit(kit: FootballKitConfig, changes: KitPatch): FootballKitConfig {
+/** Возвращает новый комплект с частичными изменениями. */
+export const updateKit = (kit: FootballKitConfig, changes: KitPatch): FootballKitConfig => {
   const { jersey, shorts, socks } = kit
   const j = changes.jersey
   const s = changes.shorts
@@ -275,11 +276,13 @@ export function updateKit(kit: FootballKitConfig, changes: KitPatch): FootballKi
   }
 }
 
-export function supportsSleevePattern(type: PatternType) {
+/** Определяет возможность продолжить рисунок на рукавах. */
+export const supportsSleevePattern = (type: PatternType) => {
   return ['horizontal', 'vertical', 'checker', 'gradient', 'pinstripes'].includes(type)
 }
 
-export function currentTemplate({ jersey }: FootballKitConfig): TemplateType {
+/** Определяет шаблон по параметрам футболки. */
+export const currentTemplate = ({ jersey }: FootballKitConfig): TemplateType => {
   if (jersey.pattern.type !== 'solid') return jersey.pattern.type
   const sleeve = jersey.sleeves.color
   const body = jersey.color
@@ -289,7 +292,8 @@ export function currentTemplate({ jersey }: FootballKitConfig): TemplateType {
   return same ? 'solid' : 'contrast'
 }
 
-export function setTemplate(kit: FootballKitConfig, type: TemplateType) {
+/** Применяет шаблон рисунка формы. */
+export const setTemplate = (kit: FootballKitConfig, type: TemplateType) => {
   const color = kit.jersey.color
   const pattern = patternDefaults(type === 'contrast' ? 'solid' : type)
   if (color === 'secondary') pattern.color = 'primary'

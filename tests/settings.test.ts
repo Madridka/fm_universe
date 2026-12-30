@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { createPinia } from 'pinia'
-import { settingsKey, useSettingsStore } from '../src/stores/settings'
+
+import { settingsKey, useSettingsStore } from '@/stores/settings'
 
 const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
 const memory = new Map<string, string>()
+/** Создаёт хранилище настроек для теста. */
 const openSettings = () => useSettingsStore(createPinia())
 
 beforeEach(() => {
@@ -94,4 +96,18 @@ test('При блокировке localStorage настройки действу
   settings.interface.mainMenuTheme = 'retro'
   expect(settings.interface.mainMenuTheme).toBe('retro')
   expect(settings.persistenceFailed).toBe(true)
+})
+
+test('Язык сохраняется, сбрасывается и проверяется при чтении старых настроек', () => {
+  const settings = openSettings()
+  expect(settings.interface.language).toBe('ru')
+  settings.interface.language = 'en'
+  expect(openSettings().interface.language).toBe('en')
+  settings.reset('interface')
+  expect(openSettings().interface.language).toBe('ru')
+  memory.set(
+    settingsKey,
+    JSON.stringify({ version: 1, interface: { language: 'xx', mainMenuTheme: 'retro' } }),
+  )
+  expect(openSettings().interface).toMatchObject({ language: 'ru', mainMenuTheme: 'retro' })
 })

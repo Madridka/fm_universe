@@ -1,18 +1,20 @@
 import { expect, test } from 'bun:test'
-import { parsePlayerJSON, resolveAppearance } from '../src/game/player/appearance'
-import { armEquipment } from '../src/game/player/geometry/ArmEquipment'
-import { bodyGeometryKey, createBodyGeometry } from '../src/game/player/geometry/BodyGeometry'
-import { updateKit } from '../src/game/player/kit/config'
-import { kitTextureKey, paintUV } from '../src/game/player/materials/KitTexture'
-import { createRig } from '../src/game/player/PlayerSkeleton'
+
+import { parsePlayerJSON, resolveAppearance } from '@/game/player/appearance'
+import { armEquipment } from '@/game/player/geometry/ArmEquipment'
+import { bodyGeometryKey, createBodyGeometry } from '@/game/player/geometry/BodyGeometry'
+import { updateKit } from '@/game/player/kit/config'
+import { kitTextureKey, paintUV } from '@/game/player/materials/KitTexture'
 import {
   bodyTypes,
   gloveDesigns,
   playerConfig,
   sleeveTypes,
   sockHeights,
-  type PlayerConfig,
-} from '../src/game/player/player.config'
+} from '@/game/player/player.config'
+import { createRig } from '@/game/player/PlayerSkeleton'
+
+import type { PlayerConfig } from '@/game/player/player.config'
 
 test('Фиксаторы перчаток временно заменяют напульсники и тейпы. Термобельё скрыто под длинным рукавом', () => {
   const appearance = resolveAppearance({
@@ -30,7 +32,7 @@ test('Фиксаторы перчаток временно заменяют на
   })
   const config = { ...playerConfig, appearance }
   const left = armEquipment(config, 1)
-  expect(left.layers.map((layer) => layer.zone)).toEqual(['left', 'tapeLeft'])
+  expect(left.layers.map(layer => layer.zone)).toEqual(['left', 'tapeLeft'])
   expect(left.layers[1].end).toBeLessThan(left.layers[0].start)
   expect(left.gloves).toBe('field')
   expect(left.thermal).toBe(true)
@@ -75,7 +77,7 @@ test('У всех вариантов перчаток есть ладонь, з�
         const { position, uv, uv1, skinIndex, skinWeight } = geometry.attributes
         expect(position.array.every(Number.isFinite)).toBe(true)
         for (const coords of [uv, uv1]) {
-          expect(coords.array.every((v) => v >= 0 && v <= 1)).toBe(true)
+          expect(coords.array.every(v => v >= 0 && v <= 1)).toBe(true)
         }
         for (const { sign, hand } of rig.sides) {
           const regions = new Set<number>()
@@ -107,7 +109,7 @@ test('Ключи геометрии учитывают высоту гетр и 
   expect(kitTextureKey(kit, appearance)).not.toBe(paint)
   expect(
     new Set(
-      sockHeights.map((height) => {
+      sockHeights.map(height => {
         appearance.accessories.sockHeight = height
         return bodyGeometryKey(config)
       }),
@@ -116,7 +118,7 @@ test('Ключи геометрии учитывают высоту гетр и 
   kit.goalkeeper = true
   expect(
     new Set(
-      gloveDesigns.map((design) => {
+      gloveDesigns.map(design => {
         appearance.accessories.gloveDesign = design
         return bodyGeometryKey(config)
       }),

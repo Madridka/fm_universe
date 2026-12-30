@@ -1,8 +1,12 @@
-import { NeutralToneMapping, type DirectionalLight, type WebGLRenderer } from 'three'
-import { FrameWindow, frameStats } from './FrameStats'
-import { GpuTimer } from './GpuTimer'
+import { NeutralToneMapping } from 'three'
 
-export function heap() {
+import { frameStats, FrameWindow } from '@/game/diagnostics/FrameStats'
+import { GpuTimer } from '@/game/diagnostics/GpuTimer'
+
+import type { DirectionalLight, WebGLRenderer } from 'three'
+
+/** Собирает показатели памяти JavaScript. */
+export const heap = () => {
   const { memory } = performance as Performance & {
     memory?: { usedJSHeapSize: number; totalJSHeapSize: number; jsHeapSizeLimit: number }
   }
@@ -11,7 +15,8 @@ export function heap() {
   return { used, total, limit }
 }
 
-export function counters(renderer: WebGLRenderer) {
+/** Собирает счётчики рендеринга. */
+export const counters = (renderer: WebGLRenderer) => {
   const { render, memory, programs } = renderer.info
   return {
     calls: render.calls,
@@ -24,13 +29,15 @@ export function counters(renderer: WebGLRenderer) {
   }
 }
 
-function dimensions(width: number, height: number) {
+/** Рассчитывает размеры модели. */
+const dimensions = (width: number, height: number) => {
   return width + ' × ' + height
 }
 
 // Идентификация WebGL и контекста выполняется только при первом запросе
 // окружения и после восстановления контекста, а не для каждого кадра.
-function device(renderer: WebGLRenderer) {
+/** Собирает сведения об устройстве. */
+const device = (renderer: WebGLRenderer) => {
   const gl = renderer.getContext()
   const debug = gl.getExtension('WEBGL_debug_renderer_info')
   const ua = navigator.userAgent
@@ -63,7 +70,8 @@ export type HistoryPoint = {
   heapUsed: number | null
 }
 
-function frameCosts() {
+/** Собирает затраты времени по стадиям кадра. */
+const frameCosts = () => {
   return { calls: 0, triangles: 0, updateMs: 0, playersMs: 0, logicMs: 0, renderMs: 0 }
 }
 
@@ -80,6 +88,7 @@ class MeasurementRun {
 
   // Длительность известна только в начале следующего кадра. Сейчас относим
   // к ней счётчики именно того кадра, который только что завершился.
+  /** Завершает серию и фиксирует результат. */
   complete(now: number, costs: FrameCosts) {
     if (this.previous !== null && now > this.previous) {
       this.durations.push(now - this.previous)
@@ -93,6 +102,7 @@ class MeasurementRun {
     if (now >= this.start) this.previous = now
   }
 
+  /** Завершает текущий этап работы. */
   finish(renderer: WebGLRenderer, gpu?: GpuTimer | null) {
     const stats = frameStats(Float64Array.from(this.durations))
     if (!stats) return null
@@ -136,11 +146,13 @@ export class Monitor {
     private readonly keyLight: DirectionalLight,
   ) {}
 
+  /** Отмечает начало отрисовки кадра. */
   beginRender() {
     if (this.gpu === undefined) this.gpu = GpuTimer.create(this.renderer.getContext())
     this.gpu?.begin()
   }
 
+  /** Отмечает завершение отрисовки. */
   endRender(now: number, updateMs: number, playersMs: number, logicMs: number, renderMs: number) {
     this.gpu?.end()
     this.window.record(now)
@@ -155,11 +167,13 @@ export class Monitor {
     costs.renderMs = renderMs
   }
 
+  /** Открывает интервал сбора измерений. */
   startMeasurement(now: number) {
     this.gpu?.reset()
     this.run = new MeasurementRun(now)
   }
 
+  /** Сохраняет результат завершённого измерения. */
   finishMeasurement(endNow?: number) {
     if (endNow !== undefined) this.run?.complete(endNow, this.costs)
     const result = this.run?.finish(this.renderer, this.gpu) ?? null
@@ -167,11 +181,13 @@ export class Monitor {
     return result
   }
 
+  /** Отменяет незавершённое измерение. */
   cancelMeasurement() {
     this.run = undefined
     this.gpu?.reset()
   }
 
+  /** Собирает параметры устройства и рендерера. */
   environment(scale: number) {
     const { renderer, keyLight } = this
     const canvas = renderer.domElement
@@ -198,6 +214,7 @@ export class Monitor {
     }
   }
 
+  /** Снимает состояние для интерфейса. */
   snapshot(scale: number) {
     const time = performance.now()
     const frame = this.window.snapshot()
@@ -227,12 +244,14 @@ export class Monitor {
     }
   }
 
+  /** Возвращает исходные параметры режима. */
   reset() {
     this.cancelMeasurement()
     this.window.reset()
     this.history.length = 0
   }
 
+  /** Восстанавливает сохранённые параметры. */
   restore() {
     // Все WebGLQuery из потерянного контекста уже недействительны.
     this.gpu = undefined
@@ -240,6 +259,7 @@ export class Monitor {
     this.reset()
   }
 
+  /** Освобождает ресурсы экземпляра при завершении работы. */
   dispose() {
     this.reset()
   }

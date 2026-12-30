@@ -10,9 +10,11 @@ import {
   PlaneGeometry,
   ShaderMaterial,
   SRGBColorSpace,
-  type Vector3,
 } from 'three'
-import { roof } from '../config/arena.config'
+
+import { roof } from '@/game/config/arena.config'
+
+import type { Vector3 } from 'three'
 
 const { lamp } = roof
 export interface LightBank {
@@ -20,7 +22,8 @@ export interface LightBank {
   yaw: number
 }
 
-function lampTexture() {
+/** Создаёт текстуру лампы. */
+const lampTexture = () => {
   const panel = document.createElement('canvas')
   const size = 96
   panel.width = size * lamp.columns
@@ -47,7 +50,8 @@ function lampTexture() {
 
 // Отдельно от ровного освещения поля моделируем рассеянный свет в воздухе.
 // Прозрачный ореол ориентирован на камеру, за пределами луча его яркость падает.
-function createGlare(count: number) {
+/** Создаёт свечение прожектора. */
+const createGlare = (count: number) => {
   const material = new ShaderMaterial({
     uniforms: { columns: { value: lamp.columns } },
     vertexShader: `
@@ -83,7 +87,8 @@ function createGlare(count: number) {
   return new InstancedMesh(new PlaneGeometry(lamp.width * 3, lamp.width * 2), material, count)
 }
 
-export function createFloodlights(banks: LightBank[]) {
+/** Размещает прожекторы. */
+export const createFloodlights = (banks: LightBank[]) => {
   const group = new Group()
   const cases = new InstancedMesh(
     new BoxGeometry(lamp.width + 0.16, lamp.height + 0.16, 0.5),

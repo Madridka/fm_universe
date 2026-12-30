@@ -1,11 +1,13 @@
+import { pitch } from '@/game/config/pitch.config'
+
 import type { Vector3 } from 'three'
-import { pitch } from '../../config/pitch.config'
 
 // Оставляем место для выноса ноги за проекцию центра игрока.
 const halfLength = pitch.length / 2 - 1
 const halfWidth = pitch.width / 2 - 1
 
-function distanceToEdge(coordinate: number, direction: number, limit: number) {
+/** Определяет расстояние до края. */
+const distanceToEdge = (coordinate: number, direction: number, limit: number) => {
   if (Math.abs(direction) < 1e-12) return Infinity
   return (Math.sign(direction) * limit - coordinate) / direction
 }
@@ -25,6 +27,7 @@ export class DemoMovement {
     return this.stopped
   }
 
+  /** Продвигает состояние на заданный интервал времени. */
   advance(position: Vector3, yaw: number, distance: number) {
     if (this.stopped || distance <= 0 || !Number.isFinite(distance)) return
     this.start ??= position.clone()
@@ -43,15 +46,18 @@ export class DemoMovement {
     this.stopped = distance >= remaining
   }
 
+  /** Изменяет направление корпуса. */
   turn() {
     this.stopped = false
   }
 
+  /** Возвращает исходные параметры режима. */
   reset(position: Vector3) {
     if (this.start) position.copy(this.start)
     this.clear()
   }
 
+  /** Очищает накопленные данные. */
   clear() {
     this.start = undefined
     this.travelled = 0

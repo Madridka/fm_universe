@@ -8,20 +8,22 @@ import {
   MeshStandardMaterial,
   Vector3,
 } from 'three'
-import { equipment } from '../config/equipment.config'
-import { contactShadow } from './ContactShadow'
+
+import { equipment } from '@/game/config/equipment.config'
+import { contactShadow } from '@/game/world/ContactShadow'
 
 const { leather, patches, seam, radius } = equipment.ball
 
 // Срезаем вершины икосаэдра на трети каждого ребра. Грани дают 20 белых
 // шестиугольников, вокруг исходных вершин остаются 12 чёрных пятиугольников.
-function ballPanels() {
+/** Размечает панели мяча. */
+const ballPanels = () => {
   const source = new IcosahedronGeometry()
   const vertices = source.getAttribute('position')
   const pentagons = new Map<string, Vector3[]>()
   const panels: Vector3[][] = []
   for (let i = 0; i < vertices.count; i += 3) {
-    const triangle = [0, 1, 2].map((j) => new Vector3().fromBufferAttribute(vertices, i + j))
+    const triangle = [0, 1, 2].map(j => new Vector3().fromBufferAttribute(vertices, i + j))
     const hexagon: Vector3[] = []
     for (let j = 0; j < 3; j++) {
       const a = triangle[j]
@@ -48,13 +50,15 @@ function ballPanels() {
     const n = corners.reduce((sum, p) => sum.add(p), new Vector3()).normalize()
     const u = corners[0].clone().projectOnPlane(n).normalize()
     const v = n.clone().cross(u)
+    /** Вычисляет угол поворота. */
     const angle = (p: Vector3) => Math.atan2(p.dot(v), p.dot(u))
     panels.push(corners.sort((a, b) => angle(a) - angle(b)))
   }
   return panels
 }
 
-function ballGeometry() {
+/** Строит сетку мяча. */
+const ballGeometry = () => {
   const positions: number[] = []
   const colors: number[] = []
   const indices: number[] = []
@@ -109,7 +113,8 @@ function ballGeometry() {
   return geometry.scale(radius, radius, radius)
 }
 
-export function createBall() {
+/** Собирает игровой мяч. */
+export const createBall = () => {
   const ball = new Group()
   ball.name = 'Ball'
   const skin = new Mesh(

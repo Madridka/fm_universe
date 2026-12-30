@@ -1,6 +1,9 @@
 import { MathUtils } from 'three'
-import { athleticBody } from '../body.config'
-import { armAngle, type PlayerRig } from '../PlayerSkeleton'
+
+import { athleticBody } from '@/game/player/body.config'
+import { armAngle } from '@/game/player/PlayerSkeleton'
+
+import type { PlayerRig } from '@/game/player/PlayerSkeleton'
 
 export type Pose = 'idle' | 'bind' | 'test'
 
@@ -8,7 +11,8 @@ const extension = MathUtils.degToRad(athleticBody.shoulderExtension)
 const wristTurn = MathUtils.degToRad(athleticBody.wristRotation)
 const wristExtension = MathUtils.degToRad(athleticBody.wristExtension)
 
-export function setStance(rig: PlayerRig, time: number, test = false) {
+/** Переключает стойку футболиста. */
+export const setStance = (rig: PlayerRig, time: number, test = false) => {
   rig.hips.rotation.set(0, 0, 0)
   rig.hips.position.x = 0
   rig.spine.rotation.set(0, 0, 0)

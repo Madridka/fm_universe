@@ -1,8 +1,11 @@
 import { MathUtils } from 'three'
-import { seededRandom } from '../appearance'
-import type { PlayerAnimationState } from './AnimationView'
 
-export function motionStyle(seed: number) {
+import { seededRandom } from '@/game/player/appearance'
+
+import type { PlayerAnimationState } from '@/game/player/animations/AnimationView'
+
+/** Выбирает стиль движения. */
+export const motionStyle = (seed: number) => {
   const random = seededRandom((seed ^ 0x517cc1b7) >>> 0)
   return {
     cadence: 0.96 + random() * 0.08,
@@ -104,14 +107,16 @@ const maximum = { ...sprint, speed: 10, cycles: 2.2, stance: 0.193, landing: 0.3
 export type Gait = typeof walk
 const keys = Object.keys(walk) as (keyof Gait)[]
 
-export function mixGait(out: Gait, a: Gait, b: Gait, weight: number) {
+/** Смешивает параметры походки. */
+export const mixGait = (out: Gait, a: Gait, b: Gait, weight: number) => {
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i]
     out[key] = MathUtils.lerp(a[key], b[key], weight)
   }
 }
 
-export function sampleGait(out: Gait, speed: number, disabled = false): PlayerAnimationState {
+/** Вычисляет фазу шага по циклу походки. */
+export const sampleGait = (out: Gait, speed: number, disabled = false): PlayerAnimationState => {
   if (speed <= 0) {
     Object.assign(out, disabled ? rest : idle)
     return disabled ? 'static' : 'idle'
@@ -132,11 +137,13 @@ export function sampleGait(out: Gait, speed: number, disabled = false): PlayerAn
 // Смешиваем параметры шага до IK. Приставной шаг короче и шире,
 // при движении спиной приземляемся на носок, а отрываем пятку последней.
 // Доли — квадраты локальных компонент единичного вектора движения.
-export function adaptGait(out: Gait, side: number, forward: number, pivot: number) {
+/** Согласует шаг со скоростью. */
+export const adaptGait = (out: Gait, side: number, forward: number, pivot: number) => {
   const lateral = side ** 2
   const backward = Math.min(0, forward) ** 2
   const amount = lateral + backward
   if (amount > 0 && out.speed > 0) {
+    /** Интерполирует значения. */
     const mix = (base: number, shuffle: number, retreat: number) =>
       base * (1 - amount) + shuffle * lateral + retreat * backward
     const tempo = Math.min(1.48, Math.sqrt(out.speed / 2))

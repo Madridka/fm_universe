@@ -1,9 +1,10 @@
 import { expect, test } from 'bun:test'
+
 import {
   bodyGeometryKey,
   createBodyGeometry,
   updateBodyCollar,
-} from '../src/game/player/geometry/BodyGeometry'
+} from '@/game/player/geometry/BodyGeometry'
 import {
   currentTemplate,
   defaultKit,
@@ -11,22 +12,22 @@ import {
   setTemplate,
   templates,
   updateKit,
-} from '../src/game/player/kit/config'
+} from '@/game/player/kit/config'
 import {
   kitPresets,
   randomColors,
   randomDesign,
   randomKit,
   swapColors,
-} from '../src/game/player/kit/presets'
-import { kitTextureKey } from '../src/game/player/materials/KitTexture'
-import { teamTextureKey } from '../src/game/player/materials/TeamTexture'
-import { playerConfig } from '../src/game/player/player.config'
-import { createRig } from '../src/game/player/PlayerSkeleton'
+} from '@/game/player/kit/presets'
+import { kitTextureKey } from '@/game/player/materials/KitTexture'
+import { teamTextureKey } from '@/game/player/materials/TeamTexture'
+import { playerConfig } from '@/game/player/player.config'
+import { createRig } from '@/game/player/PlayerSkeleton'
 
 test('Комплекты сериализуются, покрывают все шаблоны и редактируются независимо', () => {
   expect(kitPresets).toHaveLength(12)
-  expect(new Set(kitPresets.map((p) => p.id)).size).toBe(12)
+  expect(new Set(kitPresets.map(p => p.id)).size).toBe(12)
   expect(kitPresets.map(currentTemplate)).toEqual([...templates])
   expect(kitPresets[0]).toEqual(defaultKit)
   for (const kit of kitPresets) {

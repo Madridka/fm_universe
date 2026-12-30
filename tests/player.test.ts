@@ -8,19 +8,21 @@ import {
   SkinnedMesh,
   Vector3,
 } from 'three'
-import { setStance } from '../src/game/player/animations/Poses'
-import { createBodyGeometry } from '../src/game/player/geometry/BodyGeometry'
-import { createHairGeometry } from '../src/game/player/geometry/HairGeometry'
-import { createHeadGeometry } from '../src/game/player/geometry/HeadGeometry'
-import { bindHeight, createRig } from '../src/game/player/PlayerSkeleton'
-import { playerConfig } from '../src/game/player/player.config'
+
+import { setStance } from '@/game/player/animations/Poses'
+import { createBodyGeometry } from '@/game/player/geometry/BodyGeometry'
+import { createHairGeometry } from '@/game/player/geometry/HairGeometry'
+import { createHeadGeometry } from '@/game/player/geometry/HeadGeometry'
+import { playerConfig } from '@/game/player/player.config'
+import { bindHeight, createRig } from '@/game/player/PlayerSkeleton'
 
 const { appearance } = playerConfig
 const body = createBodyGeometry(createRig(appearance), playerConfig)
 const head = createHeadGeometry(appearance)
 const hair = createHairGeometry(appearance)
 
-function bind() {
+/** Устанавливает привязку. */
+const bind = () => {
   const mesh = new SkinnedMesh(body)
   const rig = createRig(appearance)
   mesh.add(rig.root)
@@ -33,10 +35,10 @@ test('У всех частей корректные индексы, UV и еди
     const { position, uv, normal } = geometry.attributes
     const indices = geometry.getIndex()!
     expect(indices.count % 3).toBe(0)
-    expect(indices.array.every((i) => i < position.count)).toBe(true)
+    expect(indices.array.every(i => i < position.count)).toBe(true)
     expect(position.array.every(Number.isFinite)).toBe(true)
     expect(uv.count).toBe(position.count)
-    expect(uv.array.every((v) => v >= 0 && v <= 1)).toBe(true)
+    expect(uv.array.every(v => v >= 0 && v <= 1)).toBe(true)
     const n = new Vector3()
     for (let i = 0; i < position.count; i++) {
       expect(n.fromBufferAttribute(normal, i).length()).toBeCloseTo(1, 5)
@@ -47,7 +49,8 @@ test('У всех частей корректные индексы, UV и еди
 test('Щёки сохраняют объём и плавный переход под глазницами с обеих сторон', () => {
   const mesh = new Mesh(head)
   const ray = new Raycaster(new Vector3(), new Vector3(0, 0, -1))
-  function sample(x: number, y: number) {
+  /** Получает очередную выборку. */
+  const sample = (x: number, y: number) => {
     ray.ray.origin.set(x / 1000, y / 1000, 0.15)
     const [hit] = ray.intersectObject(mesh, false)
     expect(hit).toBeDefined()
@@ -98,7 +101,7 @@ test('Высота в bind pose и контакт шипов с газоном �
   )
   const { position } = body.attributes
   const studs = Array.from({ length: position.count }, (_, i) => i).filter(
-    (i) => position.getY(i) === 0,
+    i => position.getY(i) === 0,
   )
   expect(studs.length).toBeGreaterThan(0)
   const point = new Vector3()
@@ -137,7 +140,7 @@ test('При сгибании швы не расходятся, общая ге�
     if (point.distanceTo(rest) > 0.1) moved++
     const key = rest
       .toArray()
-      .map((n) => Math.round(n * 1e6))
+      .map(n => Math.round(n * 1e6))
       .join(',')
     const match = seams.get(key)
     if (match) expect(point.distanceTo(match)).toBeLessThan(1e-5)

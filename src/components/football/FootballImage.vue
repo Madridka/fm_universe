@@ -1,4 +1,6 @@
 <script setup lang="ts">
+/** Показывает локальную фотографию или эмблему с резервным представлением. */
+
 import { ref } from 'vue'
 
 defineProps<{ asset: { path?: string; fallback: string }; crest?: boolean }>()
@@ -7,8 +9,13 @@ const failed = ref<string>()
 </script>
 
 <template>
-  <span class="portrait" :class="{ crest }" aria-hidden="true">
+  <span
+    class="portrait tw:inline-grid tw:h-7.5 tw:w-7.5 tw:overflow-hidden"
+    :class="{ crest }"
+    aria-hidden="true"
+  >
     <img
+      class="tw:h-full tw:w-full"
       v-if="asset.path && asset.path !== failed"
       :key="asset.path"
       loading="lazy"
@@ -22,16 +29,12 @@ const failed = ref<string>()
 
 <style scoped>
 .portrait {
-  display: inline-grid;
   place-items: center;
   vertical-align: middle;
   color: #d1e1ed;
   font-size: 11px;
   font-weight: 650;
-  width: 30px;
-  height: 30px;
   border-radius: 50%;
-  overflow: hidden;
   background: #2a3b4a;
 }
 .crest {
@@ -39,8 +42,6 @@ const failed = ref<string>()
   font-size: 10px;
 }
 img {
-  width: 100%;
-  height: 100%;
   object-fit: cover;
 }
 .crest img {

@@ -1,9 +1,12 @@
 import { MathUtils, Quaternion, Vector3 } from 'three'
-import { armAngle, type PlayerRig } from '../PlayerSkeleton'
-import { Footstep } from './Footstep'
-import type { Gait, MotionStyle } from './Gait'
-import type { PoseWeights } from './MotionPose'
-import { setStance } from './Poses'
+
+import { Footstep } from '@/game/player/animations/Footstep'
+import { setStance } from '@/game/player/animations/Poses'
+import { armAngle } from '@/game/player/PlayerSkeleton'
+
+import type { Gait, MotionStyle } from '@/game/player/animations/Gait'
+import type { PoseWeights } from '@/game/player/animations/MotionPose'
+import type { PlayerRig } from '@/game/player/PlayerSkeleton'
 
 const { lerp, smoothstep } = MathUtils
 const tau = Math.PI * 2
@@ -11,14 +14,16 @@ const axisY = new Vector3(0, 1, 0)
 
 // В каждом окне есть одно событие со своим сдвигом и спокойным
 // промежутком по краям. Перемотка воспроизводит тот же жест.
-function gesture(seconds: number, period: number, duration: number) {
+/** Описывает жест управления. */
+const gesture = (seconds: number, period: number, duration: number) => {
   const index = Math.floor(seconds / period)
   const start = (period - duration) * (0.5 + 0.41 * Math.sin(index * 2.37 + period))
   const t = (seconds - index * period - start) / duration
   return smoothstep(t, 0, 0.36) * (1 - smoothstep(t, 0.57, 1))
 }
 
-function softLimit(height: number, limit: number, width: number) {
+/** Плавно ограничивает величину у границы. */
+const softLimit = (height: number, limit: number, width: number) => {
   if (!width) return Math.min(height, limit)
   const overlap = Math.max(0, width - Math.abs(height - limit))
   return Math.min(height, limit) - (overlap * overlap) / (4 * width)
@@ -36,10 +41,11 @@ export class Locomotion {
 
   constructor(readonly rig: PlayerRig) {
     setStance(rig, 0)
-    this.neutral = rig.skeleton.bones.map((bone) => bone.quaternion.clone())
+    this.neutral = rig.skeleton.bones.map(bone => bone.quaternion.clone())
     this.length = 2 * rig.size.thighLength
   }
 
+  /** Определяет частоту повторения цикла. */
   frequency(gait: Gait, style: MotionStyle) {
     if (!gait.moving) return 0
     // Для коротких ног увеличиваем темп, пока длина опоры достижима.
@@ -47,6 +53,7 @@ export class Locomotion {
     return Math.max(natural, (gait.speed * gait.stance) / (1.025 * this.length))
   }
 
+  /** Рассчитывает положение суставов для выбранной позы. */
   pose(
     gait: Gait,
     style: MotionStyle,

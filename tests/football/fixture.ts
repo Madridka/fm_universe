@@ -1,4 +1,4 @@
-import type { FootballData, PlayerRegistration, SourceMetadata } from '../../src/football/domain'
+import type { FootballData, PlayerRegistration, SourceMetadata } from '@/football/domain'
 
 // Условный календарный турнир и вымышленные регистрации. Не входят в поставку данных.
 const sourceMetadata: SourceMetadata = {
@@ -8,7 +8,8 @@ const sourceMetadata: SourceMetadata = {
 const seasonId = 'season-2024'
 const playerId = 'player-example'
 const period = { seasonId, effectiveFrom: '2024-01-01' } as const
-export function fixture(): FootballData {
+/** Подготавливает тестовые данные. */
+export const fixture = (): FootballData => {
   const registrations: PlayerRegistration[] = [
     {
       id: 'reg-first',

@@ -8,15 +8,17 @@ import {
   Mesh,
   MeshLambertMaterial,
 } from 'three'
-import { equipment } from '../config/equipment.config'
-import { contactShadow } from './ContactShadow'
+
+import { equipment } from '@/game/config/equipment.config'
+import { contactShadow } from '@/game/world/ContactShadow'
 
 const { height, width, drop, poleRadius, colors } = equipment.flag
 
-function makeFabric() {
+/** Формирует материал ткани. */
+const makeFabric = () => {
   const positions: number[] = []
   const tints: number[] = []
-  const palette = colors.map((hex) => new Color(hex))
+  const palette = colors.map(hex => new Color(hex))
   const divisions = 12
   for (let j = 0; j < 2; j++) {
     for (let i = 0; i < divisions; i++) {
@@ -40,7 +42,8 @@ function makeFabric() {
   return geometry
 }
 
-export function createCornerFlag() {
+/** Создаёт угловой флаг. */
+export const createCornerFlag = () => {
   const flag = new Group()
   flag.name = 'Corner flag'
   const pole = new Mesh(

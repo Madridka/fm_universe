@@ -1,8 +1,10 @@
-import type { Progress } from './Benchmark'
+import diagnosticsRu from '@/locales/ru/diagnostics.json'
+
+import type { Progress } from '@/game/diagnostics/Benchmark'
 
 export const memoryTests = {
-  lifecycle: 'Создание и удаление 22 игроков',
-  changes: 'Смена формы, роли и внешности',
+  lifecycle: diagnosticsRu.createAndRemove22Players,
+  changes: diagnosticsRu.changeKitRoleAndAppearance,
 }
 export type MemoryMode = keyof typeof memoryTests
 export type MemorySample = {
@@ -17,23 +19,24 @@ export const memoryLabels = {
   geometries: 'Геометрии',
   textures: 'Текстуры',
   materials: 'Материалы',
-  programs: 'Программы',
-  heap: 'Heap, МиБ',
+  programs: diagnosticsRu.programs,
+  heap: diagnosticsRu.heapMib,
 }
 
 export const memoryKeys = Object.keys(memoryLabels) as (keyof MemorySample)[]
 
-export function sustainedGrowth(samples: MemorySample[]) {
+/** Ищет устойчивый рост в последних замерах. */
+export const sustainedGrowth = (samples: MemorySample[]) => {
   if (samples.length < 8) return []
   return memoryKeys
-    .filter((key) => {
-      const values = samples.slice(-5).map((s) => s[key])
+    .filter(key => {
+      const values = samples.slice(-5).map(s => s[key])
       return values.every((value, i) => {
         const previous = values[i - 1]
         return value !== null && (i === 0 || (previous !== null && value > previous))
       })
     })
-    .map((key) => memoryLabels[key])
+    .map(key => memoryLabels[key])
 }
 
 type Phase = 'Подготовка' | 'Исходное состояние' | 'Отрисовка' | 'После удаления' | 'После замены'
@@ -61,10 +64,12 @@ export class MemoryTest {
     }
   }
 
+  /** Согласует активность с видимостью. */
   visibility(hidden: boolean) {
     this.paused = hidden
   }
 
+  /** Обновляет состояние за прошедшее время. */
   tick() {
     if (this.paused || --this.wait > 0) return false
     if (this.phase === 'Подготовка') {

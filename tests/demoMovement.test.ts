@@ -1,9 +1,10 @@
 import { expect, test } from 'bun:test'
 import { Vector3 } from 'three'
-import { CameraManager } from '../src/game/camera/CameraManager'
-import { pitch } from '../src/game/config/pitch.config'
-import { DemoMovement } from '../src/game/player/animations/DemoMovement'
-import { playerStart } from '../src/game/player/player.config'
+
+import { CameraManager } from '@/game/camera/CameraManager'
+import { pitch } from '@/game/config/pitch.config'
+import { DemoMovement } from '@/game/player/animations/DemoMovement'
+import { playerStart } from '@/game/player/player.config'
 
 const start = new Vector3(playerStart.x, 0, playerStart.z)
 
@@ -55,7 +56,8 @@ test('Остановка на границе без бокового сколь�
   expect(position.z).toBe(3)
 })
 
-function setup() {
+/** Подготавливает окружение сценария. */
+const setup = () => {
   const canvas = Object.assign(new EventTarget(), {
     style: {},
     ownerDocument: new EventTarget(),

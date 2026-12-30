@@ -1,9 +1,12 @@
-import type { FootballDatabase } from '../../database/repository'
-import type { GameWorld, WorldId } from '../../domain'
-import { newWorldId } from '../../world/services'
-import { readSave, writeSave } from './format'
-import { indexedDb } from './indexedDb'
+import { FootballError } from '@/football/domain/errors'
+import { readSave, writeSave } from '@/football/infrastructure/persistence/format'
+import { indexedDb } from '@/football/infrastructure/persistence/indexedDb'
+import { newWorldId } from '@/football/world/services'
 
+import type { FootballDatabase } from '@/football/database/repository'
+import type { GameWorld, WorldId } from '@/football/domain'
+
+/** Сведения для списка сохранений без загрузки полных составов. */
 export interface SaveSummary extends Pick<
   GameWorld,
   'id' | 'seasonId' | 'selectedClubId' | 'currentDate' | 'seed'
@@ -11,6 +14,7 @@ export interface SaveSummary extends Pick<
   savedAt: string
 }
 
+/** Операции постоянного хранилища над кратким описанием и JSON мира. */
 export interface SaveAdapter {
   write(summary: SaveSummary, json: string, insert: boolean): Promise<void>
   read(id: WorldId): Promise<string | undefined>
@@ -18,8 +22,10 @@ export interface SaveAdapter {
   remove(id: WorldId): Promise<void>
 }
 
-export function createWorldStorage(db: FootballDatabase, adapter: SaveAdapter = indexedDb) {
-  async function save(world: GameWorld, insert: boolean) {
+/** Связывает формат сохранений с адаптером хранения. Импорт присваивает миру новый идентификатор. */
+export const createWorldStorage = (db: FootballDatabase, adapter: SaveAdapter = indexedDb) => {
+  /** Записывает текущее состояние. */
+  const save = async (world: GameWorld, insert: boolean) => {
     const json = writeSave(db, world)
     const { id, currentDate, currentSeasonId, selectedClubId, seed } = world
     await adapter.write(
@@ -40,9 +46,10 @@ export function createWorldStorage(db: FootballDatabase, adapter: SaveAdapter = 
     saveGameWorld: (world: GameWorld) => save(world, false),
     async loadGameWorld(id: WorldId) {
       const json = await adapter.read(id)
-      if (json === undefined) throw new Error('Сохранение не найдено.')
+      if (json === undefined) throw new FootballError('missingSave', 'Сохранение не найдено.', {})
       const world = readSave(db, json)
-      if (world.id !== id) throw new Error('Идентификатор мира не совпадает с записью.')
+      if (world.id !== id)
+        throw new FootballError('worldMismatch', 'Идентификатор мира не совпадает с записью.', {})
       return world
     },
     async listSaves() {

@@ -1,21 +1,16 @@
-import {
-  InstancedMesh,
-  Light,
-  Mesh,
-  Scene,
-  Texture,
-  type Material,
-  type BufferGeometry,
-  type Object3D,
-} from 'three'
-import { addLighting } from '../lighting/Lighting'
-import { createBoards } from '../stadium/AdvertisingBoards'
-import { createStands } from '../stadium/Stands'
-import { createRoof } from '../stadium/Roof'
-import { createPitch } from '../world/Pitch'
-import { createEquipment } from '../world/Equipment'
+import { InstancedMesh, Light, Mesh, Scene, Texture } from 'three'
 
-export function createScene(options?: { animateAudience: boolean; animateBoards: boolean }) {
+import { addLighting } from '@/game/lighting/Lighting'
+import { createBoards } from '@/game/stadium/AdvertisingBoards'
+import { createRoof } from '@/game/stadium/Roof'
+import { createStands } from '@/game/stadium/Stands'
+import { createEquipment } from '@/game/world/Equipment'
+import { createPitch } from '@/game/world/Pitch'
+
+import type { BufferGeometry, Material, Object3D } from 'three'
+
+/** Собирает объекты игровой сцены. */
+export const createScene = (options?: { animateAudience: boolean; animateBoards: boolean }) => {
   const scene = new Scene()
   const lights = addLighting(scene)
   const { boards, panel } = createBoards()
@@ -26,7 +21,8 @@ export function createScene(options?: { animateAudience: boolean; animateBoards:
   const equipment = createEquipment()
   const { canopy, supports } = createRoof()
   scene.add(pitch.mesh, equipment, boards, floor, stands, audience, canopy, supports)
-  function updateStadium(delta: number) {
+  /** Применяет настройки видимости стадиона. */
+  const updateStadium = (delta: number) => {
     if (crowdTime && audience.visible) crowdTime.value += delta
     if (options?.animateBoards && boards.visible)
       panel.offset.x = (panel.offset.x + 0.12 * delta) % 1
@@ -46,9 +42,11 @@ export function createScene(options?: { animateAudience: boolean; animateBoards:
   }
 }
 
-export function disposeResources(scene: Scene, players: Object3D[] = []) {
+/** Освобождает ресурсы рендеринга. */
+export const disposeResources = (scene: Scene, players: Object3D[] = []) => {
   const resources = new Set<BufferGeometry | Material | Texture>()
-  function collect(object: Object3D) {
+  /** Собирает данные для сводки. */
+  const collect = (object: Object3D) => {
     if (object instanceof Light) object.dispose()
     if (object instanceof InstancedMesh) object.dispose()
     if (!(object instanceof Mesh)) return

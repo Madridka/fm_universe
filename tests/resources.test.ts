@@ -1,7 +1,9 @@
 import { expect, test } from 'bun:test'
-import { ResourcePool } from '../src/game/player/PlayerResources'
 
-function material() {
+import { ResourcePool } from '@/game/player/PlayerResources'
+
+/** Подбирает материал поверхности. */
+const material = () => {
   return {
     color: 'white',
     disposed: 0,
@@ -33,9 +35,15 @@ test('Перекраска разделяет общий ресурс и сох�
   const b = pool.slot()
   const original = a.use('white', material)
   b.use('white', material)
-  const paint = (color: string) => a.use(
-    color, () => ({ ...material(), color }), (value) => { value.color = color },
-  )
+  /** Наносит цвет поверхности. */
+  const paint = (color: string) =>
+    a.use(
+      color,
+      () => ({ ...material(), color }),
+      value => {
+        value.color = color
+      },
+    )
   const blue = paint('blue')
   expect(blue).not.toBe(original)
   expect(original.color).toBe('white')
@@ -59,7 +67,7 @@ test('Многократная смена вариантов не оставля
       return item
     })
   }
-  expect(created.filter((item) => item.disposed === 0)).toHaveLength(slots.length)
+  expect(created.filter(item => item.disposed === 0)).toHaveLength(slots.length)
   for (const slot of slots) slot.clear()
-  expect(created.every((item) => item.disposed === 1)).toBe(true)
+  expect(created.every(item => item.disposed === 1)).toBe(true)
 })
