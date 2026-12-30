@@ -1,0 +1,50 @@
+# Исторические срезы и источники
+
+Источники для редакции `2026.12.29.1` проверены 29 декабря 2026 года. В [локальных наборах](../../src/data/football/) хранятся 10 футболистов, 6 клубов, 10 футбольных стран и 3 соревнования. На 8 дат приходится 15 состояний игроков, 15 регистраций и 11 состояний клубов. Для работы базы интернет не требуется.
+
+## Как посмотреть переход Азара
+
+Откройте [служебный экран](http://127.0.0.1:5173/#/laboratory/football-database), выберите «Футболисты», сезон 2019/20 и введите `Hazard`. На 29 мая 2019 года появится Chelsea и № 10. Выберите 18 сентября того же года, чтобы увидеть Real Madrid и № 7. В разделе «Клубы» эти же даты меняют выборку игроков каждой команды.
+
+Майская точка `snapshot-2019-pre-transfer` позволяет начать сезон 2019/20, например 1 июля 2019 года, с составами конца предыдущего сезона. Сама регистрация относится к 2018/19. Поэтому `loadFootballData(['season-2019-2020'])` дополнительно загрузит набор 2018/19. Дата матча, дата начала игры и дата подписания контракта имеют разные значения. Сентябрьский срез не меняет уже созданный мир.
+
+## Даты и покрытие
+
+В столбце «Сезон» указан выбор в интерфейсе. Каждая строка охватывает один календарный день. Например, интервал `[2019-05-29, 2019-05-30)` включает 29 мая. На 30 мая у этой записи уже нет данных. Пропуск не означает, что игрок стал свободным агентом или выбыл из клуба.
+
+| Сезон   | Дата среза | Подтверждённые записи                                | Основание                                                                                                                                                                                                                                                                                                                                                |
+| ------- | ---------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2013/14 | 24.05.2014 | Real Madrid, Cristiano Ronaldo № 7                   | [Финал Лиги чемпионов, УЕФА](https://www.uefa.com/newsfiles/UCL/2014/2011883_FR.pdf)                                                                                                                                                                                                                                                                     |
+| 2017/18 | 26.05.2018 | Real Madrid, Cristiano Ronaldo № 7                   | [Составы в финале, УЕФА](https://www.uefa.com/newsfiles/UCL/2018/2021711_LU.pdf)                                                                                                                                                                                                                                                                         |
+| 2018/19 | 12.03.2019 | Juventus, Cristiano Ronaldo № 7                      | [Juventus — Atlético, УЕФА](https://www.uefa.com/newsfiles/UCL/2019/2026856_FR.pdf)                                                                                                                                                                                                                                                                      |
+| 2019/20 | 29.05.2019 | Chelsea FC, Eden Hazard № 10                         | [Финал Лиги Европы 2018/19, УЕФА](https://www.uefa.com/newsfiles/uefacup/2019/2025487_TS.pdf)                                                                                                                                                                                                                                                            |
+| 2019/20 | 18.09.2019 | Real Madrid, Eden Hazard № 7 и Vinícius Júnior № 25  | [Отчёт клуба](https://www.realmadrid.com/es-ES/noticias/futbol/primer-equipo/cronicas/3-0-el-real-madrid-pierde-en-paris), [номера в протоколе Sky Sports](https://www.skysports.com/football/psg-vs-r-madrid/teams/420353)                                                                                                                              |
+| 2019/20 | 18.02.2020 | Borussia Dortmund, Erling Haaland № 17               | [Dortmund — ПСЖ, УЕФА](https://www.uefa.com/newsfiles/UCL/2020/2027120_TS.pdf)                                                                                                                                                                                                                                                                           |
+| 2022/23 | 06.09.2022 | Manchester City, Erling Haaland № 9                  | [Sevilla — Manchester City, УЕФА](https://www.uefa.com/newsfiles/UCL/2023/2035654_TS.pdf)                                                                                                                                                                                                                                                                |
+| 2026/27 | 25.10.2026 | Real Madrid и FC Barcelona, семь клубных регистраций | [Составы на день матча](https://www.realmadrid.com/es-ES/noticias/futbol/primer-equipo/actualidad/once-inicial-del-real-madrid-contra-el-barcelona-25-10-2026), [номера Barcelona](https://www.fcbarcelona.com/en/news/4570894/202627-first-team-jersey-numbers-confirmed/amp), [профиль Vinícius в LALIGA](https://www.laliga.com/en-GB/player/vini-jr) |
+
+Для проверки смены клуба внутри мира на обе даты Азара доступны Chelsea и Real Madrid. За 29 мая для [Real Madrid](https://www.uefa.com/uefachampionsleague/match/2026847/) и за 18 сентября для [Chelsea](https://www.uefa.com/uefachampionsleague/match/2027039--chelsea-vs-valencia/) зафиксировано только участие клуба в Лиге чемпионов соответствующего сезона. Ноль известных игроков здесь означает пробел в выборке. Указанные соревнования не исчерпывают список турниров клуба.
+
+## Профили игроков
+
+Составы на 25 октября содержат следующие записи. Ссылки ведут на профили LALIGA с датами рождения, позициями и ростом для сезона 2026/27.
+
+- **Real Madrid** — [Andriy Lunin](https://www.laliga.com/en-GB/player/lunin) № 13, [Jude Bellingham](https://www.laliga.com/en-US/player/jude-bellingham) № 5, [Vinícius Júnior](https://www.laliga.com/en-GB/player/vini-jr) № 7 и [Kylian Mbappé](https://www.laliga.com/en-GB/player/kylian-mbappe-lottin) № 10.
+- **FC Barcelona** — [Joan García](https://www.laliga.com/en-GB/player/j-garcia) № 1, [Pedri](https://www.laliga.com/en-GB/player/pedri) № 8 и [Lamine Yamal](https://www.laliga.com/en-GB/player/lamine-yamal) № 10.
+
+Vinícius входил в состав клуба, но отсутствовал в заявке на этот матч. Его связь с клубом подтверждают [сообщение Real Madrid](https://www.realmadrid.com/es-ES/noticias/club/comunicados/comunicado-oficial-vini-jr-renovado-hasta-2032-06-08-2026) и профиль лиги. Написание имени Andriy взято из [профиля вратаря на сайте клуба](https://www.realmadrid.com/en-US/football/first-team/players/andriy-lunin). В лиге используется вариант Andrii.
+
+Биографические сведения о [Cristiano Ronaldo](https://www.realmadrid.com/en-US/the-club/history/football-legends/cristiano-ronaldo-dos-santos-aveiro) и [Eden Hazard](https://www.realmadrid.com/en-US/news/football/first-team/latest-news/hazard-celebrates-32nd-birthday) взяты у Real Madrid. Для [Erling Haaland](https://www.bundesliga.com/en/player/erling-haaland) дата рождения и футбольная национальность сверены с Бундеслигой. Место рождения в Лидсе указано по [биографии Manchester City](https://www.mancity.com/players/erling-haaland?lang=en). У [УЕФА](https://www.uefa.com/uefachampionsleague/clubs/players/250103758--erling-haaland/) в поле страны рождения указана Норвегия. Для этого поля выбран источник, прямо называющий город рождения.
+
+## Как трактовать качество данных
+
+- `VERIFIED` означает, что указанные факты сверены с источниками. Имена воспроизводят доступные спортивные профили. Гражданства и паспортные имена могут быть представлены не полностью. Позиции укрупнены до амплуа. Рост взят из сезонного профиля и не привязан к замеру в день матча.
+- `PARTIAL` стоит у издания, точек старта и клубных срезов. Для регистрации `REGISTERED` подтверждён клуб выступления. Вид и срок контракта, полная история аренды и точные дни переходов не установлены по протоколам. Границы игровых сезонов с 1 июля до следующего 1 июля заданы для этих наборов. Даты конкретных соревнований не заполнены.
+- `UNVERIFIED` предусмотрен для неподтверждённых сведений, `TEST_FIXTURE` для тестовых данных. В эту выборку не включены фиктивные переходы или вымышленные номера.
+- Не заполнены вес, индивидуальные игровые характеристики и исторические комплекты формы. Фотографии и эмблемы в выборку не входят. Профили лиг и клубов со временем обновляются, поэтому версия набора и дата проверки сохраняются локально.
+
+## Как добавить историческую точку
+
+В [модуле сезона](../../src/data/football/historical/2019-20.ts) добавьте отдельный объект `Cut` со стабильным `id`, датой `date`, исключающей границей `until`, типом, описанием, покрытием и источником. Поместите проверенные записи в `teams[].entries`. Если срез нужен для старта следующего сезона, оставьте его в фактическом сезоне и укажите `startSeasonId`, как в [модуле 2018/19](../../src/data/football/historical/2018-19.ts). В [списке наборов](../../src/data/football/index.ts) добавьте фактический сезон в `dependencies` сезона старта. Создание нового модуля разобрано в [справочнике](database.md).
+
+[Загрузчик](../../src/data/football/historical/cuts.ts) строит состояния клубов и игроков вместе с регистрациями. После изменения данных обновите `contentVersion`, проверьте дату сверки в [метаданных](../../src/data/football/sources.ts) и выполните `bun run db:validate`. Проверка обнаруживает структурные ошибки. Сверка фактов с первоисточниками остаётся отдельной задачей.

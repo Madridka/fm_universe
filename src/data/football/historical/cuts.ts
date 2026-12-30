@@ -1,0 +1,110 @@
+import type {
+  ClubSnapshot,
+  DatabaseSnapshot,
+  PlayerId,
+  PlayerRegistration,
+  PlayerSnapshot,
+  Position,
+  SeasonId,
+  SourceMetadata,
+} from '../../../football/domain'
+import { source } from '../sources'
+
+// Входной формат именно для односуточных срезов из протоколов. В рантайме
+// состав определяется только по PlayerRegistration, исходные списки не нужны.
+interface Entry extends Pick<
+  PlayerSnapshot,
+  | 'heightCm'
+  | 'weightKg'
+  | 'preferredFoot'
+  | 'appearanceProfileId'
+  | 'equipmentProfileId'
+  | 'photoAssetId'
+> {
+  playerId: PlayerId
+  position?: Position
+  shirtNumber?: number
+  membershipType?: 'LOAN' | 'PERMANENT' | 'REGISTERED'
+  contractClubId?: PlayerRegistration['contractClubId']
+  squadType?: PlayerRegistration['squadType']
+  sourceMetadata?: SourceMetadata
+}
+
+interface Team extends Omit<ClubSnapshot, 'id' | 'effectiveFrom' | 'effectiveTo' | 'seasonId'> {
+  entries: readonly Entry[]
+}
+
+export interface Cut extends Omit<DatabaseSnapshot, 'seasonId'> {
+  until: string
+  startSeasonId?: SeasonId
+  teams: readonly Team[]
+}
+
+export function uefaReport(path: string) {
+  return source('UEFA · протокол матча', `https://www.uefa.com/newsfiles/${path}.pdf`)
+}
+
+export function readCuts(seasonId: SeasonId, cuts: readonly Cut[]) {
+  const startPoints: DatabaseSnapshot[] = []
+  const clubSnapshots: ClubSnapshot[] = []
+  const playerSnapshots: PlayerSnapshot[] = []
+  const registrations: PlayerRegistration[] = []
+  for (const { until, teams, startSeasonId = seasonId, ...point } of cuts) {
+    const period = { seasonId, effectiveFrom: point.date, effectiveTo: until }
+    const metadata = { ...point.sourceMetadata, effectiveDate: point.date }
+    startPoints.push({
+      ...point,
+      seasonId: startSeasonId,
+      sourceMetadata: { ...metadata, verificationStatus: 'PARTIAL' },
+    })
+    for (const { entries, ...team } of teams) {
+      const clubSource = {
+        ...metadata,
+        ...team.sourceMetadata,
+        verificationStatus: 'PARTIAL',
+      } as const
+      clubSnapshots.push({
+        ...team,
+        ...period,
+        id: `cs-${team.clubId}-${point.date}`,
+        sourceMetadata: clubSource,
+      })
+      for (const {
+        playerId,
+        position,
+        shirtNumber,
+        membershipType = 'REGISTERED',
+        contractClubId,
+        squadType = 'FIRST_TEAM',
+        sourceMetadata,
+        ...profile
+      } of entries) {
+        const key = `${playerId}-${point.date}`
+        const evidence = { ...metadata, ...team.sourceMetadata, ...sourceMetadata }
+        playerSnapshots.push({
+          ...period,
+          ...profile,
+          id: `ps-${key}`,
+          playerId,
+          positions: position ? [position] : [],
+          primaryPosition: position,
+          sourceMetadata: evidence,
+        })
+        registrations.push({
+          id: `reg-${key}`,
+          playerId,
+          clubId: team.clubId,
+          seasonId,
+          validFrom: point.date,
+          validTo: until,
+          membershipType,
+          contractClubId,
+          shirtNumber,
+          squadType,
+          sourceMetadata: evidence,
+        })
+      }
+    }
+  }
+  return { startPoints, clubSnapshots, playerSnapshots, registrations }
+}

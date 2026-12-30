@@ -4,7 +4,7 @@ import { useRoute } from 'vue-router'
 import { back } from './router'
 import { useSettingsStore } from './stores/settings'
 import { menuThemes } from './config/menuThemes'
-import { navigation, shellHints } from './config/navigation'
+import { databaseHints, navigation, shellHints } from './config/navigation'
 import { ShortcutRegistry } from './game/core/Shortcuts'
 import ControlsHelp from './components/ControlsHelp.vue'
 
@@ -19,6 +19,7 @@ watchEffect(() => {
 })
 
 const hints = computed(() => {
+  if (route.name === 'football-database') return [...shellHints(), ...databaseHints]
   const theme = menuThemes.find((item) => item.id === settings.interface.mainMenuTheme)
   return shellHints(
     route.name === 'menu' ? theme?.orientation === 'horizontal' : undefined,

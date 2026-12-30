@@ -57,6 +57,28 @@ export const navigation = {
   },
 } satisfies Record<string, Omit<Shortcut, 'action'> | Gesture>
 
+const databaseCommands: Gesture[] = [
+  {
+    gesture: 'Ctrl + K',
+    category: 'Лаборатория',
+    label: 'Поиск игрока',
+    description: 'Перейти к поиску в базе футбольного мира',
+  },
+  {
+    gesture: 'Enter',
+    category: 'Лаборатория',
+    label: 'Выбрать',
+    description: 'Открыть запись или выполнить действие в фокусе',
+  },
+  {
+    ...navigation.tabs,
+    category: 'Лаборатория',
+    label: 'Вкладки базы',
+  },
+]
+
+export const databaseHints = databaseCommands.map(hint)
+
 export function shellHints(horizontal?: boolean, settings = false) {
   const { help, back, tab, left, right, up, down, open } = navigation
   const commands = [help, back, tab]

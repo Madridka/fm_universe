@@ -6,6 +6,7 @@ import ControlsSettings from '../components/settings/ControlsSettings.vue'
 import SettingSwitch from '../components/settings/SettingSwitch.vue'
 import ThemeSelector from '../components/settings/ThemeSelector.vue'
 import { settingsText as text } from '../components/settings/text'
+import { pages } from '../config/menuItems'
 import { useFullscreen } from '../composables/useFullscreen'
 import {
   interfaceScales,
@@ -145,6 +146,14 @@ function reset() {
             :to="{ name: 'laboratory' }"
           >
             {{ text.developer.laboratory }}
+            <span aria-hidden="true">→</span>
+          </RouterLink>
+          <RouterLink
+            v-if="development || developer.showTools"
+            class="row laboratory"
+            :to="{ name: 'football-database' }"
+          >
+            {{ pages.database }}
             <span aria-hidden="true">→</span>
           </RouterLink>
           <div class="row">

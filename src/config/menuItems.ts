@@ -82,6 +82,7 @@ export const pages = {
   editor: 'Редактор',
   settings: 'Настройки',
   laboratory: 'Лаборатория',
+  database: 'База футбольного мира',
 }
 export const ui = {
   help: 'Управление',

@@ -2,7 +2,7 @@ import { animationBindings } from '../game/core/AnimationShortcuts'
 import { movementBindings } from '../game/core/MovementShortcuts'
 import { sceneKeys, sceneCameras, testCameras } from '../game/core/SceneShortcuts'
 import { hint, type CommandHint } from '../game/core/Shortcuts'
-import { navigation } from './navigation'
+import { databaseHints, navigation } from './navigation'
 
 export function allControlHints(): CommandHint[] {
   const scene = Object.values(sceneKeys).filter(
@@ -10,6 +10,7 @@ export function allControlHints(): CommandHint[] {
   )
   return [
     ...Object.values(navigation).map(hint),
+    ...databaseHints,
     ...scene.map(hint),
     ...sceneCameras.map(hint),
     ...animationBindings.map(hint),
