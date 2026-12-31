@@ -191,7 +191,7 @@ const importFile = (event: Event) => {
         <input v-model="startDate" type="date" :min="season.startDate" required
       /></label>
       <label
-        >Seed <input v-model.number="seed" type="number" min="0" max="4294967295" step="1" required
+        >{{ t('attributeEditor.seed') }} <input v-model.number="seed" type="number" min="0" max="4294967295" step="1" required
       /></label>
       <button class="primary" :disabled="!clubId">{{ t('world.createWorld') }}</button>
     </form>
@@ -212,7 +212,7 @@ const importFile = (event: Event) => {
         </template>
         {{ db.getSeason(world.currentSeasonId)?.displayName ?? world.currentSeasonId }}
         {{ t('world.snapshot') }} {{ displayDate(world.snapshotDate) }} {{ t('world.gameDate') }}
-        {{ displayDate(world.currentDate) }} · Seed {{ world.seed }}
+        {{ displayDate(world.currentDate) }} · {{ t('attributeEditor.seed') }} {{ world.seed }}
       </p>
       <form
         class="line tw:my-2.5 tw:flex tw:flex-wrap tw:items-center tw:gap-x-5 tw:gap-y-2.5"
@@ -262,7 +262,7 @@ const importFile = (event: Event) => {
             <th>{{ t('football.club') }}</th>
             <th>{{ t('football.season') }}</th>
             <th>{{ t('world.gameDateAlt') }}</th>
-            <th>Seed</th>
+            <th>{{ t('attributeEditor.seed') }}</th>
             <th>{{ t('world.saved') }}</th>
             <th>{{ t('world.actions') }}</th>
           </tr>

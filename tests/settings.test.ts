@@ -28,6 +28,8 @@ test('Первый запуск и восстановление всех гру�
   const settings = openSettings()
   expect(settings.interface.mainMenuTheme).toBe('panorama')
   expect(settings.developer.showTools).toBe(false)
+  expect(settings.interface.positionLabels).toBe('auto')
+  settings.interface.positionLabels = 'en'
   settings.interface.mainMenuTheme = 'tactics'
   settings.interface.reducedMotion = true
   settings.graphics.scale = 0.5

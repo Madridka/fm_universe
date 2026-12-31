@@ -33,6 +33,7 @@ export interface GameSettings {
     language: 'ru' | 'en'
     mainMenuTheme: MainMenuTheme
     scale: number
+    positionLabels: 'auto' | 'ru' | 'en'
     showHints: boolean
     reducedMotion: boolean
     showFps: boolean
@@ -51,6 +52,7 @@ const defaults = (): GameSettings => {
       language: 'ru',
       mainMenuTheme: 'panorama',
       scale: 1,
+      positionLabels: 'auto',
       showHints: true,
       reducedMotion: false,
       showFps: false,
@@ -102,6 +104,7 @@ const load = (raw: string | null) => {
   if (!saved || (saved.version !== undefined && saved.version !== state.version)) return state
   restoreSection(state.interface, saved.interface, {
     language: ['ru', 'en'],
+    positionLabels: ['auto', 'ru', 'en'],
     mainMenuTheme: menuThemes.map(theme => theme.id),
     scale: interfaceScales,
   })

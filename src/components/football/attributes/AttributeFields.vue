@@ -7,6 +7,7 @@ import { useI18n } from 'vue-i18n'
 
 import AttributeValue from '@/components/football/attributes/AttributeValue.vue'
 import PositionEditor from '@/components/football/attributes/PositionEditor.vue'
+import ScoreValue from '@/components/football/profile/ScoreValue.vue'
 
 import { usePlayerAttributesStore } from '@/stores/football/playerAttributes'
 
@@ -216,16 +217,7 @@ watch(category, () => {
           class="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:py-2"
         >
           <span>{{ t(row.labelKey) }}</span>
-          <strong v-if="row.presentation.kind === 'exact'">
-            {{ Math.round(row.presentation.value) }}
-          </strong>
-          <strong v-else-if="row.presentation.kind === 'range'">
-            {{ row.presentation.min }}–{{ row.presentation.max }}
-          </strong>
-          <strong v-else-if="row.presentation.kind === 'description'">
-            {{ t(row.presentation.labelKey) }}
-          </strong>
-          <span v-else class="tw:text-muted">{{ t('attributeEditor.hidden') }}</span>
+          <ScoreValue class="tw:w-1/2" :value="row.presentation" :tone="row.interpretation" bar />
         </div>
       </template>
     </div>

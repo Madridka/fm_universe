@@ -10,6 +10,7 @@ import type { SavedKit } from '@/game/player/kit/kitFile'
 import type { PlayerAccessories, PlayerConfig, PlayerKit } from '@/game/player/player.config'
 
 export interface VisualProfiles {
+  seeds?: ReadonlyMap<string, number>
   appearances?: ReadonlyMap<string, AppearanceOverrides>
   equipment?: ReadonlyMap<string, { shirtName?: string; accessories?: Partial<PlayerAccessories> }>
   kits?: ReadonlyMap<string, Pick<SavedKit, 'config' | 'goalkeeper'>>
@@ -30,7 +31,7 @@ export const resolvePlayerAppearance = (
   profiles: VisualProfiles = {},
 ) => {
   const { playerId, heightCm, weightKg, appearanceProfileId, equipmentProfileId } = snapshot
-  const seed = hashSeed(playerId)
+  const seed = profiles.seeds?.get(appearanceProfileId ?? playerId) ?? hashSeed(playerId)
   const profile = profiles.appearances?.get(appearanceProfileId ?? playerId)
   const gear = profiles.equipment?.get(equipmentProfileId ?? playerId)
   const overrides: AppearanceOverrides = {

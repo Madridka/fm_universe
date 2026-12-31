@@ -9,12 +9,16 @@ import { useRoute, useRouter } from 'vue-router'
 import { useDatabaseStore } from '@/stores/football/database'
 import { usePlayerAttributesStore } from '@/stores/football/playerAttributes'
 
+import { usePositionLabels } from '@/composables/usePositionLabels'
+
 import { clubsAtDate, displayDate } from '@/components/football/display'
+import { normalizePosition } from '@/football/domain/ratings'
 
 import type { ClubId, FootballDatabase, PlayerSnapshot } from '@/football'
 
 const props = defineProps<{ db: FootballDatabase }>()
 const { t } = useI18n()
+const abbreviation = usePositionLabels()
 const route = useRoute()
 const router = useRouter()
 const { season, seasons, seasonId, point } = storeToRefs(useDatabaseStore())
@@ -49,8 +53,10 @@ const history = computed(() => {
 /** Показывает актуальное амплуа черновика, для остальных записей использует данные среза. */
 const positionOf = (snapshot: PlayerSnapshot) => {
   const current = session.value
-  if (current?.snapshot.id === snapshot.id) return current.draft.profile.primaryPosition
-  return snapshot.attributeProfile?.primaryPosition ?? snapshot.primaryPosition
+  const id = current?.snapshot.id === snapshot.id
+    ? current.draft.profile.primaryPosition
+    : snapshot.attributeProfile?.primaryPosition ?? normalizePosition(snapshot.primaryPosition)
+  return id && abbreviation(id)
 }
 
 /** Устанавливает дату по самому срезу, включая состав предыдущего сезона для новой карьеры. */

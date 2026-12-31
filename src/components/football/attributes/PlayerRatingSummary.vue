@@ -5,17 +5,23 @@ import { storeToRefs } from 'pinia'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import ScoreValue from '@/components/football/profile/ScoreValue.vue'
+
 import { usePlayerAttributesStore } from '@/stores/football/playerAttributes'
 
+import { usePositionLabels } from '@/composables/usePositionLabels'
 import { useRatingDisplay } from '@/composables/useRatingDisplay'
 
+import { ratingPreview } from '@/components/football/attributes/indicator'
 import { displayDate } from '@/components/football/display'
 import { calibrateRating } from '@/football/domain/ratings'
 
 defineProps<{ name?: string; club?: string }>()
 const { t } = useI18n()
+const abbreviation = usePositionLabels()
+const { mode } = storeToRefs(usePlayerAttributesStore())
 const { primary, session, canEdit, changed } = storeToRefs(usePlayerAttributesStore())
-const { summary, label, format } = useRatingDisplay()
+const { label, format } = useRatingDisplay()
 const profile = computed(() => session.value?.draft.profile)
 const benchmark = computed(
   () => profile.value?.referenceRating ?? session.value?.original.profile.referenceRating,
@@ -52,15 +58,13 @@ const manual = computed(() => {
           </span>
           {{ displayDate(session.snapshot.effectiveFrom) }} ·
           <strong :title="t('attributes.positions.' + primary.position)">
-            {{ primary.position }}
+            {{ abbreviation(primary.position) }}
           </strong>
         </div>
       </div>
       <div class="tw:text-right">
         <small class="tw:block tw:text-muted">{{ label }}</small>
-        <strong class="tw:text-lg tw:whitespace-nowrap tw:text-accent">
-          {{ summary(primary.performanceRange) }}
-        </strong>
+        <ScoreValue class="tw:text-lg" :value="ratingPreview(primary.performanceRange, mode)" />
       </div>
     </div>
     <div v-if="calibration" class="tw:mt-1 tw:text-xs tw:leading-normal">

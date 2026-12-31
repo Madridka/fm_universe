@@ -7,8 +7,10 @@ import { useI18n } from 'vue-i18n'
 import FootballImage from '@/components/football/FootballImage.vue'
 
 import { useCountryNames } from '@/composables/useCountryNames'
+import { usePositionLabels } from '@/composables/usePositionLabels'
 
 import { displayDate, statusNames } from '@/components/football/display'
+import { normalizePosition } from '@/football/domain/ratings'
 import { resolvePlayerPhoto } from '@/football/integration/assets'
 import { translateLabel } from '@/i18n'
 
@@ -39,6 +41,7 @@ const props = defineProps<{
 }>()
 
 const { db } = props
+const abbreviation = usePositionLabels()
 const countries = useCountryNames(db)
 const search = ref<HTMLInputElement>()
 const query = ref('')
@@ -71,6 +74,7 @@ const clubName = (row: PlayerRegistration | undefined, date: string) => {
 /** Собирает строку игрока на дату с регистрацией и источником. */
 const playerAt = (player: PlayerIdentity, date: string) => {
   const snapshot = db.getPlayerSnapshot(player.id, date)
+  const position = normalizePosition(snapshot?.primaryPosition)
   const registration = db.getPlayerRegistration(player.id, date)
   const source = snapshot?.sourceMetadata ?? registration?.sourceMetadata ?? db.data.sourceMetadata
   const seasonId = snapshot?.seasonId ?? registration?.seasonId
@@ -82,7 +86,7 @@ const playerAt = (player: PlayerIdentity, date: string) => {
     age: db.getPlayerAgeAtDate(player.id, date),
     club: clubName(registration, date),
     number: registration?.shirtNumber,
-    position: snapshot?.primaryPosition ?? snapshot?.positions.join(', '),
+    position: position ? abbreviation(position) : snapshot?.positions.join(', '),
     photo: resolvePlayerPhoto(player, snapshot),
     status:
       snapshot || registration

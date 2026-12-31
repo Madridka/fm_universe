@@ -44,7 +44,7 @@ watchEffect(() => {
 
 /** Собирает доступные команды с учётом страницы и направления навигации темы. */
 const hints = computed(() => {
-  if (route.name === 'football-database') return [...shellHints(), ...databaseHints]
+  if (route.name === 'football-players' || route.name === 'football-database') return [...shellHints(), ...databaseHints]
   const theme = menuThemes.find(item => item.id === settings.interface.mainMenuTheme)
   return shellHints(
     route.name === 'menu' ? theme?.orientation === 'horizontal' : undefined,

@@ -27,6 +27,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: pages.settings },
   },
   {
+    path: '/football/players/:playerId?',
+    name: 'football-players',
+    component: () => import('@/views/football/PlayerProfileView.vue'),
+    meta: { title: pages.database },
+  },
+  {
     path: '/laboratory/football-database',
     name: 'football-database',
     component: () => import('@/views/football/FootballDatabaseView.vue'),

@@ -51,6 +51,10 @@ onMounted(() => {
       <RouterLink class="jump tw:mr-auto" :to="{ name: 'football-database' }">
         {{ t('attributeEditor.back') }}
       </RouterLink>
+      <RouterLink v-if="session" class="jump" :to="{ name: 'football-players',
+        params: { playerId: session.snapshot.playerId }, query: { snapshot: session.snapshot.id } }">
+        {{ t('profile.open') }}
+      </RouterLink>
       <label>
         {{ t('attributeEditor.visibility') }}
         <select v-model="mode">

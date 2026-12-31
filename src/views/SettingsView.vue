@@ -3,6 +3,7 @@
 
 import { storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import PageLayout from '@/components/layout/PageLayout.vue'
 import ControlsSettings from '@/components/settings/ControlsSettings.vue'
@@ -34,6 +35,7 @@ const reset = () => {
 
 const tabs = Object.keys(text.tabs) as Tab[]
 const tab = ref<Tab>('interface')
+const { t } = useI18n()
 const settings = useSettingsStore()
 const { interface: ui, graphics, developer } = storeToRefs(settings)
 const { active, supported, toggle, error } = useFullscreen()
@@ -97,6 +99,14 @@ const moveTab = (step: number) => {
             <select v-model="ui.scale">
               <option v-for="scale in interfaceScales" :key="scale" :value="scale">
                 {{ Math.round(scale * 100) }}%
+              </option>
+            </select>
+          </label>
+          <label class="row">
+            {{ t('profile.labels') }}
+            <select v-model="ui.positionLabels">
+              <option v-for="id in ['auto', 'ru', 'en']" :key="id" :value="id">
+                {{ t('profile.' + id) }}
               </option>
             </select>
           </label>
@@ -172,7 +182,6 @@ const moveTab = (step: number) => {
             <span aria-hidden="true">→</span>
           </RouterLink>
           <RouterLink
-            v-if="development || developer.showTools"
             class="row laboratory"
             :to="{ name: 'football-database' }"
           >

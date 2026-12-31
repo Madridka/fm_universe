@@ -8,6 +8,8 @@ import AttributeValue from '@/components/football/attributes/AttributeValue.vue'
 
 import { usePlayerAttributesStore } from '@/stores/football/playerAttributes'
 
+import { usePositionLabels } from '@/composables/usePositionLabels'
+
 import { RATED_POSITIONS, RELATED_POSITIONS } from '@/football/domain/ratings'
 
 import type { PlayingPosition } from '@/football/domain/ratings'
@@ -32,6 +34,7 @@ const PITCH_POINTS = {
 } satisfies Record<PlayingPosition, [number, number]>
 
 const { t } = useI18n()
+const abbreviation = usePositionLabels()
 const editor = usePlayerAttributesStore()
 const { primary, selected, position, assessments, session, canEdit } = storeToRefs(editor)
 
@@ -60,7 +63,7 @@ const changeExperience = (value?: number) => {
         {{ t('attributeEditor.availability.PRIMARY') }}
         <select :value="primary.position" @change="changePrimary">
           <option v-for="code in RATED_POSITIONS" :key="code" :value="code">
-            {{ code }} · {{ t('attributes.positions.' + code) }}
+            {{ abbreviation(code) }} · {{ t('attributes.positions.' + code) }}
           </option>
         </select>
       </label>
@@ -87,12 +90,12 @@ const changeExperience = (value?: number) => {
         "
         @click="position = row.position"
       >
-        {{ row.position }}
+        {{ abbreviation(row.position) }}
         <strong>{{ Math.round(row.positionalRating) }}</strong>
       </button>
     </div>
     <div class="tw:mt-2 tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
-      <strong>{{ selected.position }} · {{ t('attributes.positions.' + selected.position) }}</strong>
+      <strong>{{ abbreviation(selected.position) }} · {{ t('attributes.positions.' + selected.position) }}</strong>
       <label v-if="selected.position !== primary.position">
         <input
           type="checkbox"
@@ -113,11 +116,11 @@ const changeExperience = (value?: number) => {
     />
     <p>
       {{ t('attributeEditor.secondaryList') }} ·
-      {{ session.draft.profile.secondaryPositions?.join(', ') || t('attributeEditor.none') }}
+      {{ session.draft.profile.secondaryPositions?.map(abbreviation).join(', ') || t('attributeEditor.none') }}
     </p>
     <p :title="t('attributeEditor.relatedHint')">
-      {{ t('attributeEditor.neighbours', { code: primary.position }) }} ·
-      {{ RELATED_POSITIONS[primary.position].join(', ') || t('attributeEditor.none') }}
+      {{ t('attributeEditor.neighbours', { code: abbreviation(primary.position) }) }} ·
+      {{ RELATED_POSITIONS[primary.position].map(abbreviation).join(', ') || t('attributeEditor.none') }}
     </p>
   </div>
 </template>

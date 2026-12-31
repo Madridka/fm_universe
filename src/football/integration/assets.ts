@@ -28,7 +28,8 @@ export const resolvePlayerPhoto = (
   const words = player.displayName.trim().normalize('NFC').split(/\s+/u)
   const initials = words.length > 1 ? [words[0], words[words.length - 1]] : words
   return {
-    path: resolveFootballAsset('players', snapshot?.photoAssetId ?? player.photoAssetId, assets),
+    path: resolveFootballAsset('players', snapshot?.photoAssetId, assets) ??
+      resolveFootballAsset('players', player.photoAssetId, assets),
     fallback:
       initials
         .map(word => Array.from(word)[0])

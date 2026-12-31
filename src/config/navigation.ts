@@ -64,6 +64,12 @@ export const navigation = {
 
 const databaseCommands: Gesture[] = [
   {
+    gesture: '↑ / ↓',
+    category: 'Лаборатория',
+    label: controlsRu.select,
+    description: controlsRu.rosterMove,
+  },
+  {
     gesture: 'Ctrl + K',
     category: 'Лаборатория',
     label: controlsRu.playerSearch,

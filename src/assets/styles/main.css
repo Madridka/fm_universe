@@ -8,6 +8,9 @@
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-xl: 12px;
+  --color-football: var(--fm-bg);
+  --color-raised: var(--fm-raised);
+  --color-highlight: var(--fm-cyan);
   --color-surface: var(--surface);
   --color-line: var(--line);
   --color-accent: var(--accent);

@@ -5,11 +5,14 @@ import { storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import ScoreValue from '@/components/football/profile/ScoreValue.vue'
+
 import { usePlayerAttributesStore } from '@/stores/football/playerAttributes'
 
+import { usePositionLabels } from '@/composables/usePositionLabels'
 import { useRatingDisplay } from '@/composables/useRatingDisplay'
 
-import { attributeColor } from '@/components/football/attributes/indicator'
+import { attributeColor, ratingPreview } from '@/components/football/attributes/indicator'
 import { ATTRIBUTES, createCurrentState } from '@/football/domain/attributes'
 import { getRatingBreakdown, RATING_GROUPS, RATING_VERSION } from '@/football/domain/ratings'
 
@@ -18,6 +21,8 @@ import type { PositionAvailability } from '@/football/domain/ratings'
 const POSITION_ORDER: PositionAvailability[] = ['PRIMARY', 'SECONDARY', 'RELATED', 'UNFAMILIAR']
 const NEUTRAL = createCurrentState()
 const { t } = useI18n()
+const abbreviation = usePositionLabels()
+const { mode } = storeToRefs(usePlayerAttributesStore())
 const { position, canEdit, selected, session, assessments } = storeToRefs(usePlayerAttributesStore())
 const { format, summary, label, range } = useRatingDisplay()
 const showAll = ref(false)
@@ -63,16 +68,16 @@ const causes = computed(() => {
           :title="t('attributes.positions.' + item.position)"
           @click="position = item.position"
         >
-          {{ item.position }}
+          {{ abbreviation(item.position) }}
           <strong v-if="canEdit" :style="{ color: attributeColor(item.positionalRating) }">
             {{ Math.round(item.positionalRating) }}
           </strong>
-          <span v-else>{{ summary(item.performanceRange) }}</span>
+          <ScoreValue v-else :value="ratingPreview(item.performanceRange, mode)" />
         </button>
       </div>
     </div>
     <div class="tw:mt-3 tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-1">
-      <h3>{{ selected.position }} · {{ t('attributes.positions.' + selected.position) }}</h3>
+      <h3>{{ abbreviation(selected.position) }} · {{ t('attributes.positions.' + selected.position) }}</h3>
       <strong v-if="details" class="tw:text-lg tw:text-accent">
         {{ t('attributeEditor.ovr', { value: format.format(details.positionalRating) }) }}
       </strong>
