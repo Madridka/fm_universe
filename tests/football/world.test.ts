@@ -11,6 +11,7 @@ import {
   replaceWorldPlayerProfile,
   setPlayerChemistry,
 } from '@/football'
+import { createDefaultProfile } from '@/football/domain/attributes'
 
 import type { WorldConfig } from '@/football'
 
@@ -98,6 +99,9 @@ test('Изменения профиля, навыков и состояния н
   const history = db.getPlayerSnapshotById(player.playerSnapshotId)!.attributeProfile!
   expect(player.attributeProfile).toEqual(history)
   expect(player.attributeProfile.abilities).not.toBe(history.abilities)
+  expect(player.attributeProfile.positionFamiliarity).not.toBe(history.positionFamiliarity)
+  expect(player.attributeProfile.secondaryPositions).not.toBe(history.secondaryPositions)
+  expect(player.attributeProfile.referenceRating).not.toBe(history.referenceRating)
   const original = JSON.stringify(peer)
   player.attributeProfile.abilities.shortPassing = 65.5
   player.attributeProfile.tendencies.riskTaking = 12
@@ -114,6 +118,31 @@ test('Изменения профиля, навыков и состояния н
   const invalid = { ...player.currentState, energy: 101 }
   expect(() => replaceWorldPlayerProfile(a, player.id, history, invalid)).toThrow()
   expect(player).toEqual(peer)
+})
+
+test('Перенос черновика меняет позицию выбранного экземпляра и поддерживает документы v1', () => {
+  const world = createGameWorld(db, clash)
+  const [first, second] = world.players
+  setPlayerChemistry(world, first.id, second.id, 64)
+  const legacy = createDefaultProfile()
+  legacy.version = 1
+  legacy.source = 'HISTORICAL'
+  legacy.abilities.sprintSpeed = 69.25
+  const oldPosition = first.primaryPosition
+  replaceWorldPlayerProfile(world, first.id, legacy, first.currentState)
+  expect(first.attributeProfile.version).toBe(2)
+  expect(first.attributeProfile.primaryPosition).toBe(oldPosition)
+  expect(first.attributeProfile.abilities).toEqual(legacy.abilities)
+  expect(legacy.primaryPosition).toBeUndefined()
+  const draft = createDefaultProfile()
+  draft.primaryPosition = 'AM'
+  draft.positionFamiliarity = { AM: 0, CM: 95 }
+  replaceWorldPlayerProfile(world, first.id, draft, first.currentState)
+  draft.positionFamiliarity.AM = 100
+  expect(first.primaryPosition).toBe('AM')
+  expect(first.attributeProfile.primaryPosition).toBe('AM')
+  expect(first.attributeProfile.positionFamiliarity?.AM).toBe(0)
+  expect(getPlayerChemistry(world, first.id, second.id)).toBe(64)
 })
 
 test('Сыгранность различает экземпляры, ноль и отсутствие связи', () => {

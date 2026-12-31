@@ -2,6 +2,8 @@ import { uefaReport } from '@/data/football/historical/cuts'
 
 import type { Cut } from '@/data/football/historical/cuts'
 
+export { historicalProfiles } from '@/data/football/profiles/2013-14'
+
 export default [
   {
     id: 'snapshot-2014-final',

@@ -20,8 +20,10 @@ import type {
 export const createWorldPlayerAttributes = (db: FootballDatabase, snapshot: PlayerSnapshot) => {
   // Возраст для исторической оценки относится к срезу, даже если карьера началась позже.
   const age = db.getPlayerAgeAtDate(snapshot.playerId, snapshot.effectiveFrom)
+  const attributeProfile = resolvePlayerProfile(snapshot, age)
   return {
-    attributeProfile: resolvePlayerProfile(snapshot, age),
+    attributeProfile,
+    primaryPosition: attributeProfile.primaryPosition,
     currentState: createCurrentState(),
   }
 }
@@ -108,7 +110,6 @@ export const createGameWorld = (db: FootballDatabase, config: WorldConfig): Game
         })
       identities.add(player.id)
       const age = db.getPlayerAgeAtDate(player.id, mode === 'evolutions' ? cut.date : startDate)
-      const primaryPosition = state.primaryPosition ?? state.positions[0]
       players.push({
         id: worldPlayerId(state.id, cut.date),
         playerId: player.id,
@@ -117,7 +118,6 @@ export const createGameWorld = (db: FootballDatabase, config: WorldConfig): Game
         clubId: instance.id,
         ...createWorldPlayerAttributes(db, state),
         ...(age !== undefined && { ageAtStart: age }),
-        ...(primaryPosition && { primaryPosition }),
         ...(registration.squadType && { squadType: registration.squadType }),
         ...(registration.shirtNumber !== undefined && { shirtNumber: registration.shirtNumber }),
       })

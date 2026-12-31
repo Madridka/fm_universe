@@ -5,6 +5,7 @@ import { players } from '@/data/football/players'
 import { edition } from '@/data/football/sources'
 
 import type { Cut } from '@/data/football/historical/cuts'
+import type { HistoricalProfiles } from '@/data/football/profiles/createHistoricalProfiles'
 import type {
   CompetitionId,
   CompetitionSeason,
@@ -17,7 +18,7 @@ interface SeasonPack {
   season: Omit<Season, 'availableDataSnapshots'>
   competitions: CompetitionId[]
   dependencies?: SeasonId[]
-  load: () => Promise<{ default: Cut[] }>
+  load: () => Promise<{ default: Cut[]; historicalProfiles?: HistoricalProfiles }>
 }
 
 // Общие границы только для имеющихся европейских наборов. Для календарной
@@ -72,7 +73,8 @@ const packs: SeasonPack[] = [
 /** Загружает данные одного сезона. */
 const loadSeason = async (pack: SeasonPack) => {
   const { id } = pack.season
-  const history = readCuts(id, (await pack.load()).default)
+  const { default: cuts, historicalProfiles } = await pack.load()
+  const history = readCuts(id, cuts, historicalProfiles)
   const competitionSeasons = pack.competitions.map((competitionId): CompetitionSeason => ({
     id: `competition-season-${id}-${competitionId}`,
     seasonId: id,
@@ -99,7 +101,7 @@ export const loadFootballData = async (seasonIds?: readonly SeasonId[]): Promise
     .sort((a, b) => a.date.localeCompare(b.date))
   return {
     schemaVersion: 1,
-    contentVersion: '2026.12.30.1',
+    contentVersion: '2026.12.30.2',
     sourceMetadata: edition,
     countries,
     competitions,

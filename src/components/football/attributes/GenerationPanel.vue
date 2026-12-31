@@ -21,19 +21,23 @@ const { t } = useI18n()
 const editor = usePlayerAttributesStore()
 const { session } = storeToRefs(editor)
 const generation = props.profile.generation
-const archetype = ref(generation?.archetype ?? defaultArchetype(props.primary))
+const archetype = ref(
+  props.profile.archetype ?? generation?.archetype ?? defaultArchetype(props.primary),
+)
 const target = ref(generation?.targetRating ?? Math.round(props.rating))
 const seed = ref(generation?.seed ?? 12345)
 
 watch(
   [
+    () => props.primary,
+    () => props.profile.archetype,
     () => props.profile.generation?.archetype,
     () => props.profile.generation?.seed,
     () => props.profile.generation?.targetRating,
   ],
   () => {
     const meta = props.profile.generation
-    archetype.value = meta?.archetype ?? defaultArchetype(props.primary)
+    archetype.value = props.profile.archetype ?? meta?.archetype ?? defaultArchetype(props.primary)
     seed.value = meta?.seed ?? 12345
     target.value = meta?.targetRating ?? Math.round(props.rating)
   },
@@ -55,7 +59,7 @@ watch(
         {{ t('attributeEditor.seed') }}
         <input v-model.number="seed" type="number" min="0" max="4294967295" step="1" required />
       </label>
-      <label>
+      <label :title="t('attributeEditor.targetHint')">
         {{ t('attributeEditor.target') }}
         <input v-model.number="target" type="number" min="1" max="100" step="any" required />
       </label>

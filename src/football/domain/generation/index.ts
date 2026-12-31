@@ -4,8 +4,8 @@ import {
   ATTRIBUTE_MAX,
   ATTRIBUTE_MIN,
   ATTRIBUTES,
-  clonePlayerProfile,
   createDefaultProfile,
+  GENERATION_KINDS,
   isAttributeValue,
   isPlayerAttributeEstimates,
   isPlayerAttributeProfile,
@@ -14,26 +14,40 @@ import {
   SPECIAL_SKILLS,
   TENDENCY_IDS,
 } from '@/football/domain/attributes'
+import { containsDate } from '@/football/domain/calendar'
 import { FootballError } from '@/football/domain/errors'
 import { ARCHETYPES } from '@/football/domain/generation/archetypes'
+import {
+  chooseGenerationPosition,
+  estimateStartingLevel,
+  getSnapshotPosition,
+  withProfilePositions,
+} from '@/football/domain/generation/selection'
 import { positions } from '@/football/domain/history'
 import {
-  calculatePositionRating,
+  calculateAbilityRating,
   getRatingBreakdown,
+  isPlayingPosition,
   normalizePosition,
 } from '@/football/domain/ratings'
 
 import { hashSeed, seededRandom } from '@/utils/random'
 
-import type { AbilityId, AttributeId, PlayerAttributeProfile } from '@/football/domain/attributes'
+import type {
+  AbilityId,
+  AttributeId,
+  GenerationKind,
+  PlayerAttributeProfile,
+} from '@/football/domain/attributes'
 import type { ArchetypeId } from '@/football/domain/generation/archetypes'
 import type { PlayerSnapshot, Position } from '@/football/domain/history'
 import type { PlayerId } from '@/football/domain/identity'
 import type { RatedPosition } from '@/football/domain/ratings'
 
 export * from '@/football/domain/generation/archetypes'
+export { withProfilePositions }
 
-export const GENERATOR_VERSION = 1
+export const GENERATOR_VERSION = 2
 const RATING_TOLERANCE = 1e-8
 const DEFAULT_ARCHETYPES = {
   GK: 'balancedGoalkeeper',
@@ -63,7 +77,8 @@ export interface PlayerGenerationInput {
   targetRating: number
   archetype?: ArchetypeId
   overrides?: Partial<Record<AttributeId, number>>
-  /** Только для вымышленных игроков допустим случайный психологический портрет. */
+  kind?: GenerationKind
+  /** Старый параметр генератора 5.1. Явно указанный kind имеет приоритет. */
   fictional?: boolean
 }
 
@@ -73,9 +88,8 @@ export interface PlayerGenerationResult {
   warning?: 'targetUnreachable'
 }
 
-/** Выбирает начальный шаблон с учётом общих обозначений исторических позиций. */
-export const defaultArchetype = (position: Position): ArchetypeId =>
-  DEFAULT_ARCHETYPES[normalizePosition(position)]
+/** Выбирает шаблон для уже определённой позиции на поле. */
+export const defaultArchetype = (position: RatedPosition): ArchetypeId => DEFAULT_ARCHETYPES[position]
 
 /** Ограничивает только синтезируемые значения. Ручные данные проходят строгую проверку. */
 const clamp = (value: number) => Math.min(ATTRIBUTE_MAX, Math.max(ATTRIBUTE_MIN, value))
@@ -85,6 +99,7 @@ const validateInput = (input: PlayerGenerationInput) => {
   const { age, heightCm, weightKg, seed, targetRating, position, archetype } = input
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new RangeError('seed')
   if (!positions.includes(position)) throw new RangeError('position')
+  if (input.kind !== undefined && !GENERATION_KINDS.includes(input.kind)) throw new RangeError('kind')
   if (!isAttributeValue(targetRating)) throw new RangeError('targetRating')
   if (age !== undefined && (!Number.isInteger(age) || age < 0)) throw new RangeError('age')
   for (const [field, value] of Object.entries({ heightCm, weightKg })) {
@@ -137,7 +152,7 @@ const fitRating = (
 ) => {
   const breakdown = getRatingBreakdown(profile, position)
   const unlocked = breakdown.entries.filter(({ id }) => overrides[id] === undefined)
-  let rating = breakdown.rating
+  let rating = breakdown.abilityRating
   for (let step = 0; step < unlocked.length; step++) {
     const gap = target - rating
     if (Math.abs(gap) <= RATING_TOLERANCE) break
@@ -147,7 +162,7 @@ const fitRating = (
     const available = free.reduce((sum, entry) => sum + entry.weight, 0)
     const delta = (gap * breakdown.totalWeight) / available
     for (const { id } of free) profile.abilities[id] = clamp(profile.abilities[id] + delta)
-    rating = calculatePositionRating(profile, position)
+    rating = calculateAbilityRating(profile, position)
   }
   return rating
 }
@@ -156,11 +171,15 @@ const fitRating = (
 export const generatePlayerAttributes = (input: PlayerGenerationInput): PlayerGenerationResult => {
   validateInput(input)
   const { playerId, seed, targetRating, age, overrides = {} } = input
-  const position = normalizePosition(input.position)
+  const position = chooseGenerationPosition(input.position, seed, input.archetype, overrides)
   const archetype = input.archetype ?? defaultArchetype(position)
+  const kind = input.kind ?? (input.fictional ? 'FICTIONAL' : 'REAL')
   const template = ARCHETYPES[archetype]
   const random = seededRandom((seed ^ hashSeed(playerId) ^ GENERATOR_VERSION) >>> 0)
   const profile = createDefaultProfile()
+  profile.primaryPosition = position
+  profile.positionFamiliarity = { [position]: 100 }
+  profile.archetype = archetype
   profile.source = 'GENERATED'
   profile.sources = { weakFootAbility: 'DEFAULT', potential: 'ESTIMATED' }
   const offsets = initialOffsets(input)
@@ -182,7 +201,7 @@ export const generatePlayerAttributes = (input: PlayerGenerationInput): PlayerGe
     profile.tendencies[id] = clamp(base + (random() * 2 - 1) * template.variation)
   }
   for (const id of PERSONALITY_IDS) {
-    if (input.fictional)
+    if (kind === 'FICTIONAL')
       profile.personality[id] = clamp(ATTRIBUTES[id].defaultValue + random() * 30 - 15)
     else profile.sources[id] = 'DEFAULT'
   }
@@ -207,6 +226,8 @@ export const generatePlayerAttributes = (input: PlayerGenerationInput): PlayerGe
   }
   profile.generation = {
     generatorVersion: GENERATOR_VERSION,
+    kind,
+    incomplete: false,
     archetype,
     seed,
     targetRating,
@@ -218,35 +239,66 @@ export const generatePlayerAttributes = (input: PlayerGenerationInput): PlayerGe
     : { profile, actualRating }
 }
 
-/** Копирует сведения выбранного периода или строит предварительную оценку по ID среза. */
-export const resolvePlayerProfile = (
-  snapshot: PlayerSnapshot,
-  age?: number,
-): PlayerAttributeProfile => {
+/** Берёт данные только выбранного периода. Готовый профиль не участвует в калибровке генератора. */
+export const resolvePlayerProfile = (snapshot: PlayerSnapshot, age?: number) => {
   const { attributeProfile, attributeEstimates } = snapshot
   if (
     (attributeProfile !== undefined && !isPlayerAttributeProfile(attributeProfile)) ||
-    (attributeEstimates !== undefined &&
-      (attributeProfile !== undefined || !isPlayerAttributeEstimates(attributeEstimates)))
+    (attributeEstimates !== undefined && !isPlayerAttributeEstimates(attributeEstimates))
   )
     throw new FootballError('invalidAttributes', 'Некорректный профиль характеристик игрока.', {})
-  if (attributeProfile) return clonePlayerProfile(attributeProfile)
-  const seed = hashSeed(snapshot.id)
-  const { profile } = generatePlayerAttributes({
-    playerId: snapshot.playerId,
-    position: normalizePosition(snapshot.primaryPosition ?? snapshot.positions[0]),
-    age,
-    heightCm: snapshot.heightCm,
-    weightKg: snapshot.weightKg,
-    seed,
-    targetRating: attributeEstimates?.targetRating ?? 65 + (seed % 11),
-    archetype: attributeEstimates?.archetype,
-    overrides: attributeEstimates?.values,
-  })
-  if (attributeEstimates) {
-    for (const id of ATTRIBUTE_IDS) {
-      if (attributeEstimates.values[id] !== undefined) profile.sources[id] = 'ESTIMATED'
+  if (attributeProfile) return withProfilePositions(attributeProfile, snapshot)
+  const { baseProfile, measurements, values, archetype, referenceRating } = attributeEstimates ?? {}
+  const known = { ...values, ...measurements }
+  let profile: PlayerAttributeProfile
+  if (
+    baseProfile &&
+    baseProfile.playerId === snapshot.playerId &&
+    containsDate(snapshot.effectiveFrom, baseProfile.effectiveFrom, baseProfile.effectiveTo)
+  ) {
+    profile = withProfilePositions(baseProfile.profile, snapshot)
+    const explicit =
+      normalizePosition(snapshot.primaryPosition) ??
+      snapshot.positions.map(normalizePosition).find(isPlayingPosition)
+    if (explicit && explicit !== profile.primaryPosition) {
+      profile.primaryPosition = explicit
+      profile.positionFamiliarity = { ...profile.positionFamiliarity, [explicit]: 100 }
+    }
+  } else {
+    const position = getSnapshotPosition(snapshot, known, archetype)
+    const { targetRating, neutralFallback } = estimateStartingLevel(
+      position,
+      attributeEstimates,
+      known,
+    )
+    profile = generatePlayerAttributes({
+      playerId: snapshot.playerId,
+      position,
+      age,
+      heightCm: snapshot.heightCm,
+      weightKg: snapshot.weightKg,
+      seed: hashSeed(snapshot.id),
+      targetRating,
+      archetype,
+      overrides: known,
+      kind: 'REAL',
+    }).profile
+    if (profile.generation) {
+      profile.generation.incomplete = true
+      profile.generation.neutralFallback = neutralFallback
     }
   }
-  return profile
+  if (archetype) profile.archetype = archetype
+  if (referenceRating !== undefined)
+    profile.referenceRating = Array.isArray(referenceRating) ? [...referenceRating] : referenceRating
+  for (const id of ATTRIBUTE_IDS) {
+    const value = known[id]
+    if (value === undefined) continue
+    const measured = measurements && Object.hasOwn(measurements, id)
+    setAttribute(profile, id, value, measured ? 'VERIFIED_MEASUREMENT' : 'ESTIMATED')
+  }
+  const alternatives = snapshot.positions.map(normalizePosition).filter(isPlayingPosition)
+  if (alternatives.length > 1)
+    profile.secondaryPositions = [...new Set(alternatives)].filter(p => p !== profile.primaryPosition)
+  return withProfilePositions(profile, snapshot)
 }

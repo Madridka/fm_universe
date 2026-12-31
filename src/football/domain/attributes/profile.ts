@@ -8,6 +8,7 @@ import {
 } from '@/football/domain/attributes/registry'
 
 import type {
+  AbilityId,
   AttributeId,
   PersonalityId,
   PlayerAbilities,
@@ -17,12 +18,15 @@ import type {
   TendencyId,
 } from '@/football/domain/attributes/registry'
 import type { ArchetypeId } from '@/football/domain/generation/archetypes'
+import type { PlayerId } from '@/football/domain/identity'
+import type { PlayingPosition } from '@/football/domain/ratings/positions'
 
 export const ATTRIBUTE_SOURCES = [
   'DEFAULT',
   'MANUAL',
   'VERIFIED_MEASUREMENT',
   'ESTIMATED',
+  'HISTORICAL',
   'GENERATED',
   'TEMPLATE',
   'TEST_FIXTURE',
@@ -36,6 +40,20 @@ export const POTENTIAL_IDS = [
   'confidence',
 ] as const
 export type PlayerPotential = Record<(typeof POTENTIAL_IDS)[number], number>
+export const PROFILE_VERSION = 2
+export type ReferenceRating = number | [number, number]
+export const GENERATION_KINDS = ['REAL', 'FICTIONAL', 'LABORATORY'] as const
+export type GenerationKind = (typeof GENERATION_KINDS)[number]
+export const SQUAD_STATUSES = [
+  'YOUTH',
+  'PROSPECT',
+  'RESERVE',
+  'ROTATION',
+  'REGULAR',
+  'IMPORTANT',
+  'KEY_PLAYER',
+] as const
+export type SquadStatus = (typeof SQUAD_STATUSES)[number]
 export type DevelopmentArea =
   | 'speed'
   | 'strength'
@@ -50,6 +68,11 @@ export interface ProfileGeneration {
   archetype: ArchetypeId
   seed: number
   generatorVersion: number
+  /** В версии 1 тип генерации и полнота исходных сведений не записывались. */
+  kind?: GenerationKind
+  incomplete?: boolean
+  /** Уровень выбран нейтрально из-за отсутствия данных для оценки силы. */
+  neutralFallback?: boolean
   targetRating: number
   overrides: Partial<Record<AttributeId, number>>
 }
@@ -58,12 +81,34 @@ export interface ProfileGeneration {
 export interface PlayerAttributeEstimates {
   readonly archetype?: ArchetypeId
   readonly targetRating?: number
-  readonly values: Readonly<Partial<Record<AttributeId, number>>>
+  readonly referenceRating?: ReferenceRating
+  readonly squadStatus?: SquadStatus
+  /** Уровни клуба, соревнования и выступлений на шкале 1–100, доля минут в процентах. */
+  readonly clubLevel?: number
+  readonly competitionLevel?: number
+  readonly performanceEstimate?: number
+  readonly minutesShare?: number
+  /** Подтверждённые сведения, уже приведённые к игровой шкале способностей. */
+  readonly measurements?: Readonly<Partial<Record<AbilityId, number>>>
+  /** Базовый профиль применим только к указанному игроку внутри полуинтервала дат. */
+  readonly baseProfile?: {
+    readonly playerId: PlayerId
+    readonly effectiveFrom: string
+    readonly effectiveTo: string
+    readonly profile: PlayerAttributeProfile
+  }
+  readonly values?: Readonly<Partial<Record<AttributeId, number>>>
 }
 
 /** Версия данных игрока. Сведения о происхождении хранятся только для исключений из source. */
 export interface PlayerAttributeProfile {
-  version: 1
+  version: 1 | typeof PROFILE_VERSION
+  primaryPosition?: PlayingPosition
+  secondaryPositions?: PlayingPosition[]
+  positionFamiliarity?: Partial<Record<PlayingPosition, number>>
+  referenceRating?: ReferenceRating
+  archetype?: ArchetypeId
+  reputation?: number
   abilities: PlayerAbilities
   tendencies: PlayerTendencies
   personality: PlayerPersonality
@@ -120,7 +165,7 @@ const defaults = <T extends AttributeId>(ids: readonly T[]) =>
 
 /** Возвращает профиль без утверждений о реальных способностях или прогнозе развития. */
 export const createDefaultProfile = (): PlayerAttributeProfile => ({
-  version: 1,
+  version: PROFILE_VERSION,
   abilities: defaults(ABILITY_IDS),
   tendencies: defaults(TENDENCY_IDS),
   personality: defaults(PERSONALITY_IDS),
@@ -145,6 +190,9 @@ export const clonePlayerProfile = (profile: PlayerAttributeProfile): PlayerAttri
   if (profile.generation) {
     copy.generation = { ...profile.generation, overrides: { ...profile.generation.overrides } }
   }
+  if (profile.secondaryPositions) copy.secondaryPositions = [...profile.secondaryPositions]
+  if (profile.positionFamiliarity) copy.positionFamiliarity = { ...profile.positionFamiliarity }
+  if (Array.isArray(profile.referenceRating)) copy.referenceRating = [...profile.referenceRating]
   return copy
 }
 

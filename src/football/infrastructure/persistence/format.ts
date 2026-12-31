@@ -10,14 +10,17 @@ import {
   isPercentage,
   isPlayerAttributeProfile,
   isPlayerCurrentState,
+  PROFILE_VERSION,
 } from '@/football/domain/attributes'
 import { FootballError } from '@/football/domain/errors'
+import { withProfilePositions } from '@/football/domain/generation'
+import { isPlayingPosition, RATING_VERSION } from '@/football/domain/ratings'
 import { createWorldPlayerAttributes } from '@/football/world/creation'
 
 import type { FootballDatabase } from '@/football/database/repository'
 import type { GameWorld, PlayerSnapshot, PlayerSnapshotId } from '@/football/domain'
 
-export const saveVersion = 2
+export const saveVersion = 3
 
 // В старой редакции этих срезов не было. Её миры сохраняют исходную версию и прежний состав.
 const ADDED_SNAPSHOTS = new Set<PlayerSnapshotId>([
@@ -82,18 +85,21 @@ const checkChemistry = (links: unknown, members: Set<string>) => {
 
 // Проверяем только исходные ссылки и форму данных. Значения изменяемых полей
 // (включая клуб игрока) берутся из файла даже при переходе в следующий сезон.
-/** Проверяет мир и при чтении v1 дополняет только разобранную в памяти копию. */
+/** Проверяет мир и при чтении старой версии дополняет только разобранную в памяти копию. */
 const checkWorld: (
   world: unknown,
   db: FootballDatabase,
-  migrate?: boolean,
-) => asserts world is GameWorld = (world, db, migrate = false) => {
+  version?: number,
+) => asserts world is GameWorld = (world, db, version = saveVersion) => {
   requireValue(record(world), 'world')
-  const previousEdition =
-    world.contentVersion === '2026.12.29.1' && db.data.contentVersion === '2026.12.30.1'
+  const originalRoster =
+    world.contentVersion === '2026.12.29.1' &&
+    ['2026.12.30.1', '2026.12.30.2'].includes(db.data.contentVersion)
+  const previousProfiles =
+    world.contentVersion === '2026.12.30.1' && db.data.contentVersion === '2026.12.30.2'
   if (
     world.schemaVersion !== db.data.schemaVersion ||
-    (!previousEdition && world.contentVersion !== db.data.contentVersion)
+    (!originalRoster && !previousProfiles && world.contentVersion !== db.data.contentVersion)
   ) {
     throw new FootballError(
       'databaseVersion',
@@ -163,7 +169,7 @@ const checkWorld: (
     for (const row of db.getClubSquadAtDate(club.clubId, cut.date)) {
       const playerState = db.getPlayerSnapshot(row.playerId, cut.date)
       requireValue(playerState, 'playerSnapshotId')
-      if (previousEdition && ADDED_SNAPSHOTS.has(playerState.id)) continue
+      if (originalRoster && ADDED_SNAPSHOTS.has(playerState.id)) continue
       const ageAtStart = db.getPlayerAgeAtDate(
         row.playerId,
         world.mode === 'evolutions' ? cut.date : world.startDate,
@@ -204,16 +210,39 @@ const checkWorld: (
       numbers.add(key)
     }
     requireValue(position === undefined || oneOf(positions, position), 'primaryPosition')
-    if (migrate && player.attributeProfile === undefined && player.currentState === undefined) {
+    if (version === 1 && player.attributeProfile === undefined && player.currentState === undefined)
       Object.assign(player, createWorldPlayerAttributes(db, origin.state))
-      const primary = origin.state.primaryPosition ?? origin.state.positions[0]
-      if (position === undefined && primary) player.primaryPosition = primary
-    }
-    requireValue(isPlayerAttributeProfile(player.attributeProfile), 'players.attributeProfile')
+    const profile = player.attributeProfile
+    requireValue(isPlayerAttributeProfile(profile), 'players.attributeProfile')
     requireValue(isPlayerCurrentState(player.currentState), 'players.currentState')
+    if (version < saveVersion) {
+      const copy = withProfilePositions(profile, origin.state)
+      const legacy = position === 'CF' ? 'ST' : position
+      if (
+        (version === 1 || !profile.primaryPosition) &&
+        isPlayingPosition(legacy) &&
+        legacy !== copy.primaryPosition
+      ) {
+        copy.primaryPosition = legacy
+        if (copy.secondaryPositions)
+          copy.secondaryPositions = copy.secondaryPositions.filter(key => key !== legacy)
+        copy.positionFamiliarity = {
+          ...copy.positionFamiliarity,
+          [legacy]: profile.positionFamiliarity?.[legacy] ?? 100,
+        }
+      }
+      player.attributeProfile = copy
+      player.primaryPosition = copy.primaryPosition
+    } else {
+      requireValue(profile.version === PROFILE_VERSION, 'players.attributeProfile.version')
+      requireValue(
+        isPlayingPosition(position) && position === profile.primaryPosition,
+        'primaryPosition',
+      )
+    }
   }
   requireValue(expected.size === 0, 'players')
-  if (migrate && world.chemistry === undefined) world.chemistry = []
+  if (version === 1 && world.chemistry === undefined) world.chemistry = []
   checkChemistry(world.chemistry, members)
 }
 
@@ -225,14 +254,25 @@ export const readSave = (db: FootballDatabase, json: string) => {
   } catch {
     throw new FootballError('invalidJson', 'Не удалось прочитать JSON сохранения.', {})
   }
-  if (!record(save) || (save.saveVersion !== 1 && save.saveVersion !== saveVersion))
+  if (
+    !record(save) ||
+    (save.saveVersion !== 1 && save.saveVersion !== 2 && save.saveVersion !== saveVersion)
+  )
     throw new FootballError('saveVersion', 'Неподдерживаемая версия сохранения.', {})
-  checkWorld(save.world, db, save.saveVersion === 1)
+  if (save.saveVersion === saveVersion)
+    requireValue(
+      typeof save.ratingVersion === 'number' &&
+        Number.isSafeInteger(save.ratingVersion) &&
+        save.ratingVersion > 0 &&
+        save.ratingVersion <= RATING_VERSION,
+      'ratingVersion',
+    )
+  checkWorld(save.world, db, save.saveVersion)
   return save.world
 }
 
 /** Проверяет мир перед сериализацией с версией формата. */
 export const writeSave = (db: FootballDatabase, world: GameWorld) => {
   checkWorld(world, db)
-  return JSON.stringify({ saveVersion, world })
+  return JSON.stringify({ saveVersion, ratingVersion: RATING_VERSION, world })
 }

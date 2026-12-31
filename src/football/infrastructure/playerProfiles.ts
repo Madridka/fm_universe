@@ -26,7 +26,7 @@ const checkedDocument = (input: unknown): PlayerProfileDocument => {
   return { profile: input.profile, currentState: input.currentState }
 }
 
-/** Принимает только документ текущей схемы из JSON. */
+/** Читает документы обеих версий. Недостающие позиции дополняются при выборе среза. */
 export const readProfile = (json: string) => {
   const input: unknown = JSON.parse(json)
   return checkedDocument(input)

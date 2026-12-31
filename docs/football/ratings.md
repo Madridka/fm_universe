@@ -1,51 +1,118 @@
-# Позиционные рейтинги
+# Позиционный рейтинг · модель 2
 
-[Расчёт](../../src/football/domain/ratings/index.ts) · [Конфигурация](../../src/football/domain/ratings/positionWeights.ts) · [Сценарии](../../tests/football/ratings.test.ts) · [Таблица этапа](../../STAGE-5.1.md)
+[Расчёт](../../src/football/domain/ratings/index.ts) · [Конфигурация](../../src/football/domain/ratings/positionWeights.ts) · [Сценарии](../../tests/football/ratings.test.ts) · [Таблицы](../../STAGE-5.1.0.1.md)
 
-У игрока нет обязательного сохранённого поля OVR. Рейтинг формируется при запросе из текущих способностей и позиции. Для каждой позиции формула одна.
+## Как получить оценку
+
+1. **Ability Rating** показывает соответствие умений конкретной позиции. У полевого игрока на ключевые способности приходится 55%, на поддерживающие 30%, на вспомогательные 15%. У вратаря доли составляют 60%, 30% и 10%.
+2. **Positional Rating** учитывает [опыт](position-familiarity.md). При знакомстве 95–100 обе оценки совпадают.
+3. **Primary Rating** равен позиционной оценке для основной позиции в профиле. Другая позиция может дать более высокий результат.
+4. **Performance Range** описывает [вариативность](performance-range.md) вокруг этой оценки. Состояние может сдвинуть границы текущего диапазона.
+5. [Reference Rating](rating-calibration.md) сравнивается с готовым результатом. Оценку скаута формирует отдельная функция представления. Потенциал относится к будущему развитию.
+
+Для группы g с долей S и весами w используются только указанные способности. Все доли заданы в процентах. Для каждого умения i используется ровно одна группа.
 
 ```text
-OVR = Σ(значение × вес) / Σ(вес)
-Вклад способности в пунктах OVR = значение × вес / Σ(вес)
+score(g)     = Σ(valueᵢ × wᵢ) / Σ(wᵢ)                 внутри группы
+weightᵢ      = S(g) × wᵢ / Σ(wᵢ)                      внутри группы
+contribution = valueᵢ × weightᵢ / Σ(weight)             по позиции
+ability      = Σ(score(g) × S(g)) / Σ(S) = Σ(contribution)
+positional   = clamp(ability − penalty(familiarity), 1, 100)
+primary      = positional(primaryPosition)
 ```
 
-Все веса конечны и неотрицательны, сумма положительна. У стартовых конфигураций сумма равна 100, алгоритм использует фактическую сумму. Нулевой вес исключает строку из детализации. Округление происходит в интерфейсе. Репутация, личность, склонности, знакомство с ролью, состояние, особые навыки и прогноз не входят в формулу. Исход отдельного действия определяется будущей симуляцией по профильным параметрам, а не по сводному OVR.
+Доли нормализуются при загрузке конфигурации. Это сохраняет долю группы при настройке одного коэффициента. Указанные ниже числа в текущей конфигурации уже суммируются до доли группы. Повтор умения или неположительный вес недопустимы. Вклад в детализации и калибровка генератора используют одни и те же нормализованные строки. Округление происходит при выводе.
 
-## Веса
+Сила отбора 76 при весе 12 даёт 9,12 пункта CB. Повышение до 86 добавляет 1,20 пункта до ограничения общей шкалы. В расчёте ST отбор отсутствует. Скорость получает два вспомогательных веса на CM, а вингеру она нужна для рывков и обыгрыша. Для ST завершение и движение без мяча вместе дают 32%. Параметры на флангах общие для левой и правой стороны, опыт раздельный.
 
-- **GK** — `gkReflexes` 20, `gkHandling` 15, `gkDiving` 14, `gkPositioning` 16, `gkOneOnOnes` 10, `gkAerialReach` 9, `gkCommandOfArea` 4, `gkRushingOut` 2, `reactions` 4, `concentration` 3, `decisions` 3.
-- **CB** — `defensivePositioning` 18, `marking` 16, `standingTackle` 17, `anticipation` 10, `strength` 9, `heading` 8, `jumping` 6, `concentration` 6, `reactions` 5, `slidingTackle` 5.
-- **LB и RB** — `standingTackle` 15, `defensivePositioning` 14, `marking` 10, `slidingTackle` 8, `anticipation` 6, `sprintSpeed` 10, `acceleration` 8, `stamina` 10, `crossing` 8, `shortPassing` 6, `agility` 5.
-- **LWB и RWB** — `crossing` 15, `stamina` 14, `sprintSpeed` 12, `acceleration` 9, `repeatedSprints` 8, `dribbling` 9, `shortPassing` 7, `offTheBall` 6, `standingTackle` 9, `defensivePositioning` 7, `marking` 4.
-- **DM** — `defensivePositioning` 16, `standingTackle` 15, `anticipation` 12, `marking` 10, `tacticalAwareness` 10, `shortPassing` 9, `decisions` 7, `strength` 6, `concentration` 6, `stamina` 5, `longPassing` 4.
-- **CM** — `shortPassing` 16, `longPassing` 12, `firstTouch` 10, `ballControl` 9, `vision` 11, `decisions` 12, `scanning` 9, `tacticalAwareness` 8, `composure` 7, `stamina` 6.
-- **AM** — `vision` 15, `creativity` 14, `shortPassing` 10, `firstTouch` 10, `ballControl` 10, `dribbling` 9, `decisions` 8, `offTheBall` 7, `decisionSpeed` 6, `finishing` 6, `composure` 5.
-- **LM и RM** — `crossing` 16, `shortPassing` 12, `dribbling` 11, `ballControl` 8, `firstTouch` 7, `stamina` 10, `sprintSpeed` 9, `acceleration` 8, `offTheBall` 7, `vision` 6, `defensivePositioning` 6.
-- **LW и RW** — `dribbling` 18, `acceleration` 13, `sprintSpeed` 11, `ballControl` 11, `firstTouch` 9, `crossing` 10, `agility` 8, `offTheBall` 8, `finishing` 7, `decisions` 5.
-- **SS** — `firstTouch` 12, `ballControl` 10, `finishing` 15, `offTheBall` 14, `vision` 9, `shortPassing` 9, `dribbling` 8, `anticipation` 7, `composure` 7, `acceleration` 5, `longShots` 4.
-- **ST** — `finishing` 24, `offTheBall` 16, `anticipation` 11, `reactions` 9, `composure` 10, `firstTouch` 9, `acceleration` 7, `shotPower` 6, `heading` 8.
+Личность, репутация, клуб, возраст, рыночная стоимость, склонности, предпочтительная нога и прогноз в OVR не входят. Способности исполнения стандартов учитываются отдельно от позиционной оценки. Будущие оценки ролей и тактического соответствия обозначены только контрактом `ContextualRatingProviders`.
 
-Для общего обозначения DF используется CB, MF — CM, FW и CF — ST. Если основная позиция отсутствует, берётся первая позиция среза. При полном отсутствии сведений рабочая позиция редактора — CM. Номер на футболке не участвует. Парные фланги разделяют конфигурации, пока нет обоснованного влияния рабочей ноги.
+## Все конфигурации
 
-## Применение и изменение
+### GK
+
+- Ключевые — `gkReflexes` 15, `gkPositioning` 14, `gkDiving` 12, `gkHandling` 11, `gkOneOnOnes` 8.
+- Поддерживающие — `gkAerialReach` 6, `gkCommandOfArea` 5, `reactions` 5, `concentration` 5, `decisions` 4, `gkRushingOut` 3, `gkPunching` 2.
+- Вспомогательные — `composure` 3, `gkKicking` 2, `shortPassing` 2, `gkThrowing` 1, `longPassing` 1, `firstTouch` 1.
+
+### CB
+
+- Ключевые — `defensivePositioning` 14, `marking` 11, `standingTackle` 12, `anticipation` 10, `concentration` 8.
+- Поддерживающие — `heading` 6, `jumping` 4, `strength` 5, `reactions` 5, `slidingTackle` 4, `decisions` 3, `tacticalAwareness` 3.
+- Вспомогательные — `sprintSpeed` 4, `acceleration` 3, `shortPassing` 3, `ballControl` 2, `firstTouch` 2, `composure` 1.
+
+### LB и RB
+
+- Ключевые — `standingTackle` 12, `defensivePositioning` 11, `marking` 9, `sprintSpeed` 8, `stamina` 8, `acceleration` 7.
+- Поддерживающие — `crossing` 6, `anticipation` 5, `slidingTackle` 5, `shortPassing` 4, `agility` 4, `reactions` 3, `decisions` 3.
+- Вспомогательные — `ballControl` 3, `dribbling` 3, `firstTouch` 2, `strength` 2, `concentration` 2, `offTheBall` 2, `recovery` 1.
+
+### LWB и RWB
+
+- Ключевые — `crossing` 11, `stamina` 10, `sprintSpeed` 9, `acceleration` 8, `dribbling` 9, `repeatedSprints` 8.
+- Поддерживающие — `offTheBall` 6, `standingTackle` 6, `shortPassing` 5, `defensivePositioning` 5, `ballControl` 4, `firstTouch` 4.
+- Вспомогательные — `marking` 3, `decisions` 3, `agility` 3, `vision` 2, `anticipation` 2, `recovery` 2.
+
+### DM
+
+- Ключевые — `defensivePositioning` 12, `standingTackle` 11, `anticipation` 9, `tacticalAwareness` 8, `decisions` 7, `shortPassing` 8.
+- Поддерживающие — `strength` 5, `stamina` 5, `ballControl` 5, `concentration` 5, `marking` 4, `firstTouch` 3, `longPassing` 3.
+- Вспомогательные — `acceleration` 3, `agility` 2, `scanning` 3, `composure` 2, `vision` 2, `dribbling` 2, `reactions` 1.
+
+### CM
+
+- Ключевые — `shortPassing` 12, `longPassing` 8, `vision` 9, `decisions` 10, `firstTouch` 8, `ballControl` 8.
+- Поддерживающие — `scanning` 4, `tacticalAwareness` 4, `composure` 3, `stamina` 5, `dribbling` 5, `anticipation` 3, `decisionSpeed` 3, `reactions` 3.
+- Вспомогательные — `acceleration` 2, `sprintSpeed` 2, `balance` 1, `agility` 1, `strength` 3, `standingTackle` 2, `defensivePositioning` 2, `offTheBall` 2.
+
+### AM
+
+- Ключевые — `vision` 11, `creativity` 10, `shortPassing` 9, `firstTouch` 8, `ballControl` 9, `decisions` 8.
+- Поддерживающие — `dribbling` 7, `offTheBall` 6, `finishing` 5, `decisionSpeed` 4, `composure` 4, `scanning` 4.
+- Вспомогательные — `acceleration` 3, `agility` 3, `longShots` 2, `longPassing` 2, `anticipation` 2, `balance` 2, `stamina` 1.
+
+### LM и RM
+
+- Ключевые — `crossing` 11, `dribbling` 10, `shortPassing` 9, `sprintSpeed` 8, `stamina` 9, `ballControl` 8.
+- Поддерживающие — `acceleration` 6, `firstTouch` 5, `offTheBall` 5, `vision` 5, `creativity` 4, `defensivePositioning` 5.
+- Вспомогательные — `decisions` 3, `agility` 3, `standingTackle` 2, `finishing` 2, `repeatedSprints` 2, `balance` 2, `curve` 1.
+
+### LW и RW
+
+- Ключевые — `dribbling` 13, `acceleration` 11, `sprintSpeed` 9, `ballControl` 8, `offTheBall` 8, `agility` 6.
+- Поддерживающие — `firstTouch` 6, `finishing` 8, `creativity` 5, `crossing` 3, `decisions` 4, `reactions` 4.
+- Вспомогательные — `vision` 2, `shortPassing` 1, `composure` 4, `balance` 1, `repeatedSprints` 2, `anticipation` 5.
+
+### SS
+
+- Ключевые — `finishing` 11, `offTheBall` 10, `ballControl` 9, `firstTouch` 9, `vision` 8, `decisions` 8.
+- Поддерживающие — `shortPassing` 6, `dribbling` 6, `anticipation` 5, `composure` 5, `reactions` 4, `creativity` 4.
+- Вспомогательные — `acceleration` 3, `agility` 2, `sprintSpeed` 2, `longShots` 3, `shotPower` 2, `shielding` 2, `balance` 1.
+
+### ST
+
+- Ключевые — `finishing` 20, `offTheBall` 12, `reactions` 8, `composure` 8, `anticipation` 7.
+- Поддерживающие — `acceleration` 5, `sprintSpeed` 5, `firstTouch` 6, `ballControl` 4, `shotPower` 6, `decisions` 4.
+- Вспомогательные — `strength` 2, `heading` 4, `jumping` 2, `dribbling` 2, `balance` 1, `shortPassing` 2, `agility` 2.
+
+## API
 
 ```ts
 import {
+  calculateAbilityRating,
   calculateAllPositionRatings,
-  calculatePositionRating,
   calculatePrimaryRating,
-  getBestPositions,
+  getPositionAssessment,
   getRatingBreakdown,
 } from '@/football'
 
 const player = world.players[0]
+const profile = player.attributeProfile
 const primary = calculatePrimaryRating(player)
-const centreBack = calculatePositionRating(player.attributeProfile, 'CB')
-const all = calculateAllPositionRatings(player.attributeProfile)
-const bestThree = getBestPositions(player.attributeProfile)
-const { entries, totalWeight, rating } = getRatingBreakdown(player.attributeProfile, 'CB')
+const ability = calculateAbilityRating(profile, 'CB')
+const all = calculateAllPositionRatings(profile)
+const cb = getPositionAssessment(profile, 'CB', player.currentState)
+const { entries, positionalRating } = getRatingBreakdown(profile, 'CB')
 ```
 
-У Модрича `standingTackle` даёт 76 × 17 / 100 = 12,92 пункта CB. Повышение отбора до 86 добавляет 1,70 пункта. На ST вес равен нулю. Склонность `tackleIntensity` описывает выбор жёсткости и в обе формулы не входит.
-
-Чтобы изменить приоритеты, отредактируйте `WEIGHTS`. Меняйте общую формулу в `weightedRating` вместе с детализацией и калибровкой генератора. Сопоставьте направление изменений с тестовыми профилями и обновите таблицу отчёта. Контракт `ContextualRatingProviders` обозначает будущие оценки роли, совместимости с тактикой и эффективности в матче. На экране этих чисел пока нет.
+Для настройки меняют исходные коэффициенты в `WEIGHTS`. Достаточно пересчитать вклад строк и сопоставить полученные оценки с [ориентирами](rating-calibration.md). Исторические результаты первоначального этапа сохранены в [отчёте 5.1](../../STAGE-5.1.md).

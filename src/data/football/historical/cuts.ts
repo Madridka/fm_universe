@@ -1,11 +1,14 @@
 import { source } from '@/data/football/sources'
+import { getPositionGroup, normalizePosition } from '@/football/domain/ratings/positions'
 
+import type { HistoricalProfiles } from '@/data/football/profiles/createHistoricalProfiles'
 import type {
   ClubSnapshot,
   DatabaseSnapshot,
   PlayerId,
   PlayerRegistration,
   PlayerSnapshot,
+  PlayerSnapshotId,
   Position,
   SeasonId,
   SourceMetadata,
@@ -50,7 +53,11 @@ export const uefaReport = (path: string) => {
 }
 
 /** Разворачивает исторические срезы в записи базы. */
-export const readCuts = (seasonId: SeasonId, cuts: readonly Cut[]) => {
+export const readCuts = (
+  seasonId: SeasonId,
+  cuts: readonly Cut[],
+  historicalProfiles?: HistoricalProfiles,
+) => {
   const startPoints: DatabaseSnapshot[] = []
   const clubSnapshots: ClubSnapshot[] = []
   const playerSnapshots: PlayerSnapshot[] = []
@@ -86,14 +93,25 @@ export const readCuts = (seasonId: SeasonId, cuts: readonly Cut[]) => {
         ...profile
       } of entries) {
         const key = `${playerId}-${point.date}`
+        const id: PlayerSnapshotId = `ps-${key}`
+        const attributeProfile = profile.attributeProfile ?? historicalProfiles?.get(id)
+        const primaryPosition = attributeProfile?.primaryPosition ?? normalizePosition(position)
+        const positionGroup =
+          position === 'DF' || position === 'MF' || position === 'FW'
+            ? position
+            : primaryPosition && getPositionGroup(primaryPosition)
         const evidence = { ...metadata, ...team.sourceMetadata, ...sourceMetadata }
         playerSnapshots.push({
           ...period,
           ...profile,
-          id: `ps-${key}`,
+          id,
           playerId,
-          positions: position ? [position] : [],
-          primaryPosition: position,
+          attributeProfile,
+          positionGroup,
+          positions: primaryPosition
+            ? [primaryPosition, ...(attributeProfile?.secondaryPositions ?? [])]
+            : [],
+          primaryPosition,
           sourceMetadata: evidence,
         })
         registrations.push({

@@ -126,9 +126,10 @@ test('База и вложенные массивы неизменяемы, мо
 test('База защищает профиль среза и выявляет неверные оценки и измерения', () => {
   const state = db.getPlayerSnapshot('player-luka-modric', '2018-05-26')!
   const profile = state.attributeProfile!
-  expect(profile.source).toBe('TEST_FIXTURE')
+  expect(profile.source).toBe('HISTORICAL')
   expect(Object.isFrozen(profile.abilities)).toBe(true)
   expect(Object.isFrozen(profile.specialSkills)).toBe(true)
+  expect(Object.isFrozen(profile.positionFamiliarity)).toBe(true)
   const invalid = {
     ...state,
     measuredTopSpeedKmh: Number.POSITIVE_INFINITY,
@@ -139,6 +140,35 @@ test('База защищает профиль среза и выявляет н
     playerSnapshots: db.data.playerSnapshots.map(row => (row === state ? invalid : row)),
   })
   expect(issues.map(issue => issue.field)).toEqual(['measuredTopSpeedKmh', 'attributeProfile'])
+})
+
+test('База выявляет противоречивую позицию, чужой базовый профиль и неверный контекст', () => {
+  const data = fixture()
+  const [state, other] = data.playerSnapshots
+  const profile = db.getPlayerSnapshot('player-luka-modric', '2018-05-26')!.attributeProfile!
+  const issues = errors({
+    ...data,
+    playerSnapshots: [
+      {
+        ...state,
+        primaryPosition: 'CM',
+        positions: ['CM'],
+        positionGroup: 'FW',
+        attributeEstimates: {
+          values: {},
+          baseProfile: {
+            playerId: 'player-other',
+            effectiveFrom: '2024-01-01',
+            effectiveTo: '2024-02-01',
+            profile,
+          },
+        },
+      },
+      { ...other, attributeEstimates: { values: {}, minutesShare: 105 } },
+    ],
+  })
+  expect(issues.filter(issue => issue.field === 'attributeEstimates')).toHaveLength(2)
+  expect(issues.map(issue => issue.field)).toContain('positions')
 })
 
 test('Дубликаты идентификаторов не скрываются индексами', () => {

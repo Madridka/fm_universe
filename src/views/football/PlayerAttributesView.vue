@@ -8,6 +8,7 @@ import { useI18n } from 'vue-i18n'
 import AttributeFields from '@/components/football/attributes/AttributeFields.vue'
 import GenerationPanel from '@/components/football/attributes/GenerationPanel.vue'
 import PlayerPicker from '@/components/football/attributes/PlayerPicker.vue'
+import PlayerRatingSummary from '@/components/football/attributes/PlayerRatingSummary.vue'
 import PositionRatings from '@/components/football/attributes/PositionRatings.vue'
 import ProfileActions from '@/components/football/attributes/ProfileActions.vue'
 import PageLayout from '@/components/layout/PageLayout.vue'
@@ -16,7 +17,6 @@ import { useDatabaseStore } from '@/stores/football/database'
 import { usePlayerAttributesStore } from '@/stores/football/playerAttributes'
 import { useSettingsStore } from '@/stores/settings'
 
-import { calculateAllPositionRatings, normalizePosition } from '@/football/domain/ratings'
 import { VISIBILITY_MODES } from '@/football/domain/scouting'
 
 import '@/views/football/database.css'
@@ -26,21 +26,18 @@ const { t } = useI18n()
 const database = useDatabaseStore()
 const { db, point, failed: loadFailed, errors } = storeToRefs(database)
 const editor = usePlayerAttributesStore()
-const { session, busy, canEdit, developer, mode, message, failed, valid } = storeToRefs(editor)
+const { session, primary, busy, canEdit, developer, mode, message, failed, valid } =
+  storeToRefs(editor)
 const { interface: preferences } = storeToRefs(useSettingsStore())
 const player = computed(() => {
   const snapshot = session.value?.snapshot
   if (!snapshot || !db.value) return
-  const { playerId, effectiveFrom, primaryPosition, positions } = snapshot
+  const { playerId, effectiveFrom } = snapshot
   const club = db.value.getPlayerClubAtDate(playerId, effectiveFrom)
   return {
     name: db.value.getPlayerById(playerId)?.displayName,
     club: club && (db.value.getClubSnapshot(club.id, effectiveFrom)?.displayName ?? club.name),
-    primary: normalizePosition(primaryPosition ?? positions[0]),
   }
-})
-const ratings = computed(() => {
-  if (session.value) return calculateAllPositionRatings(session.value.draft.profile)
 })
 
 onMounted(() => {
@@ -83,45 +80,29 @@ onMounted(() => {
         <aside class="attribute-panel filters tw:flex tw:min-h-0 tw:flex-col tw:overflow-y-auto">
           <PlayerPicker :db="db" />
           <GenerationPanel
-            v-if="canEdit && session && player && ratings"
+            v-if="canEdit && session && primary"
             :key="session.snapshot.id"
             :profile="session.draft.profile"
-            :primary="player.primary"
-            :rating="ratings[player.primary]"
+            :primary="primary.position"
+            :rating="primary.abilityRating"
           />
         </aside>
-        <template v-if="session && player && ratings">
+        <template v-if="session && player && primary">
           <section class="attribute-panel tw:flex tw:min-h-0 tw:min-w-0 tw:flex-col">
-            <div class="tw:mb-3 tw:flex tw:items-center tw:justify-between tw:gap-2">
-              <div>
-                <h2>{{ player.name }}</h2>
-                <div class="tw:text-muted">
-                  <span v-if="player.club">{{ player.club }} · </span>
-                  <span v-if="session.age !== undefined">
-                    {{ t('attributeEditor.age', { age: session.age }) }} ·
-                  </span>
-                  {{ player.primary }} · {{ t('attributes.positions.' + player.primary) }}
-                </div>
-              </div>
-              <strong class="tw:text-xl tw:whitespace-nowrap tw:text-accent">
-                {{ t('attributeEditor.ovr', { value: Math.round(ratings[player.primary]) }) }}
-              </strong>
-            </div>
+            <PlayerRatingSummary :name="player.name" :club="player.club" />
             <AttributeFields :key="session.snapshot.id" />
           </section>
-          <PositionRatings
-            :profile="session.draft.profile"
-            :ratings="ratings"
-            :primary="player.primary"
-          />
+          <PositionRatings :key="session.snapshot.id" />
         </template>
         <p v-else-if="busy" role="status">{{ t('attributeEditor.loading') }}</p>
         <p v-else>{{ t('attributeEditor.choose') }}</p>
       </div>
       <ProfileActions v-if="canEdit && session" />
       <p v-else-if="session">{{ t('attributeEditor.preview') }}</p>
-      <p v-if="session && !valid" role="alert">{{ t('attributeEditor.invalidPotential') }}</p>
-      <p v-if="message" :role="failed ? 'alert' : 'status'">
+      <p v-if="canEdit && session && !valid" role="alert">
+        {{ t('attributeEditor.invalidPotential') }}
+      </p>
+      <p v-if="message && (canEdit || !session)" :role="failed ? 'alert' : 'status'">
         {{ t('attributeEditor.' + message) }}
       </p>
     </fieldset>

@@ -1,11 +1,11 @@
 import { checkDate } from '@/football/domain'
 import {
-  clonePlayerProfile,
   isPercentage,
   isPlayerAttributeProfile,
   isPlayerCurrentState,
 } from '@/football/domain/attributes'
 import { FootballError } from '@/football/domain/errors'
+import { withProfilePositions } from '@/football/domain/generation'
 
 import type { GameWorld, SeasonId, WorldClubId, WorldId, WorldPlayerId } from '@/football/domain'
 import type { PlayerAttributeProfile, PlayerCurrentState } from '@/football/domain/attributes'
@@ -40,7 +40,14 @@ export const replaceWorldPlayerProfile = (
     throw new FootballError('unknownMember', 'Игрок или клуб отсутствует в этом мире.', {})
   if (!isPlayerAttributeProfile(profile) || !isPlayerCurrentState(state))
     throw new FootballError('invalidAttributes', 'Некорректный профиль характеристик игрока.', {})
-  player.attributeProfile = clonePlayerProfile(profile)
+  const next = withProfilePositions(profile, {
+    id: player.playerSnapshotId,
+    positions: [player.primaryPosition],
+    primaryPosition: player.primaryPosition,
+    attributeProfile: player.attributeProfile,
+  })
+  player.attributeProfile = next
+  player.primaryPosition = next.primaryPosition
   player.currentState = { ...state }
 }
 

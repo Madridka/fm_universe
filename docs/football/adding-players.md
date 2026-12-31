@@ -40,7 +40,7 @@
 
 ## Характеристики на выбранную дату
 
-Прикрепите к записи в `teams[].entries` один вариант данных. Полный `attributeProfile` показан в [пакете 2017/18](../../src/data/football/historical/2017-18.ts). Для неполных оценок укажите только известные ключи. Пример для условного футболиста, уже внесённого в справочник, выглядит так.
+Полный профиль хранится в [таблице сезона](../../src/data/football/profiles/2017-18.ts) и подключается через [пакет срезов](../../src/data/football/historical/2017-18.ts) по паре из ID игрока и даты. Укажите конкретную позицию, индивидуальный опыт и ориентир по [правилам подготовки профилей](real-player-profiles.md). Для неполных данных в `teams[].entries` укажите только известные ключи. Готовый профиль среза имеет приоритет над частичной оценкой.
 
 ```ts
 const entry = {
@@ -48,7 +48,7 @@ const entry = {
   position: 'CM',
   attributeEstimates: {
     archetype: 'balancedMidfielder',
-    targetRating: 72,
+    referenceRating: 72,
     values: { shortPassing: 87.42, switchPlay: 20 },
   },
 } as const

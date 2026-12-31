@@ -4,6 +4,7 @@ import { loadFootballDatabase } from '@/football'
 import {
   ABILITY_IDS,
   ATTRIBUTES,
+  createDefaultProfile,
   getSource,
   GOALKEEPER_IDS,
   isPlayerAttributeProfile,
@@ -15,11 +16,12 @@ import {
   generatePlayerAttributes,
   GENERATOR_VERSION,
   resolvePlayerProfile,
+  withProfilePositions,
 } from '@/football/domain/generation'
-import { createTestProfile } from '@/football/domain/generation/fixtures'
 import { calculatePositionRating, RATED_POSITIONS } from '@/football/domain/ratings'
 
 import type { ArchetypeId, PlayerGenerationInput } from '@/football/domain/generation'
+import type { PlayerSnapshot } from '@/football/domain/history'
 
 const INPUT = {
   playerId: 'player-example',
@@ -28,6 +30,16 @@ const INPUT = {
   seed: 12345,
   age: 24,
 } satisfies PlayerGenerationInput
+
+const PARTIAL = {
+  id: 'ps-example',
+  seasonId: 'season-2024',
+  playerId: INPUT.playerId,
+  effectiveFrom: '2024-02-01',
+  effectiveTo: '2024-03-01',
+  positions: ['MF'],
+  positionGroup: 'MF',
+} satisfies PlayerSnapshot
 
 test('Одинаковые параметры воспроизводят независимый профиль после других вызовов', () => {
   const first = generatePlayerAttributes(INPUT)
@@ -133,6 +145,113 @@ test('Генератор отбрасывает недопустимые пар�
   }
 })
 
+test('Линия ограничивает выбор позиции, конкретная позиция имеет приоритет над архетипом', () => {
+  const options = [
+    ['MF', 'holdingMidfielder', 'DM'],
+    ['FW', 'traditionalWinger', 'RW'],
+    ['DF', 'attackingFullBack', 'RB'],
+    ['LW', 'completeForward', 'LW'],
+  ] as const
+  for (const [position, archetype, expected] of options) {
+    const { profile } = generatePlayerAttributes({ ...INPUT, position, archetype })
+    expect(profile.primaryPosition).toBe(expected)
+    expect(profile.positionFamiliarity?.[expected]).toBe(100)
+  }
+  expect(resolvePlayerProfile({ ...PARTIAL, positions: ['MF', 'AM'] }).primaryPosition).toBe('AM')
+})
+
+test('Начальная цель учитывает только известные данные и явно отмечает неполный профиль', () => {
+  const empty = resolvePlayerProfile(PARTIAL)
+  expect(empty.generation?.kind).toBe('REAL')
+  expect(empty.generation?.incomplete).toBe(true)
+  expect(empty.generation?.neutralFallback).toBe(true)
+  expect(empty.generation?.targetRating).toBeCloseTo(50)
+  expect(empty).toEqual(resolvePlayerProfile(PARTIAL))
+  const context = { clubLevel: 80, competitionLevel: 70, minutesShare: 100 }
+  const key = resolvePlayerProfile({
+    ...PARTIAL,
+    attributeEstimates: { ...context, squadStatus: 'KEY_PLAYER', performanceEstimate: 80 },
+  })
+  expect(key.generation?.targetRating).toBeCloseTo(82)
+  expect(key.generation?.neutralFallback).toBe(false)
+  const reserve = resolvePlayerProfile({
+    ...PARTIAL,
+    attributeEstimates: { ...context, squadStatus: 'RESERVE' },
+  })
+  expect(reserve.generation?.targetRating).toBeCloseTo(73)
+  const reference = resolvePlayerProfile({
+    ...PARTIAL,
+    attributeEstimates: { ...context, referenceRating: [86, 88], targetRating: 50 },
+  })
+  expect(reference.generation?.targetRating).toBe(87)
+  for (const kind of ['LABORATORY', 'FICTIONAL'] as const) {
+    const { profile } = generatePlayerAttributes({ ...INPUT, kind })
+    expect(profile.generation?.kind).toBe(kind)
+    expect(profile.generation?.incomplete).toBe(false)
+  }
+})
+
+test('Полный срез приоритетнее оценок, измерения и оценки уточняют только применимую базу', () => {
+  const profile = createDefaultProfile()
+  profile.abilities.vision = 98.75
+  profile.primaryPosition = 'DM'
+  const baseProfile = {
+    playerId: PARTIAL.playerId,
+    effectiveFrom: '2024-01-01',
+    effectiveTo: '2024-03-01',
+    profile,
+  }
+  const attributeEstimates = {
+    values: { dribbling: 89.5, sprintSpeed: 45 },
+    measurements: { sprintSpeed: 84.5 },
+    baseProfile,
+  }
+  const partial = resolvePlayerProfile({ ...PARTIAL, attributeEstimates })
+  expect(partial.abilities.vision).toBe(98.75)
+  expect(partial.abilities.dribbling).toBe(89.5)
+  expect(getSource(partial, 'dribbling')).toBe('ESTIMATED')
+  expect(partial.abilities.sprintSpeed).toBe(84.5)
+  expect(getSource(partial, 'sprintSpeed')).toBe('VERIFIED_MEASUREMENT')
+  expect(partial.generation).toBeUndefined()
+  const full = resolvePlayerProfile({ ...PARTIAL, attributeEstimates, attributeProfile: profile })
+  expect(full).toEqual(profile)
+  expect(full.abilities).not.toBe(profile.abilities)
+  for (const invalid of [
+    { effectiveFrom: '2024-02-02' },
+    { effectiveTo: '2024-02-01' },
+    { playerId: 'player-other' as const },
+  ]) {
+    const fallback = resolvePlayerProfile({
+      ...PARTIAL,
+      attributeEstimates: { ...attributeEstimates, baseProfile: { ...baseProfile, ...invalid } },
+    })
+    expect(fallback.generation?.incomplete).toBe(true)
+    expect(fallback.abilities.sprintSpeed).toBe(84.5)
+  }
+})
+
+test('Обновление модели оставляет ручные значения и нулевое знакомство без изменений', () => {
+  const old = createDefaultProfile()
+  old.version = 1
+  old.abilities.vision = 76.18
+  old.sources.vision = 'MANUAL'
+  const history = createDefaultProfile()
+  history.primaryPosition = 'AM'
+  history.positionFamiliarity = { AM: 100, CM: 90 }
+  history.secondaryPositions = ['CM']
+  const snapshot = { ...PARTIAL, attributeProfile: history }
+  const copy = withProfilePositions(old, snapshot)
+  expect(copy.version).toBe(2)
+  expect(copy.primaryPosition).toBe('AM')
+  expect(copy.abilities).toEqual(old.abilities)
+  expect(copy.sources).toEqual(old.sources)
+  expect(old.primaryPosition).toBeUndefined()
+  copy.positionFamiliarity!.AM = 0
+  copy.secondaryPositions = []
+  expect(withProfilePositions(copy, snapshot)).toEqual(copy)
+  expect(history.positionFamiliarity.AM).toBe(100)
+})
+
 test('Каждый срез получает воспроизводимый профиль без обращения к будущим сезонам', async () => {
   const db = await loadFootballDatabase()
   for (const snapshot of db.data.playerSnapshots) {
@@ -140,14 +259,11 @@ test('Каждый срез получает воспроизводимый пр
     const profile = resolvePlayerProfile(snapshot, age)
     expect(isPlayerAttributeProfile(profile)).toBe(true)
     expect(profile).toEqual(resolvePlayerProfile(snapshot, age))
-    if (snapshot.attributeProfile) {
-      expect(profile).toEqual(snapshot.attributeProfile)
-      expect(profile.abilities).not.toBe(snapshot.attributeProfile.abilities)
-      expect(profile.source).toBe('TEST_FIXTURE')
-    } else {
-      expect(profile.source).toBe('GENERATED')
-      expect(profile.generation).toBeDefined()
-    }
+    expect(profile).toEqual(snapshot.attributeProfile)
+    expect(profile.abilities).not.toBe(snapshot.attributeProfile?.abilities)
+    expect(profile.source).toBe('HISTORICAL')
+    expect(profile.primaryPosition).toBe(snapshot.primaryPosition)
+    expect(profile.generation).toBeUndefined()
   }
   const [early, late] = db.getPlayerSnapshots('player-cristiano-ronaldo')
   expect(resolvePlayerProfile(early).abilities).not.toEqual(resolvePlayerProfile(late).abilities)
@@ -158,6 +274,7 @@ test('Частичный срез фиксирует известные оцен
   const snapshot = db.getPlayerSnapshot('player-eden-hazard', '2019-05-29')!
   const profile = resolvePlayerProfile({
     ...snapshot,
+    attributeProfile: undefined,
     attributeEstimates: { targetRating: 78, values: { dribbling: 90.75, riskTaking: 30 } },
   })
   expect(profile.abilities.dribbling).toBe(90.75)
@@ -168,21 +285,18 @@ test('Частичный срез фиксирует известные оцен
   expect(snapshot.attributeEstimates).toBeUndefined()
 })
 
-test('Исторические срезы подключают авторские столбцы и специализированного вратаря', async () => {
+test('Исторические срезы сохраняют авторские передачи, склонности и особые приёмы', async () => {
   const db = await loadFootballDatabase()
   const players = [
-    ['player-luka-modric', 'modric', 94, 71, 96],
-    ['player-toni-kroos', 'kroos', 99, 97, undefined],
-    ['player-casemiro', 'casemiro', 83, 52, undefined],
+    ['player-luka-modric', 94, 71, 96],
+    ['player-toni-kroos', 99, 97, undefined],
+    ['player-casemiro', 83, 52, undefined],
   ] as const
-  for (const [id, column, passing, preference, skill] of players) {
+  for (const [id, passing, preference, skill] of players) {
     const profile = db.getPlayerSnapshot(id, '2018-05-26')?.attributeProfile
-    expect(profile).toEqual(createTestProfile(column))
+    expect(profile?.source).toBe('HISTORICAL')
     expect(profile?.abilities.longPassing).toBe(passing)
     expect(profile?.tendencies.switchPlay).toBe(preference)
     expect(profile?.specialSkills.outsideFootPass).toBe(skill)
   }
-  const keeper = db.getPlayerSnapshot('player-andriy-lunin', '2026-10-25')
-  expect(keeper?.primaryPosition).toBe('GK')
-  expect(keeper?.attributeProfile).toEqual(createTestProfile('keeper'))
 })

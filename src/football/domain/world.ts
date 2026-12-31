@@ -1,5 +1,5 @@
 import type { PlayerAttributeProfile, PlayerCurrentState } from '@/football/domain/attributes'
-import type { PlayerRegistration, Position } from '@/football/domain/history'
+import type { PlayerRegistration } from '@/football/domain/history'
 import type {
   ClubId,
   ClubSnapshotId,
@@ -8,6 +8,7 @@ import type {
   PlayerSnapshotId,
   SeasonId,
 } from '@/football/domain/identity'
+import type { PlayingPosition } from '@/football/domain/ratings/positions'
 
 export type WorldId = `world-${string}`
 export type WorldPlayerId = `wp-${string}`
@@ -59,7 +60,7 @@ export interface WorldPlayer {
   displayName: string
   clubId?: WorldClubId
   ageAtStart?: number
-  primaryPosition?: Position
+  primaryPosition: PlayingPosition
   attributeProfile: PlayerAttributeProfile
   currentState: PlayerCurrentState
   shirtNumber?: number

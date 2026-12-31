@@ -6,6 +6,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import AttributeValue from '@/components/football/attributes/AttributeValue.vue'
+import PositionEditor from '@/components/football/attributes/PositionEditor.vue'
 
 import { usePlayerAttributesStore } from '@/stores/football/playerAttributes'
 
@@ -30,7 +31,13 @@ const editor = usePlayerAttributesStore()
 const { category, canEdit, session, mode, developer } = storeToRefs(editor)
 const query = ref('')
 const list = ref<HTMLElement>()
-const categories = [...ATTRIBUTE_CATEGORIES, 'specialSkills', 'currentState', 'potential'] as const
+const categories = [
+  ...ATTRIBUTE_CATEGORIES,
+  'positions',
+  'specialSkills',
+  'currentState',
+  'potential',
+] as const
 const profile = computed(() => session.value?.draft.profile)
 const state = computed(() => session.value?.draft.currentState)
 const measurements = computed(() => {
@@ -39,7 +46,7 @@ const measurements = computed(() => {
   const { heightCm, weightKg, preferredFoot, measuredTopSpeedKmh } = snapshot
   return [
     heightCm && t('attributeEditor.height', { value: heightCm }),
-    weightKg && t('attributeEditor.weight', { value: weightKg }),
+    weightKg && t('attributeEditor.bodyWeight', { value: weightKg }),
     preferredFoot && t('attributeEditor.foot.' + preferredFoot),
     measuredTopSpeedKmh && t('attributeEditor.speed', { value: measuredTopSpeedKmh }),
   ].filter(Boolean)
@@ -104,12 +111,16 @@ watch(category, () => {
     </div>
     <div class="tw:my-2 tw:flex tw:items-center tw:gap-2">
       <input
+        v-if="category !== 'positions'"
         v-model="query"
         type="search"
         class="tw:min-w-0 tw:flex-1"
         :aria-label="t('attributeEditor.find')"
         :placeholder="t('attributeEditor.find')"
       />
+      <button v-if="canEdit && category === 'currentState'" @click="editor.neutralize">
+        {{ t('attributeEditor.neutralize') }}
+      </button>
       <button v-if="canEdit" @click="editor.resetCategory">
         {{ t('attributeEditor.resetGroup') }}
       </button>
@@ -117,6 +128,7 @@ watch(category, () => {
     <div ref="list" class="attribute-scroll tw:min-h-0 tw:flex-1 tw:overflow-y-auto tw:pr-1">
       <p v-if="measurements.length">{{ measurements.join(' · ') }}</p>
       <p v-if="!canEdit && showExtra">{{ t('attributeEditor.privateFields') }}</p>
+      <PositionEditor v-else-if="category === 'positions'" />
       <p v-else-if="empty">{{ t('attributeEditor.noFields') }}</p>
       <template v-else-if="category === 'specialSkills'">
         <AttributeValue

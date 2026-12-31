@@ -7,6 +7,11 @@ import {
   startPointTypes,
 } from '@/football/domain'
 import { isPlayerAttributeEstimates, isPlayerAttributeProfile } from '@/football/domain/attributes'
+import {
+  getPositionGroup,
+  normalizePosition,
+  RATED_POSITIONS,
+} from '@/football/domain/ratings/positions'
 
 import type { FootballData, PlayerId, SeasonId, SourceMetadata } from '@/football/domain'
 
@@ -321,7 +326,9 @@ export const validateDatabase = (data: FootballData): ValidationIssue[] => {
     }
     if (
       p.attributeEstimates !== undefined &&
-      (p.attributeProfile !== undefined || !isPlayerAttributeEstimates(p.attributeEstimates))
+      (!isPlayerAttributeEstimates(p.attributeEstimates) ||
+        (p.attributeEstimates.baseProfile !== undefined &&
+          p.attributeEstimates.baseProfile.playerId !== p.playerId))
     )
       report(
         p,
@@ -334,10 +341,18 @@ export const validateDatabase = (data: FootballData): ValidationIssue[] => {
         'attributeProfile',
         diagnostic('invalidAttributes', 'Некорректный профиль характеристик игрока.', {}),
       )
+    const specific = normalizePosition(p.primaryPosition)
+    const fromProfile = normalizePosition(p.attributeProfile?.primaryPosition)
+    const main = specific ?? fromProfile
     if (
       Array.isArray(p.positions) &&
       (p.positions.some(pos => !positions.includes(pos)) ||
-        (p.primaryPosition && !p.positions.includes(p.primaryPosition)))
+        new Set(p.positions).size !== p.positions.length ||
+        (p.primaryPosition !== undefined && !p.positions.includes(p.primaryPosition)) ||
+        (specific && fromProfile && specific !== fromProfile) ||
+        (p.positionGroup !== undefined &&
+          (!RATED_POSITIONS.some(pos => getPositionGroup(pos) === p.positionGroup) ||
+            (main && getPositionGroup(main) !== p.positionGroup))))
     )
       report(
         p,

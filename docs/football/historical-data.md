@@ -1,6 +1,6 @@
 # Исторические срезы и источники
 
-Редакция `2026.12.30.1` дополняет выборку от 29 декабря тремя полузащитниками Real Madrid и Хорватией. В [локальных наборах](../../src/data/football/) хранятся 13 футболистов, 6 клубов, 11 футбольных стран и 3 соревнования. На 8 дат приходится 18 состояний игроков, 18 регистраций и 11 состояний клубов. Для работы базы интернет не требуется.
+Редакция `2026.12.30.2` добавляет к прежним срезам [индивидуальные оценки](real-player-profiles.md). В [локальных наборах](../../src/data/football/) хранятся 13 футболистов, 6 клубов, 11 футбольных стран и 3 соревнования. На 8 дат приходится 18 состояний игроков, 18 регистраций и 11 состояний клубов. Для работы базы интернет не требуется.
 
 ## Как посмотреть переход Азара
 
@@ -27,7 +27,7 @@
 
 ## Профили игроков
 
-Сведения о рождении полузащитников и написание имён взяты из профилей Real Madrid для [Luka Modrić](https://www.realmadrid.com/en-US/the-club/history/football-legends/luka-modric), [Toni Kroos](https://www.realmadrid.com/de-DE/der-club/geschichte/fussballlenden/toni-kroos) и [Casemiro](https://www.realmadrid.com/en-US/the-club/history/football-legends/carlos-henrique-casimiro). Позиции CM и DM служат игровыми обозначениями. Цифры характеристик и навыков взяты из авторского набора FM Universe. У всех трёх и у вратаря Andriy Lunin отдельный источник профиля `TEST_FIXTURE`. Протоколы и биографии подтверждают только факты о футболистах.
+Сведения о рождении полузащитников и написание имён взяты из профилей Real Madrid для [Luka Modrić](https://www.realmadrid.com/en-US/the-club/history/football-legends/luka-modric), [Toni Kroos](https://www.realmadrid.com/de-DE/der-club/geschichte/fussballlenden/toni-kroos) и [Casemiro](https://www.realmadrid.com/en-US/the-club/history/football-legends/carlos-henrique-casimiro). Конкретные позиции, опыт и игровые качества относятся к авторской модели FM Universe. Все 18 профилей имеют источник `HISTORICAL`. Протоколы и биографии подтверждают только факты о футболистах.
 
 Составы на 25 октября содержат следующие записи. Ссылки ведут на профили LALIGA с датами рождения, позициями и ростом для сезона 2026/27.
 

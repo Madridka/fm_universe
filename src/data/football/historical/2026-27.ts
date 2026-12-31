@@ -1,7 +1,8 @@
 import { ligaProfile, source } from '@/data/football/sources'
-import { createTestProfile } from '@/football/domain/generation/fixtures'
 
 import type { Cut } from '@/data/football/historical/cuts'
+
+export { historicalProfiles } from '@/data/football/profiles/2026-27'
 
 export default [
   {
@@ -21,13 +22,7 @@ export default [
         clubId: 'club-real-madrid',
         competitionIds: ['competition-la-liga'],
         entries: [
-          {
-            playerId: 'player-andriy-lunin',
-            position: 'GK',
-            shirtNumber: 13,
-            heightCm: 191,
-            attributeProfile: createTestProfile('keeper'),
-          },
+          { playerId: 'player-andriy-lunin', position: 'GK', shirtNumber: 13, heightCm: 191 },
           { playerId: 'player-jude-bellingham', position: 'MF', shirtNumber: 5, heightCm: 186 },
           { playerId: 'player-kylian-mbappe', position: 'FW', shirtNumber: 10, heightCm: 178 },
           {

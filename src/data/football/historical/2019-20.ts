@@ -3,6 +3,8 @@ import { source } from '@/data/football/sources'
 
 import type { Cut } from '@/data/football/historical/cuts'
 
+export { historicalProfiles } from '@/data/football/profiles/2019-20'
+
 export default [
   {
     id: 'snapshot-2019-after-summer',

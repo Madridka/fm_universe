@@ -1,9 +1,12 @@
 import {
   ATTRIBUTE_SOURCES,
+  GENERATION_KINDS,
   INJURY_STATES,
   isAttributeValue,
   isPercentage,
   POTENTIAL_IDS,
+  PROFILE_VERSION,
+  SQUAD_STATUSES,
   STATE_IDS,
 } from '@/football/domain/attributes/profile'
 import {
@@ -14,13 +17,16 @@ import {
   SPECIAL_SKILL_IDS,
   TENDENCY_IDS,
 } from '@/football/domain/attributes/registry'
+import { isCalendarDate } from '@/football/domain/calendar'
 import { ARCHETYPES } from '@/football/domain/generation/archetypes'
+import { isPlayingPosition, RATED_POSITIONS } from '@/football/domain/ratings/positions'
 
 import type {
   PlayerAttributeEstimates,
   PlayerAttributeProfile,
   PlayerCurrentState,
   PlayerPotential,
+  ReferenceRating,
 } from '@/football/domain/attributes/profile'
 import type { AttributeId } from '@/football/domain/attributes/registry'
 
@@ -45,14 +51,33 @@ const isLayer = (input: unknown, ids: readonly AttributeId[]) =>
 const isSparse = (input: unknown, ids: readonly string[]) =>
   isObject(input) && hasOnly(input, ids) && Object.values(input).every(isAttributeValue)
 
-/** Проверяет предварительную оценку отдельно от полностью сформированного профиля. */
-export const isPlayerAttributeEstimates = (value: unknown): value is PlayerAttributeEstimates =>
-  isObject(value) &&
-  hasOnly(value, ['targetRating', 'archetype', 'values']) &&
-  (value.targetRating === undefined || isAttributeValue(value.targetRating)) &&
-  (value.archetype === undefined ||
-    (typeof value.archetype === 'string' && Object.hasOwn(ARCHETYPES, value.archetype))) &&
-  isSparse(value.values, ATTRIBUTE_IDS)
+/** Принимает точку или упорядоченную пару границ авторского ориентира на шкале 1–100. */
+export const isReferenceRating = (value: unknown): value is ReferenceRating =>
+  isAttributeValue(value) ||
+  (Array.isArray(value) &&
+    value.length === 2 &&
+    isAttributeValue(value[0]) &&
+    isAttributeValue(value[1]) &&
+    value[0] <= value[1])
+
+/** Разрешает редактирование опыта независимо от основной позиции, в том числе нулевой опыт. */
+const hasValidPositions = (input: Record<string, unknown>) => {
+  const { primaryPosition, secondaryPositions, positionFamiliarity } = input
+  return (
+    (primaryPosition === undefined
+      ? input.version === 1 || input.source !== 'HISTORICAL'
+      : isPlayingPosition(primaryPosition)) &&
+    (secondaryPositions === undefined ||
+      (Array.isArray(secondaryPositions) &&
+        secondaryPositions.every(isPlayingPosition) &&
+        new Set(secondaryPositions).size === secondaryPositions.length &&
+        secondaryPositions.every(position => position !== primaryPosition))) &&
+    (positionFamiliarity === undefined ||
+      (isObject(positionFamiliarity) &&
+        hasOnly(positionFamiliarity, RATED_POSITIONS) &&
+        Object.values(positionFamiliarity).every(isPercentage)))
+  )
+}
 
 /** Проверяет интервал прогноза независимо от текущего позиционного рейтинга. */
 export const isPlayerPotential = (value: unknown): value is PlayerPotential =>
@@ -68,7 +93,19 @@ export const isPlayerPotential = (value: unknown): value is PlayerPotential =>
 /** Допускает старые версии генератора, поскольку все значения уже сохранены. */
 const isGeneration = (value: unknown) =>
   isObject(value) &&
-  hasOnly(value, ['archetype', 'generatorVersion', 'targetRating', 'seed', 'overrides']) &&
+  hasOnly(value, [
+    'archetype',
+    'generatorVersion',
+    'targetRating',
+    'seed',
+    'overrides',
+    'kind',
+    'incomplete',
+    'neutralFallback',
+  ]) &&
+  (value.kind === undefined || GENERATION_KINDS.some(kind => kind === value.kind)) &&
+  (value.incomplete === undefined || typeof value.incomplete === 'boolean') &&
+  (value.neutralFallback === undefined || typeof value.neutralFallback === 'boolean') &&
   typeof value.archetype === 'string' &&
   Object.hasOwn(ARCHETYPES, value.archetype) &&
   typeof value.generatorVersion === 'number' &&
@@ -92,13 +129,29 @@ const PROFILE_FIELDS: (keyof PlayerAttributeProfile)[] = [
   'source',
   'sources',
   'generation',
+  'primaryPosition',
+  'secondaryPositions',
+  'positionFamiliarity',
+  'referenceRating',
+  'archetype',
+  'reputation',
 ]
 
 /** Принимает только полную версию профиля, включая валидные источники имеющихся полей. */
 export const isPlayerAttributeProfile = (input: unknown): input is PlayerAttributeProfile => {
-  if (!isObject(input) || input.version !== 1 || !hasOnly(input, PROFILE_FIELDS)) return false
+  if (
+    !isObject(input) ||
+    (input.version !== 1 && input.version !== PROFILE_VERSION) ||
+    !hasOnly(input, PROFILE_FIELDS)
+  )
+    return false
   const { sources, source, specialSkills } = input
   return (
+    hasValidPositions(input) &&
+    (input.referenceRating === undefined || isReferenceRating(input.referenceRating)) &&
+    (input.archetype === undefined ||
+      (typeof input.archetype === 'string' && Object.hasOwn(ARCHETYPES, input.archetype))) &&
+    (input.reputation === undefined || isPercentage(input.reputation)) &&
     isLayer(input.abilities, ABILITY_IDS) &&
     isLayer(input.tendencies, TENDENCY_IDS) &&
     isLayer(input.personality, PERSONALITY_IDS) &&
@@ -119,6 +172,46 @@ export const isPlayerAttributeProfile = (input: unknown): input is PlayerAttribu
     (input.generation === undefined || isGeneration(input.generation))
   )
 }
+
+/** Проверяет привязку базового профиля к игроку и ненулевой полуинтервал применимости. */
+const isBaseProfile = (value: unknown) =>
+  isObject(value) &&
+  hasOnly(value, ['playerId', 'effectiveFrom', 'effectiveTo', 'profile']) &&
+  typeof value.playerId === 'string' &&
+  value.playerId.startsWith('player-') &&
+  isCalendarDate(value.effectiveFrom) &&
+  isCalendarDate(value.effectiveTo) &&
+  value.effectiveFrom < value.effectiveTo &&
+  isPlayerAttributeProfile(value.profile)
+
+/** Проверяет каждое свидетельство отдельно до выбора более приоритетного источника. */
+export const isPlayerAttributeEstimates = (value: unknown): value is PlayerAttributeEstimates =>
+  isObject(value) &&
+  hasOnly(value, [
+    'targetRating',
+    'referenceRating',
+    'archetype',
+    'values',
+    'measurements',
+    'baseProfile',
+    'squadStatus',
+    'clubLevel',
+    'competitionLevel',
+    'minutesShare',
+    'performanceEstimate',
+  ]) &&
+  (value.targetRating === undefined || isAttributeValue(value.targetRating)) &&
+  (value.referenceRating === undefined || isReferenceRating(value.referenceRating)) &&
+  (value.archetype === undefined ||
+    (typeof value.archetype === 'string' && Object.hasOwn(ARCHETYPES, value.archetype))) &&
+  (value.squadStatus === undefined || SQUAD_STATUSES.some(status => status === value.squadStatus)) &&
+  (value.clubLevel === undefined || isAttributeValue(value.clubLevel)) &&
+  (value.competitionLevel === undefined || isAttributeValue(value.competitionLevel)) &&
+  (value.performanceEstimate === undefined || isAttributeValue(value.performanceEstimate)) &&
+  (value.minutesShare === undefined || isPercentage(value.minutesShare)) &&
+  (value.baseProfile === undefined || isBaseProfile(value.baseProfile)) &&
+  (value.measurements === undefined || isSparse(value.measurements, ABILITY_IDS)) &&
+  (value.values === undefined || isSparse(value.values, ATTRIBUTE_IDS))
 
 /** Проверяет состояние экземпляра игрока без обращения к историческому профилю. */
 export const isPlayerCurrentState = (input: unknown): input is PlayerCurrentState =>

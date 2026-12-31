@@ -10,6 +10,7 @@ import type {
   SeasonId,
   SourceMetadata,
 } from '@/football/domain/identity'
+import type { PositionGroup } from '@/football/domain/ratings/positions'
 
 /** Календарные границы сезона и его доступные исторические срезы. */
 export interface Season {
@@ -103,6 +104,7 @@ export interface PlayerSnapshot extends HistoricalState {
   readonly attributeProfile?: PlayerAttributeProfile
   /** Для неполных сведений фиксируются только известные оценки вместо полного профиля. */
   readonly attributeEstimates?: PlayerAttributeEstimates
+  readonly positionGroup?: PositionGroup
   readonly positions: readonly Position[]
   readonly primaryPosition?: Position
   readonly appearanceProfileId?: string

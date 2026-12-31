@@ -86,10 +86,53 @@ test('Пропуски, неизвестные поля, NaN, бесконечн
     { specialSkills: { wrong: 15 } },
     { potential: { ...p.potential, estimatedMin: 70 } },
     { weakFootAbility: 0 },
-    { version: 2 },
+    { version: 3 },
     { overallRating: 100 },
   ])
     expect(isPlayerAttributeProfile({ ...p, ...changes })).toBe(false)
+})
+
+test('Модель различает позицию и линию, проверяет опыт, ориентир и репутацию', () => {
+  const p = createDefaultProfile()
+  expect(p.version).toBe(2)
+  p.source = 'HISTORICAL'
+  p.primaryPosition = 'CM'
+  p.secondaryPositions = ['AM', 'DM']
+  p.positionFamiliarity = { CM: 100, AM: 82.5, DM: 0 }
+  p.reputation = 90
+  p.referenceRating = [85, 87]
+  expect(isPlayerAttributeProfile(p)).toBe(true)
+  const copy = clonePlayerProfile(p)
+  copy.secondaryPositions!.pop()
+  copy.positionFamiliarity!.AM = 0
+  if (Array.isArray(copy.referenceRating)) copy.referenceRating[0] = 79
+  expect(p.secondaryPositions).toEqual(['AM', 'DM'])
+  expect(p.positionFamiliarity.AM).toBe(82.5)
+  expect(p.referenceRating).toEqual([85, 87])
+  for (const changes of [
+    { primaryPosition: 'MF' },
+    { primaryPosition: undefined },
+    { secondaryPositions: ['CM'] },
+    { secondaryPositions: ['AM', 'AM'] },
+    { secondaryPositions: ['FW'] },
+    { positionFamiliarity: { DF: 80 } },
+    { positionFamiliarity: { CM: 101 } },
+    { positionFamiliarity: { AM: NaN } },
+    { referenceRating: [86, 85] },
+    { referenceRating: [87] },
+    { referenceRating: -1 },
+    { archetype: 'unknown' },
+    { reputation: Infinity },
+  ])
+    expect(isPlayerAttributeProfile({ ...p, ...changes })).toBe(false)
+})
+
+test('Документ первой версии читается без генерации и замены сохранённых значений', () => {
+  const profile = createDefaultProfile()
+  profile.version = 1
+  setAttribute(profile, 'dribbling', 77.29, 'MANUAL')
+  const document = { profile, currentState: { ...createCurrentState(), confidence: 1 } }
+  expect(readProfile(writeProfile(document))).toEqual(document)
 })
 
 test('Временные состояния допускают ноль и не допускают неизвестные статусы травм', () => {

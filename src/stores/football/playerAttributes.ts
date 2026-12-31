@@ -15,8 +15,13 @@ import {
   setAttribute,
   SPECIAL_SKILL_IDS,
 } from '@/football/domain/attributes'
-import { generatePlayerAttributes, resolvePlayerProfile } from '@/football/domain/generation'
-import { normalizePosition } from '@/football/domain/ratings'
+import {
+  ARCHETYPES,
+  generatePlayerAttributes,
+  resolvePlayerProfile,
+  withProfilePositions,
+} from '@/football/domain/generation'
+import { getPositionAssessment, RATED_POSITIONS } from '@/football/domain/ratings'
 import {
   loadProfile,
   readProfile,
@@ -34,13 +39,14 @@ import type {
   SpecialSkillId,
 } from '@/football/domain/attributes'
 import type { ArchetypeId } from '@/football/domain/generation'
-import type { RatedPosition } from '@/football/domain/ratings'
+import type { PlayingPosition } from '@/football/domain/ratings'
 import type { AttributeVisibilityMode } from '@/football/domain/scouting'
 import type { PlayerProfileDocument } from '@/football/infrastructure/playerProfiles'
 
-type Category = AttributeCategory | 'specialSkills' | 'currentState' | 'potential'
+type Category = AttributeCategory | 'specialSkills' | 'currentState' | 'potential' | 'positions'
 type PotentialField = keyof PlayerAttributeProfile['potential']
 type StateField = Exclude<keyof PlayerCurrentState, 'injuryState'>
+type Origin = 'database' | 'saved' | 'imported' | 'world' | 'generated'
 interface Session {
   snapshot: PlayerSnapshot
   age?: number
@@ -48,20 +54,37 @@ interface Session {
   applied: PlayerProfileDocument
   draft: PlayerProfileDocument
   stored: boolean
+  origin: Origin
+  appliedOrigin: Origin
   locks: ReadonlySet<AttributeId>
 }
+
+/** Переносит прежние документы, не применяя повторную генерацию или оценки другой эпохи. */
+const prepareDocument = (data: PlayerProfileDocument, snapshot: PlayerSnapshot) => ({
+  profile: withProfilePositions(data.profile, snapshot),
+  currentState: { ...data.currentState },
+})
 
 /** Редактирует независимые копии по срезам, оставляя расчёты и проверку данных ядру. */
 export const usePlayerAttributesStore = defineStore('playerAttributes', () => {
   const session = shallowRef<Session>()
   const category = ref<Category>('technical')
-  const position = ref<RatedPosition>('CM')
+  const position = ref<PlayingPosition>()
   const mode = ref<AttributeVisibilityMode>('EXACT')
   const developer = ref(true)
   const busy = ref(false)
   const message = ref('')
   const failed = ref(false)
   const canEdit = computed(() => developer.value && mode.value === 'EXACT')
+  const assessments = computed(() => {
+    const data = session.value?.draft
+    if (!data) return []
+    return RATED_POSITIONS.map(code => getPositionAssessment(data.profile, code, data.currentState))
+  })
+  const primary = computed(() => assessments.value.find(item => item.availability === 'PRIMARY'))
+  const selected = computed(
+    () => assessments.value.find(item => item.position === position.value) ?? primary.value,
+  )
   const changed = computed(() => {
     const current = session.value
     if (!current || current.draft === current.applied) return false
@@ -89,7 +112,7 @@ export const usePlayerAttributesStore = defineStore('playerAttributes', () => {
     busy.value = false
     notify()
     if (!snapshot) return
-    position.value = normalizePosition(snapshot.primaryPosition ?? snapshot.positions[0])
+    position.value = undefined
     const cached = changes.get(snapshot.id)
     if (cached) {
       session.value = cached
@@ -114,7 +137,8 @@ export const usePlayerAttributesStore = defineStore('playerAttributes', () => {
           )
       }
       if (token !== request) return
-      const applied = saved ?? original
+      const applied = saved ? prepareDocument(saved, snapshot) : original
+      const origin = saved ? 'saved' : 'database'
       session.value = {
         snapshot,
         age,
@@ -122,6 +146,8 @@ export const usePlayerAttributesStore = defineStore('playerAttributes', () => {
         applied,
         draft: applied,
         stored: !!saved,
+        origin,
+        appliedOrigin: origin,
         locks: new Set(),
       }
       if (saved) notify('loaded')
@@ -137,6 +163,8 @@ export const usePlayerAttributesStore = defineStore('playerAttributes', () => {
     const current = session.value
     if (!current) return
     const next = { ...current, ...patch }
+    if (next.draft.profile.primaryPosition !== current.draft.profile.primaryPosition)
+      position.value = undefined
     if (
       !next.stored &&
       next.draft === next.original &&
@@ -208,6 +236,45 @@ export const usePlayerAttributesStore = defineStore('playerAttributes', () => {
     })
   }
 
+  /** Назначает основную позицию, освобождает её из списка дополнительных и задаёт знакомство 100. */
+  const setPrimary = (code: PlayingPosition) => {
+    edit(({ profile }) => {
+      profile.primaryPosition = code
+      profile.secondaryPositions = profile.secondaryPositions?.filter(item => item !== code) ?? []
+      profile.positionFamiliarity = { ...profile.positionFamiliarity, [code]: 100 }
+    })
+  }
+
+  /** Переключает индивидуальную дополнительную позицию, не приписывая лишнего опыта. */
+  const toggleSecondary = (code: PlayingPosition) => {
+    if (session.value?.draft.profile.primaryPosition === code) return
+    edit(({ profile }) => {
+      const list = profile.secondaryPositions ?? []
+      profile.secondaryPositions = list.includes(code)
+        ? list.filter(item => item !== code)
+        : [...list, code]
+    })
+  }
+
+  /** Меняет только опыт выбранной позиции. При сбросе восстанавливает и отсутствие записи. */
+  const changeFamiliarity = (code: PlayingPosition, value?: number) => {
+    if (value !== undefined && !isPercentage(value)) return
+    edit(({ profile }, original) => {
+      const next = value ?? original.profile.positionFamiliarity?.[code]
+      const values = { ...profile.positionFamiliarity }
+      if (next === undefined) delete values[code]
+      else values[code] = next
+      profile.positionFamiliarity = values
+    })
+  }
+
+  /** Возвращает нейтральное состояние, не меняя профиль, его потенциал и стабильность. */
+  const neutralize = () => {
+    edit(data => {
+      data.currentState = createCurrentState()
+    })
+  }
+
   /** Разрешает промежуточную правку границ прогноза, блокируя применение неверного интервала. */
   const changePotential = (id: PotentialField, value?: number) => {
     const check = id === 'confidence' ? isPercentage : isAttributeValue
@@ -227,7 +294,12 @@ export const usePlayerAttributesStore = defineStore('playerAttributes', () => {
       const { profile } = data
       const base = original.profile
       const group = category.value
-      if (group === 'currentState') data.currentState = structuredClone(original.currentState)
+      if (group === 'positions') {
+        profile.primaryPosition = base.primaryPosition
+        profile.secondaryPositions = [...(base.secondaryPositions ?? [])]
+        profile.positionFamiliarity = { ...base.positionFamiliarity }
+        position.value = undefined
+      } else if (group === 'currentState') data.currentState = structuredClone(original.currentState)
       else if (group === 'potential') {
         profile.potential = { ...base.potential }
         profile.sources.potential = getSource(base, 'potential')
@@ -252,7 +324,8 @@ export const usePlayerAttributesStore = defineStore('playerAttributes', () => {
 
   /** Закрепляет или освобождает значение для следующей генерации. */
   const toggleLock = (id: AttributeId) => {
-    const locks = new Set(session.value?.locks)
+    if (!session.value || !canEdit.value || busy.value) return
+    const locks = new Set(session.value.locks)
     if (locks.has(id)) locks.delete(id)
     else locks.add(id)
     update({ locks })
@@ -268,7 +341,8 @@ export const usePlayerAttributesStore = defineStore('playerAttributes', () => {
     try {
       const result = generatePlayerAttributes({
         playerId: snapshot.playerId,
-        position: normalizePosition(snapshot.primaryPosition ?? snapshot.positions[0]),
+        kind: 'LABORATORY',
+        position: draft.profile.primaryPosition ?? ARCHETYPES[archetype].position,
         age,
         heightCm: snapshot.heightCm,
         weightKg: snapshot.weightKg,
@@ -281,7 +355,11 @@ export const usePlayerAttributesStore = defineStore('playerAttributes', () => {
         const value = getAttribute(draft.profile, id)
         setAttribute(result.profile, id, value, getSource(draft.profile, id))
       }
-      update({ draft: { ...draft, profile: result.profile } })
+      if (draft.profile.primaryPosition) {
+        result.profile.secondaryPositions = [...(draft.profile.secondaryPositions ?? [])]
+        result.profile.positionFamiliarity = { ...draft.profile.positionFamiliarity }
+      }
+      update({ draft: { ...draft, profile: result.profile }, origin: 'generated' })
       notify(result.warning ?? 'generated', !!result.warning)
     } catch {
       notify('generationError', true)
@@ -290,18 +368,29 @@ export const usePlayerAttributesStore = defineStore('playerAttributes', () => {
 
   /** Возвращает весь черновик к историческому образцу без записи на диск. */
   const reset = () => {
-    if (session.value) update({ draft: session.value.original, locks: new Set() })
+    if (session.value && canEdit.value && !busy.value)
+      update({ draft: session.value.original, locks: new Set(), origin: 'database' })
+  }
+
+  /** Подставляет актуальный исходный профиль в черновик, не трогая состояние и сохранения. */
+  const refreshOriginal = () => {
+    const current = session.value
+    if (!current || !canEdit.value || busy.value) return
+    const draft = { ...current.draft, profile: current.original.profile }
+    update({ draft, locks: new Set(), origin: 'database' })
+    notify('refreshed')
   }
 
   /** Отбрасывает неприменённые изменения текущего среза. */
   const cancel = () => {
-    if (session.value) update({ draft: session.value.applied })
+    if (!session.value || !canEdit.value || busy.value) return
+    update({ draft: session.value.applied, origin: session.value.appliedOrigin })
   }
 
   /** Делает текущую копию новой точкой отмены внутри этого сеанса. */
   const apply = () => {
-    if (!session.value || !valid.value) return
-    update({ applied: session.value.draft })
+    if (!session.value || !canEdit.value || busy.value || !valid.value) return
+    update({ applied: session.value.draft, appliedOrigin: session.value.origin })
     notify('applied')
   }
 
@@ -312,7 +401,8 @@ export const usePlayerAttributesStore = defineStore('playerAttributes', () => {
       notify('invalidProfile', true)
       return
     }
-    update({ draft: structuredClone(data), locks: new Set() })
+    const draft = prepareDocument(data, session.value.snapshot)
+    update({ draft, locks: new Set(), origin: 'world' })
     notify('worldCopied')
   }
 
@@ -328,10 +418,20 @@ export const usePlayerAttributesStore = defineStore('playerAttributes', () => {
       else await saveProfile(id, current.draft)
       const draft = remove ? current.original : current.draft
       const locks = remove ? new Set<AttributeId>() : current.locks
-      const next = { ...current, stored: !remove, draft, applied: draft, locks }
+      const origin = remove ? 'database' : 'saved'
+      const next: Session = {
+        ...current,
+        stored: !remove,
+        draft,
+        applied: draft,
+        locks,
+        origin,
+        appliedOrigin: origin,
+      }
       if (locks.size) changes.set(id, next)
       else changes.delete(id)
       if (token !== request) return
+      if (remove) position.value = undefined
       session.value = next
       notify(remove ? 'removed' : 'saved')
     } catch {
@@ -347,9 +447,10 @@ export const usePlayerAttributesStore = defineStore('playerAttributes', () => {
     const token = request
     busy.value = true
     try {
-      const draft = readProfile(await file.text())
-      if (token !== request) return
-      update({ draft, locks: new Set() })
+      const imported = readProfile(await file.text())
+      if (token !== request || !session.value || !canEdit.value) return
+      const draft = prepareDocument(imported, session.value.snapshot)
+      update({ draft, locks: new Set(), origin: 'imported' })
       notify('imported')
     } catch {
       if (token === request) notify('invalidProfile', true)
@@ -368,6 +469,9 @@ export const usePlayerAttributesStore = defineStore('playerAttributes', () => {
     session,
     category,
     position,
+    assessments,
+    primary,
+    selected,
     mode,
     developer,
     busy,
@@ -383,11 +487,16 @@ export const usePlayerAttributesStore = defineStore('playerAttributes', () => {
     changeSkill,
     changeState,
     changeInjury,
+    neutralize,
+    setPrimary,
+    toggleSecondary,
+    changeFamiliarity,
     changePotential,
     resetCategory,
     toggleLock,
     generate,
     reset,
+    refreshOriginal,
     cancel,
     apply,
     copyFromWorld,

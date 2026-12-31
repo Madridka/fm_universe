@@ -28,6 +28,11 @@ const remove = () => {
   if (window.confirm(t('attributeEditor.confirmRemove'))) void editor.persist(true)
 }
 
+/** Уточняет область замены до переноса обновлённых исходных данных в черновик. */
+const refreshOriginal = () => {
+  if (window.confirm(t('attributeEditor.confirmRefresh'))) editor.refreshOriginal()
+}
+
 /** Формирует файл с техническим ID среза и освобождает временный URL после скачивания. */
 const download = () => {
   try {
@@ -93,6 +98,9 @@ watch(
     </button>
     <button :disabled="!changed" @click="editor.cancel">{{ t('attributeEditor.cancel') }}</button>
     <button @click="editor.reset">{{ t('attributeEditor.resetAll') }}</button>
+    <button :title="t('attributeEditor.confirmRefresh')" @click="refreshOriginal">
+      {{ t('attributeEditor.refresh') }}
+    </button>
     <button :disabled="!valid" @click="editor.persist()">
       {{ t('attributeEditor.save') }}
     </button>

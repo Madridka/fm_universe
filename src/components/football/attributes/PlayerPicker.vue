@@ -46,6 +46,13 @@ const history = computed(() => {
   return current ? props.db.getPlayerSnapshots(current.playerId) : []
 })
 
+/** Показывает актуальное амплуа черновика, для остальных записей использует данные среза. */
+const positionOf = (snapshot: PlayerSnapshot) => {
+  const current = session.value
+  if (current?.snapshot.id === snapshot.id) return current.draft.profile.primaryPosition
+  return snapshot.attributeProfile?.primaryPosition ?? snapshot.primaryPosition
+}
+
 /** Устанавливает дату по самому срезу, включая состав предыдущего сезона для новой карьеры. */
 const select = (snapshot?: PlayerSnapshot, syncRoute = true) => {
   initialized = true
@@ -160,7 +167,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
       >
         <span>{{ row.name }}</span>
         <small v-if="!row.active">{{ displayDate(row.snapshot.effectiveFrom) }}</small>
-        <small v-else>{{ row.snapshot.primaryPosition }}</small>
+        <small v-else>{{ positionOf(row.snapshot) }}</small>
       </button>
       <button v-if="snapshots.length > limit" @click="limit += 50">
         {{ t('football.showMore') }}

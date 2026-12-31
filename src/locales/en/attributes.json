@@ -1,5 +1,6 @@
 {
   "categories": {
+    "positions": "Positions",
     "technical": "Technique",
     "physical": "Physical",
     "mental": "Game intelligence",
@@ -11,6 +12,7 @@
     "potential": "Potential"
   },
   "sources": {
+    "HISTORICAL": "Historical estimate",
     "DEFAULT": "Default",
     "MANUAL": "Manual",
     "VERIFIED_MEASUREMENT": "Verified measurement",
@@ -65,6 +67,21 @@
     "healthy": "Fit",
     "limited": "Limited fitness",
     "injured": "Injured"
+  },
+  "ratingBands": {
+    "amateur": "Amateur",
+    "semiProfessional": "Semi-professional",
+    "lowerDivision": "Lower divisions",
+    "professional": "Professional",
+    "secondDivision": "Strong second-division player",
+    "topLeague": "Top-flight standard",
+    "topLeagueStrong": "Strong top-flight player",
+    "continental": "High European standard",
+    "worldClass": "World class",
+    "elite": "World elite",
+    "seasonBest": "Among the best this season",
+    "historic": "Historically outstanding",
+    "exceptional": "Exceptional all-time level"
   },
   "grades": {
     "veryWeak": "Very poor",

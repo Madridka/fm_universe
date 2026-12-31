@@ -1,5 +1,6 @@
 {
   "categories": {
+    "positions": "Позиции",
     "technical": "Техника",
     "physical": "Физика",
     "mental": "Интеллект",
@@ -11,6 +12,7 @@
     "potential": "Потенциал"
   },
   "sources": {
+    "HISTORICAL": "Историческая оценка",
     "DEFAULT": "По умолчанию",
     "MANUAL": "Вручную",
     "VERIFIED_MEASUREMENT": "Подтверждённый замер",
@@ -65,6 +67,21 @@
     "healthy": "Здоров",
     "limited": "Есть ограничения",
     "injured": "Травмирован"
+  },
+  "ratingBands": {
+    "amateur": "Любитель",
+    "semiProfessional": "Полупрофессионал",
+    "lowerDivision": "Низшие дивизионы",
+    "professional": "Профессионал",
+    "secondDivision": "Сильный игрок второго дивизиона",
+    "topLeague": "Уровень топ-лиги",
+    "topLeagueStrong": "Сильный игрок топ-лиги",
+    "continental": "Высокий европейский уровень",
+    "worldClass": "Мировой класс",
+    "elite": "Мировая элита",
+    "seasonBest": "Один из лучших в сезоне",
+    "historic": "Исторически выдающийся уровень",
+    "exceptional": "Исключительный уровень"
   },
   "grades": {
     "veryWeak": "Очень слабый",
