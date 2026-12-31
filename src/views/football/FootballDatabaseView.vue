@@ -279,6 +279,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 
           <template v-else-if="tab === 'validation' && settings.developer.showTools">
             <RouterLink class="jump" :to="{ name: 'player-attributes' }">{{ t('attributeEditor.title') }}</RouterLink>
+            <RouterLink class="jump" :to="{ name: 'decision-lab' }">{{ t('decision.title') }}</RouterLink>
             <details>
               <summary>{{ t('football.source') }}</summary>
               <PlayerTable v-if="point" :db="db" :clubs="clubs" :point="point" />

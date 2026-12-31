@@ -16,13 +16,14 @@ const openStorage = () => {
         ),
       )
     try {
-      const request = indexedDB.open('fm-universe-worlds', 2)
+      const request = indexedDB.open('fm-universe-worlds', 3)
       request.onupgradeneeded = event => {
         if (event.oldVersion < 1) {
           request.result.createObjectStore('worlds')
           request.result.createObjectStore('summaries', { keyPath: 'id' })
         }
         if (event.oldVersion < 2) request.result.createObjectStore('playerProfiles')
+        if (event.oldVersion < 3) request.result.createObjectStore('decisionScenarios')
       }
       request.onsuccess = () => resolve(request.result)
       request.onerror = unavailable

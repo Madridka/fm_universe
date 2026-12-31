@@ -1,0 +1,41 @@
+/* Сетка лаборатории сохраняет независимую прокрутку панелей и пропорции SVG. */
+.fm-shell .fm-page:has(.decision) {
+  padding: .6em;
+  overflow: hidden;
+}
+.fm-shell .decision {
+  display: grid;
+  height: 100%;
+  grid-template: auto minmax(0, 1fr) / 22% minmax(0,1fr) 28%;
+  gap: .55em;
+  font-size: .94em;
+  input { accent-color: var(--accent); }
+  input[type=number] { width: 5.3em; }
+  input[type=range] { width: 40%; padding: 0; }
+  .attribute-line { grid-template-columns: minmax(0,1fr) 22% 5em 2em; gap: .3em; }
+  .attribute-line input[type=range] { width: 100%; }
+  select, input { max-width: 100%; }
+  button, select, input { padding: .3em .44em; border-radius: 4px; }
+  button:hover, tr:hover { background: var(--fm-hover); }
+  button:disabled { opacity: .48; }
+  .active { background: var(--accent); color: var(--fm-ink); }
+  h2, h3 { margin: .35em 0; }
+  h3 { color: var(--fm-cyan); }
+  header { grid-column: 1 / -1; padding-inline: .5em; background: var(--surface); }
+  header h2 { margin-right: auto; }
+  aside, main, .help { background: var(--surface); padding: .6em; min-width: 0; }
+  aside { overflow: auto; }
+  main { display: grid; grid-template-rows: auto minmax(0,1fr) auto; gap: .4em; }
+  details { border-bottom: 1px solid var(--line); padding-bottom: .6em; margin-bottom: .6em; }
+  details > select { width: 100%; margin-top: .3em; }
+  summary { color: var(--accent); padding-block: .4em; font-weight: 600; }
+  .bar, .metric { display: flex; align-items: center; gap: .4em; flex-wrap: wrap; margin-block: .2em; }
+  .metric { justify-content: space-between; padding-block: .18em; border-bottom: 1px solid var(--fm-divider); }
+  .metric span, small, .log { color: var(--muted); }
+  .log { height: 4.5em; overflow: auto; padding: .3em; background: var(--fm-side); }
+  .log span { display: inline-block; margin-right: 1em; }
+  table { white-space: nowrap; text-align: right; cursor: pointer; }
+  td { padding: .22em .4em; border-bottom: 1px solid var(--line); }
+  .help { position: fixed; z-index: 4; left: 28%; top: 24%; width: 44%; border: 1px solid var(--fm-focus); box-shadow: 0 0 0 100vmax #0008; padding: 1.5em; }
+  .help p { margin-top: 1em; white-space: pre-line; }
+}

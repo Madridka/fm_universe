@@ -39,6 +39,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: pages.database },
   },
   {
+    path: '/laboratory/decisions',
+    name: 'decision-lab',
+    component: () => import('@/views/football/DecisionLab.vue'),
+    meta: { title: pages.database },
+  },
+  {
     path: '/laboratory/football-database/attributes',
     name: 'player-attributes',
     component: () => import('@/views/football/PlayerAttributesView.vue'),
