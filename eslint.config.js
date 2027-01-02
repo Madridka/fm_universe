@@ -43,7 +43,9 @@ export default defineConfig(
         'error',
         {
           require: { FunctionDeclaration: true, ArrowFunctionExpression: false },
-          contexts: ['VariableDeclarator[id.type="Identifier"][init.type="ArrowFunctionExpression"]'],
+          contexts: [
+            'VariableDeclaration:has(> VariableDeclarator[id.type="Identifier"][init.type="ArrowFunctionExpression"])',
+          ],
           enableFixer: false,
         },
       ],

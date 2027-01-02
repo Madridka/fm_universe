@@ -1,15 +1,18 @@
 import { expect, test } from 'bun:test'
 import { createServer } from 'vite'
 import { createSSRApp } from 'vue'
-import { createI18n } from 'vue-i18n'
 import { renderToString } from 'vue/server-renderer'
+import { createI18n } from 'vue-i18n'
 
 import ru from '@/locales/ru/attributes.json'
 
 import type { Component } from 'vue'
 
 test('Компонент оценки отображает интервал и скрывает число при словесной оценке', async () => {
-  const vite = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom' })
+  const vite = await createServer({
+    server: { middlewareMode: true, hmr: false },
+    appType: 'custom',
+  })
   try {
     const module = await vite.ssrLoadModule('/src/components/football/profile/ScoreValue.vue')
     const component: Component = module.default

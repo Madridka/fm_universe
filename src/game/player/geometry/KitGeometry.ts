@@ -3,7 +3,6 @@ import { MathUtils } from 'three'
 import { athleticBody, sleeveFit, upperArmLength } from '@/game/player/body.config'
 import { armPoint, armScaleAt } from '@/game/player/geometry/ArmGeometry'
 import { neckline } from '@/game/player/geometry/CollarGeometry'
-import { Surface } from '@/game/player/geometry/Surface'
 import {
   jerseyUV,
   jerseyV,
@@ -16,7 +15,7 @@ import { captainUV, paintUV } from '@/game/player/materials/PlayerPalette'
 import { armAngle } from '@/game/player/PlayerSkeleton'
 
 import type { ArmEquipment } from '@/game/player/geometry/ArmEquipment'
-import type { Point } from '@/game/player/geometry/Surface'
+import type { Point, Surface } from '@/game/player/geometry/Surface'
 import type { PlayerAppearance } from '@/game/player/player.config'
 import type { Limb, PlayerRig } from '@/game/player/PlayerSkeleton'
 

@@ -7,8 +7,8 @@ import { usePlayerProfileStore } from '@/stores/football/playerProfile'
 
 import { attributeColor, ratingPreview } from '@/components/football/attributes/indicator'
 import {
-  COORDINATES,
   compareValues,
+  COORDINATES,
   levelOf,
   metrics,
   positionInfo,
@@ -138,12 +138,19 @@ test('Сравнение принимает версии одного игрок
   expect(pair.find(row => row.id === 'finishing')?.delta).toBe(
     early.profile.abilities.finishing - late.profile.abilities.finishing,
   )
-  const overlap = compareValues([
-    { kind: 'range', min: 70, max: 80 }, { kind: 'range', min: 75, max: 85 },
-  ], 'positive')
+  const overlap = compareValues(
+    [
+      { kind: 'range', min: 70, max: 80 },
+      { kind: 'range', min: 75, max: 85 },
+    ],
+    'positive',
+  )
   expect(overlap.best).toEqual([false, false])
   expect(overlap.delta).toBeUndefined()
-  const values = [{ kind: 'exact', value: 5 }, { kind: 'exact', value: 90 }] as const
+  const values = [
+    { kind: 'exact', value: 5 },
+    { kind: 'exact', value: 90 },
+  ] as const
   expect(compareValues([...values], 'negative').best).toEqual([true, false])
   expect(compareValues([...values], 'neutral').best).toEqual([false, false])
 })
@@ -151,7 +158,10 @@ test('Сравнение принимает версии одного игрок
 test('Сохранённая копия влияет на просмотр только своего экземпляра', () => {
   const profile = structuredClone(early.profile)
   profile.abilities.finishing = 1
-  const custom = profileAt(database, early.snapshot, early.date, { profile, currentState: early.state })!
+  const custom = profileAt(database, early.snapshot, early.date, {
+    profile,
+    currentState: early.state,
+  })!
   expect(custom.profile.abilities.finishing).toBe(1)
   expect(early.profile.abilities.finishing).not.toBe(1)
   expect(custom.assessment.rating).toBeLessThan(early.assessment.rating)

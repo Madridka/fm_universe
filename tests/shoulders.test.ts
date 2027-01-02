@@ -1,7 +1,6 @@
 import { expect, test } from 'bun:test'
 import { DoubleSide, Ray, Raycaster, SkinnedMesh, Vector3 } from 'three'
 
-import { clothIntersections } from './meshIntersections'
 import { setStance } from '@/game/player/animations/Poses'
 import { resolveAppearance } from '@/game/player/appearance'
 import { athleticBody, reach, sleeveFit, upperArmLength } from '@/game/player/body.config'
@@ -9,6 +8,7 @@ import { bodyGeometryKey, createBodyGeometry } from '@/game/player/geometry/Body
 import { paintUV } from '@/game/player/materials/KitTexture'
 import { bodyTypes, playerConfig, sleeveTypes } from '@/game/player/player.config'
 import { armAngle, createRig } from '@/game/player/PlayerSkeleton'
+import { clothIntersections } from './meshIntersections'
 
 import type { AppearanceOverrides } from '@/game/player/appearance'
 import type { PlayerRig } from '@/game/player/PlayerSkeleton'

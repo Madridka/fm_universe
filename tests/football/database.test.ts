@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test'
 
-import { fixture } from './fixture'
 import {
   ageAtDate,
   createFootballDatabase,
@@ -8,6 +7,7 @@ import {
   loadFootballDatabase,
   validateDatabase,
 } from '@/football'
+import { fixture } from './fixture'
 
 import type { FootballData } from '@/football'
 

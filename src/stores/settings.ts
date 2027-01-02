@@ -39,7 +39,11 @@ export interface GameSettings {
     showFps: boolean
   }
   graphics: GraphicsSettings
-  developer: { showTools: boolean }
+  developer: {
+    showTools: boolean
+    decisionMode: 'experiments' | 'diagnostics'
+    globalSnapshots: boolean
+  }
 }
 
 export type SettingsSection = Exclude<keyof GameSettings, 'version'>
@@ -68,7 +72,7 @@ const defaults = (): GameSettings => {
       animateBoards: false,
       antialias: true,
     },
-    developer: { showTools: false },
+    developer: { showTools: false, decisionMode: 'experiments', globalSnapshots: false },
   }
 }
 
@@ -113,7 +117,9 @@ const load = (raw: string | null) => {
     pixelRatioLimit: pixelRatioLimits,
     shadowResolution: shadowResolutions,
   })
-  restoreSection(state.developer, saved.developer)
+  restoreSection(state.developer, saved.developer, {
+    decisionMode: ['experiments', 'diagnostics'],
+  })
   return state
 }
 

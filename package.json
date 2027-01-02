@@ -9,6 +9,7 @@
     "db:validate": "bun scripts/validate-football.ts",
     "ratings:validate": "bun scripts/validate-ratings.ts",
     "simulation:validate": "bun scripts/validate-simulation.ts",
+    "simulation:experiments": "bun scripts/simulation-experiments.ts",
     "type-check": "vue-tsc --noEmit",
     "typecheck": "bun run type-check",
     "test": "bun test ./tests",

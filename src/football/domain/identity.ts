@@ -43,6 +43,9 @@ export interface PlayerIdentity extends NamedEntity {
   readonly fullName: string
   readonly displayName: string
   readonly preferredName?: string
+  /** Отдельные подписи для маркера на поле и текстового комментария. */
+  readonly shortName?: string
+  readonly commentaryName?: string
   readonly birthDate?: string
   readonly birthPlace?: string
   readonly birthCountryId?: CountryId

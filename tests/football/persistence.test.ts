@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test'
 
-import { fixture } from './fixture'
 import {
   advanceWorldDate,
   createFootballDatabase,
@@ -14,6 +13,7 @@ import { createDefaultProfile } from '@/football/domain/attributes'
 import { RATING_VERSION } from '@/football/domain/ratings'
 import { createWorldStorage } from '@/football/infrastructure/persistence'
 import { readSave, saveVersion, writeSave } from '@/football/infrastructure/persistence/format'
+import { fixture } from './fixture'
 
 import type { GameWorld, WorldId } from '@/football'
 import type { SaveAdapter, SaveSummary } from '@/football/infrastructure/persistence'

@@ -1,7 +1,7 @@
 import { ratingPreview } from '@/components/football/attributes/indicator'
 import {
-  ATTRIBUTES,
   ATTRIBUTE_IDS,
+  ATTRIBUTES,
   createCurrentState,
   getPositionAssessment,
   POSITION_ENTRIES,
@@ -26,9 +26,21 @@ import type {
 import type { PlayerProfileDocument } from '@/football/infrastructure/playerProfiles'
 
 export const COORDINATES: Record<PlayingPosition, [number, number]> = {
-  GK: [50, 92], CB: [50, 78], LB: [12, 75], RB: [88, 75], LWB: [10, 62], RWB: [90, 62],
-  DM: [50, 63], CM: [50, 49], LM: [13, 49], RM: [87, 49], AM: [50, 35],
-  LW: [15, 22], RW: [85, 22], SS: [50, 22], ST: [50, 9],
+  GK: [50, 92],
+  CB: [50, 78],
+  LB: [12, 75],
+  RB: [88, 75],
+  LWB: [10, 62],
+  RWB: [90, 62],
+  DM: [50, 63],
+  CM: [50, 49],
+  LM: [13, 49],
+  RM: [87, 49],
+  AM: [50, 35],
+  LW: [15, 22],
+  RW: [85, 22],
+  SS: [50, 22],
+  ST: [50, 9],
 }
 
 export const AXES = {
@@ -62,16 +74,27 @@ export const profileAt = (
   const player = db.getPlayerById(snapshot.playerId)
   if (!player || db.getPlayerSnapshot(player.id, date)?.id !== snapshot.id) return
   const age = db.getPlayerAgeAtDate(player.id, date)
-  const profile = saved ? withProfilePositions(saved.profile, snapshot)
-    : snapshot.attributeProfile?.primaryPosition ? snapshot.attributeProfile
-    : resolvePlayerProfile(snapshot, age)
+  const profile = saved
+    ? withProfilePositions(saved.profile, snapshot)
+    : snapshot.attributeProfile?.primaryPosition
+      ? snapshot.attributeProfile
+      : resolvePlayerProfile(snapshot, age)
   const primary = profile.primaryPosition
   if (!primary) return
   const state = saved?.currentState ?? createCurrentState()
   const registration = db.getPlayerRegistration(player.id, date)
   const club = db.getPlayerClubAtDate(player.id, date)
   return {
-    id: snapshot.id, player, snapshot, age, date, profile, state, primary, registration, club,
+    id: snapshot.id,
+    player,
+    snapshot,
+    age,
+    date,
+    profile,
+    state,
+    primary,
+    registration,
+    club,
     team: club && db.getClubSnapshot(club.id, date),
     season: db.getSeason(snapshot.seasonId)?.displayName,
     assessment: getPositionAssessment(profile, primary, state),
@@ -101,13 +124,21 @@ export const metrics = ({ profile, state, primary }: Profile, mode: AttributeVis
   for (const id of SPECIAL_SKILL_IDS) {
     const value = profile.specialSkills[id]
     if (value !== undefined)
-      rows.push({ id, group: 'specialSkills', tone: 'positive', estimate: presentRating(value, mode) })
+      rows.push({
+        id,
+        group: 'specialSkills',
+        tone: 'positive',
+        estimate: presentRating(value, mode),
+      })
   }
   for (const id of STATE_IDS) {
     const tone = ['accumulatedFatigue', 'nervousness', 'frustration'].includes(id)
-      ? 'negative' : 'positive'
-    const estimate = mode === 'EXACT' ? { kind: 'exact' as const, value: state[id] }
-      : presentRating(Math.max(1, state[id]), mode)
+      ? 'negative'
+      : 'positive'
+    const estimate =
+      mode === 'EXACT'
+        ? { kind: 'exact' as const, value: state[id] }
+        : presentRating(Math.max(1, state[id]), mode)
     rows.push({ id, group: 'currentState', tone, estimate, percent: mode === 'EXACT' })
   }
   return rows
@@ -128,7 +159,16 @@ export const levelOf = (value: Estimate) => {
   const key = value.labelKey.split('.').at(-1)
   if (value.labelKey.includes('.ratingBands.'))
     return RATING_BANDS.find(([, label]) => label === key)?.[0] ?? 0
-  const levels = ['veryWeak', 'weak', 'average', 'good', 'veryGood', 'excellent', 'exceptional', 'worldClass']
+  const levels = [
+    'veryWeak',
+    'weak',
+    'average',
+    'good',
+    'veryGood',
+    'excellent',
+    'exceptional',
+    'worldClass',
+  ]
   const index = levels.indexOf(key ?? '')
   if (index >= 0) return [15, 37, 52, 65, 75, 82, 87, 95][index]
   const band = ['avoids', 'rarely', 'sometimes', 'often', 'strongly'].indexOf(key ?? '')
@@ -154,8 +194,8 @@ export const compareValues = (values: Estimate[], tone: Interpretation) => {
   const pairs = values.map(bounds)
   const equal = values.every(value => JSON.stringify(value) === JSON.stringify(values[0]))
   const [a, b] = values
-  const delta = values.length === 2 && a.kind === 'exact' && b.kind === 'exact'
-    ? a.value - b.value : undefined
+  const delta =
+    values.length === 2 && a.kind === 'exact' && b.kind === 'exact' ? a.value - b.value : undefined
   const best = pairs.map((pair, i) => {
     if (!pair || equal || tone === 'neutral' || pairs.length < 2) return false
     return pairs.every((other, j) => {
@@ -169,13 +209,21 @@ export const compareValues = (values: Estimate[], tone: Interpretation) => {
 }
 
 /** Получает оценку выбранной позиции без записи в исходный профиль. */
-export const positionInfo = (item: Profile, position: PlayingPosition, mode: AttributeVisibilityMode) => {
+export const positionInfo = (
+  item: Profile,
+  position: PlayingPosition,
+  mode: AttributeVisibilityMode,
+) => {
   const result = getPositionAssessment(item.profile, position, item.state)
   const keys = [...POSITION_ENTRIES[position]].sort((a, b) => b.weight - a.weight).slice(0, 8)
   return {
     position,
-    availability: mode === 'EXACT' || item.primary === position ||
-      item.profile.secondaryPositions?.includes(position) ? result.availability : undefined,
+    availability:
+      mode === 'EXACT' ||
+      item.primary === position ||
+      item.profile.secondaryPositions?.includes(position)
+        ? result.availability
+        : undefined,
     familiarity: mode === 'EXACT' ? result.familiarity : undefined,
     estimate: ratingPreview(result.currentRange, mode),
     keys: keys.map(entry => entry.id),

@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test'
 
-import { fixture } from './fixture'
 import {
   advanceWorldDate,
   createFootballDatabase,
@@ -12,6 +11,7 @@ import {
   setPlayerChemistry,
 } from '@/football'
 import { createDefaultProfile } from '@/football/domain/attributes'
+import { fixture } from './fixture'
 
 import type { WorldConfig } from '@/football'
 

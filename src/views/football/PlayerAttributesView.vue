@@ -11,6 +11,7 @@ import PlayerPicker from '@/components/football/attributes/PlayerPicker.vue'
 import PlayerRatingSummary from '@/components/football/attributes/PlayerRatingSummary.vue'
 import PositionRatings from '@/components/football/attributes/PositionRatings.vue'
 import ProfileActions from '@/components/football/attributes/ProfileActions.vue'
+import DiagnosticNav from '@/components/football/DiagnosticNav.vue'
 import PageLayout from '@/components/layout/PageLayout.vue'
 
 import { useDatabaseStore } from '@/stores/football/database'
@@ -28,7 +29,7 @@ const { db, point, failed: loadFailed, errors } = storeToRefs(database)
 const editor = usePlayerAttributesStore()
 const { session, primary, busy, canEdit, developer, mode, message, failed, valid } =
   storeToRefs(editor)
-const { interface: preferences } = storeToRefs(useSettingsStore())
+const { interface: preferences, developer: tools } = storeToRefs(useSettingsStore())
 const player = computed(() => {
   const snapshot = session.value?.snapshot
   if (!snapshot || !db.value) return
@@ -41,75 +42,86 @@ const player = computed(() => {
 })
 
 onMounted(() => {
-  void database.load()
+  if (tools.value.showTools) void database.load()
 })
 </script>
 
 <template>
   <PageLayout :title="t('attributeEditor.title')" class="football-db attribute-editor">
-    <div class="toolbar tw:mb-2 tw:flex tw:flex-wrap tw:items-center tw:gap-3">
-      <RouterLink class="jump tw:mr-auto" :to="{ name: 'football-database' }">
-        {{ t('attributeEditor.back') }}
-      </RouterLink>
-      <RouterLink v-if="session" class="jump" :to="{ name: 'football-players',
-        params: { playerId: session.snapshot.playerId }, query: { snapshot: session.snapshot.id } }">
-        {{ t('profile.open') }}
-      </RouterLink>
-      <label>
-        {{ t('attributeEditor.visibility') }}
-        <select v-model="mode">
-          <option v-for="id in VISIBILITY_MODES" :key="id" :value="id">
-            {{ t('attributes.modes.' + id) }}
-          </option>
+    <p v-if="!tools.showTools">{{ t('decision.disabled') }}</p>
+    <template v-else>
+      <DiagnosticNav active="attributes" />
+      <div class="toolbar tw:mb-2 tw:flex tw:flex-wrap tw:items-center tw:gap-3">
+        <RouterLink class="jump tw:mr-auto" :to="{ name: 'football-database' }">
+          {{ t('attributeEditor.back') }}
+        </RouterLink>
+        <RouterLink
+          v-if="session"
+          class="jump"
+          :to="{
+            name: 'football-players',
+            params: { playerId: session.snapshot.playerId },
+            query: { snapshot: session.snapshot.id },
+          }"
+        >
+          {{ t('profile.open') }}
+        </RouterLink>
+        <label>
+          {{ t('attributeEditor.visibility') }}
+          <select v-model="mode">
+            <option v-for="id in VISIBILITY_MODES" :key="id" :value="id">
+              {{ t('attributes.modes.' + id) }}
+            </option>
+          </select>
+        </label>
+        <label>
+          <input v-model="developer" type="checkbox" />
+          {{ t('attributeEditor.developer') }}
+        </label>
+        <select v-model="preferences.language" :aria-label="t('settings.language')">
+          <option value="ru">{{ t('settings.russian') }}</option>
+          <option value="en">{{ t('settings.english') }}</option>
         </select>
-      </label>
-      <label>
-        <input v-model="developer" type="checkbox" />
-        {{ t('attributeEditor.developer') }}
-      </label>
-      <select v-model="preferences.language" :aria-label="t('settings.language')">
-        <option value="ru">{{ t('settings.russian') }}</option>
-        <option value="en">{{ t('settings.english') }}</option>
-      </select>
-    </div>
-    <div v-if="loadFailed" role="alert">
-      {{ t('football.couldNotLoadTheFootballDatabase') }}
-      <button @click="database.load()">{{ t('menu.retry') }}</button>
-    </div>
-    <p v-else-if="!db" role="status">{{ t('football.loadingFootballDatabase') }}</p>
-    <p v-else-if="errors" role="alert">{{ t('football.theDatabaseContainsErrorsSeeData') }}</p>
-    <p v-else-if="!point">{{ t('football.noHistoricalSnapshotsAvailable') }}</p>
-    <fieldset v-else :disabled="busy" :aria-busy="busy">
-      <div class="editor-grid">
-        <aside class="attribute-panel filters tw:flex tw:min-h-0 tw:flex-col tw:overflow-y-auto">
-          <PlayerPicker :db="db" />
-          <GenerationPanel
-            v-if="canEdit && session && primary"
-            :key="session.snapshot.id"
-            :profile="session.draft.profile"
-            :primary="primary.position"
-            :rating="primary.abilityRating"
-          />
-        </aside>
-        <template v-if="session && player && primary">
-          <section class="attribute-panel tw:flex tw:min-h-0 tw:min-w-0 tw:flex-col">
-            <PlayerRatingSummary :name="player.name" :club="player.club" />
-            <AttributeFields :key="session.snapshot.id" />
-          </section>
-          <PositionRatings :key="session.snapshot.id" />
-        </template>
-        <p v-else-if="busy" role="status">{{ t('attributeEditor.loading') }}</p>
-        <p v-else>{{ t('attributeEditor.choose') }}</p>
       </div>
-      <ProfileActions v-if="canEdit && session" />
-      <p v-else-if="session">{{ t('attributeEditor.preview') }}</p>
-      <p v-if="canEdit && session && !valid" role="alert">
-        {{ t('attributeEditor.invalidPotential') }}
-      </p>
-      <p v-if="message && (canEdit || !session)" :role="failed ? 'alert' : 'status'">
-        {{ t('attributeEditor.' + message) }}
-      </p>
-    </fieldset>
+      <div v-if="loadFailed" role="alert">
+        {{ t('football.couldNotLoadTheFootballDatabase') }}
+        <button @click="database.load()">{{ t('menu.retry') }}</button>
+      </div>
+      <p v-else-if="!db" role="status">{{ t('football.loadingFootballDatabase') }}</p>
+      <p v-else-if="errors" role="alert">{{ t('football.theDatabaseContainsErrorsSeeData') }}</p>
+      <p v-else-if="!point">{{ t('football.noHistoricalSnapshotsAvailable') }}</p>
+      <fieldset v-else :disabled="busy" :aria-busy="busy">
+        <div class="editor-grid">
+          <aside class="attribute-panel filters tw:flex tw:min-h-0 tw:flex-col tw:overflow-y-auto">
+            <PlayerPicker :db="db" />
+            <GenerationPanel
+              v-if="canEdit && session && primary"
+              :key="session.snapshot.id"
+              :profile="session.draft.profile"
+              :primary="primary.position"
+              :rating="primary.abilityRating"
+            />
+          </aside>
+          <template v-if="session && player && primary">
+            <section class="attribute-panel tw:flex tw:min-h-0 tw:min-w-0 tw:flex-col">
+              <PlayerRatingSummary :name="player.name" :club="player.club" />
+              <AttributeFields :key="session.snapshot.id" />
+            </section>
+            <PositionRatings :key="session.snapshot.id" />
+          </template>
+          <p v-else-if="busy" role="status">{{ t('attributeEditor.loading') }}</p>
+          <p v-else>{{ t('attributeEditor.choose') }}</p>
+        </div>
+        <ProfileActions v-if="canEdit && session" />
+        <p v-else-if="session">{{ t('attributeEditor.preview') }}</p>
+        <p v-if="canEdit && session && !valid" role="alert">
+          {{ t('attributeEditor.invalidPotential') }}
+        </p>
+        <p v-if="message && (canEdit || !session)" :role="failed ? 'alert' : 'status'">
+          {{ t('attributeEditor.' + message) }}
+        </p>
+      </fieldset>
+    </template>
   </PageLayout>
 </template>
 
@@ -168,7 +180,7 @@ onMounted(() => {
     display: grid;
     grid-template-columns: minmax(224px, 20fr) minmax(460px, 48fr) minmax(320px, 32fr);
     gap: 12px;
-    height: max(510px, calc(100dvh / var(--ui-scale) - 226px));
+    height: max(510px, calc(100dvh / var(--ui-scale) - 280px));
   }
   .attribute-panel {
     border: 1px solid var(--line);

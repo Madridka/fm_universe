@@ -87,6 +87,21 @@ test('Частичный и полный сброс сохраняют оста�
   expect(openSettings().interface.scale).toBe(1.15)
 })
 
+test('Лаборатория запоминает режим и ограничение срезов, старые настройки совместимы', () => {
+  memory.set(settingsKey, JSON.stringify({ version: 1, developer: { showTools: true } }))
+  const settings = openSettings()
+  expect(settings.developer).toEqual({
+    showTools: true,
+    decisionMode: 'experiments',
+    globalSnapshots: false,
+  })
+  settings.developer.decisionMode = 'diagnostics'
+  settings.developer.globalSnapshots = true
+  expect(openSettings().developer).toEqual(settings.developer)
+  memory.set(settingsKey, JSON.stringify({ developer: { decisionMode: 'unknown' } }))
+  expect(openSettings().developer.decisionMode).toBe('experiments')
+})
+
 test('При блокировке localStorage настройки действуют до конца сеанса', () => {
   Object.defineProperty(globalThis, 'localStorage', {
     configurable: true,

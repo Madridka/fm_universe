@@ -1,12 +1,12 @@
 import { expect, test } from 'bun:test'
 import { SkinnedMesh, Vector3 } from 'three'
 
-import { clothIntersections } from './meshIntersections'
 import { setStance } from '@/game/player/animations/Poses'
 import { createBodyGeometry } from '@/game/player/geometry/BodyGeometry'
 import { atlasSize } from '@/game/player/kit/layout'
 import { bodyTypes, playerConfig } from '@/game/player/player.config'
 import { createRig } from '@/game/player/PlayerSkeleton'
+import { clothIntersections } from './meshIntersections'
 
 test('Все воротники сохраняют швы и не пересекают шею, плечи и грудь', () => {
   for (const bodyType of bodyTypes) {

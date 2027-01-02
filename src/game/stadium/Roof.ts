@@ -3,11 +3,9 @@ import {
   DoubleSide,
   Group,
   InstancedMesh,
-  Matrix4,
   Mesh,
   MeshLambertMaterial,
   Object3D,
-  Vector3,
 } from 'three'
 
 import { roof } from '@/game/config/arena.config'
@@ -16,6 +14,7 @@ import { Sector, sectorCount, SurfaceBatch } from '@/game/stadium/BowlGeometry'
 import { createFloodlights } from '@/game/stadium/Floodlights'
 
 import type { LightBank } from '@/game/stadium/Floodlights'
+import type { Matrix4, Vector3 } from 'three'
 
 class Trusses {
   private readonly transforms: Matrix4[] = []

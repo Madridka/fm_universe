@@ -1,13 +1,13 @@
 import { expect, test } from 'bun:test'
 import { SkinnedMesh, Triangle, Vector3 } from 'three'
 
-import { clothIntersections } from './meshIntersections'
 import { setStance } from '@/game/player/animations/Poses'
 import { athleticBody } from '@/game/player/body.config'
 import { createBodyGeometry } from '@/game/player/geometry/BodyGeometry'
 import { paintUV } from '@/game/player/materials/KitTexture'
 import { bodyTypes, playerConfig } from '@/game/player/player.config'
 import { createRig } from '@/game/player/PlayerSkeleton'
+import { clothIntersections } from './meshIntersections'
 
 import type { BodyType } from '@/game/player/player.config'
 

@@ -3,7 +3,9 @@
 
 import { translateLabel } from '@/i18n'
 
-defineProps<{ label: string; value: T; options: Record<T, string> }>()
+const props = defineProps<{ label: string; value: T; options: Record<T, string> }>()
+/** Сохраняет тип подписи при обходе словаря с обобщёнными ключами. */
+const entries = () => Object.entries<string>(props.options)
 const emit = defineEmits<{ change: [value: T] }>()
 </script>
 
@@ -15,7 +17,7 @@ const emit = defineEmits<{ change: [value: T] }>()
       :value="value"
       @change="emit('change', ($event.target as HTMLSelectElement).value as T)"
     >
-      <option v-for="(name, id) in options" :key="id" :value="id">
+      <option v-for="[id, name] in entries()" :key="id" :value="id">
         {{ translateLabel(name) }}
       </option>
     </select>

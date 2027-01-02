@@ -184,6 +184,7 @@ export const players: readonly PlayerIdentity[] = [
     fullName: 'Cristiano Ronaldo dos Santos Aveiro',
     displayName: 'Cristiano Ronaldo',
     preferredName: 'Cristiano Ronaldo',
+    shortName: 'Ronaldo',
     localizedNames: { ru: 'Криштиану Роналду' },
     birthDate: '1985-02-05',
     birthPlace: 'Funchal',

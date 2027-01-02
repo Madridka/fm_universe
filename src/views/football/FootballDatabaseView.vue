@@ -7,6 +7,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
 import ClubTable from '@/components/football/ClubTable.vue'
+import DiagnosticNav from '@/components/football/DiagnosticNav.vue'
 import FootballImage from '@/components/football/FootballImage.vue'
 import PlayerTable from '@/components/football/PlayerTable.vue'
 import WorldPanel from '@/components/football/WorldPanel.vue'
@@ -40,7 +41,9 @@ const tab = computed({
     if (section === 'validation' && !settings.developer.showTools) return 'overview'
     return typeof section === 'string' && sections.includes(section) ? section : 'overview'
   },
-  set: (section: string) => { void router.push({ query: { section } }) },
+  set: (section: string) => {
+    void router.push({ query: { section } })
+  },
 })
 
 const database = useDatabaseStore()
@@ -69,18 +72,26 @@ const clubs = computed(() =>
 )
 const visibleClubs = computed(() => {
   const names = new Set(db.value?.searchClubs(clubSearch.value).map(c => c.id))
-  return clubs.value.filter(c => names.has(c.club.id) && (!country.value || c.club.countryId === country.value))
+  return clubs.value.filter(
+    c => names.has(c.club.id) && (!country.value || c.club.countryId === country.value),
+  )
 })
 const tournaments = computed(() => {
   const repository = db.value
   if (!repository || !point.value) return []
-  return repository.data.competitions.filter(c => repository.data.competitionSeasons.some(
-    row => row.competitionId === c.id && row.seasonId === point.value?.seasonId,
-  ) || clubs.value.some(row => row.snapshot.competitionIds.includes(c.id))).map(c => ({
-    ...c, logo: resolveFootballAsset('competitions', c.logoAssetId),
-    country: repository.data.countries.find(row => row.id === c.countryId),
-    teams: clubs.value.filter(row => row.snapshot.competitionIds.includes(c.id)),
-  }))
+  return repository.data.competitions
+    .filter(
+      c =>
+        repository.data.competitionSeasons.some(
+          row => row.competitionId === c.id && row.seasonId === point.value?.seasonId,
+        ) || clubs.value.some(row => row.snapshot.competitionIds.includes(c.id)),
+    )
+    .map(c => ({
+      ...c,
+      logo: resolveFootballAsset('competitions', c.logoAssetId),
+      country: repository.data.countries.find(row => row.id === c.countryId),
+      teams: clubs.value.filter(row => row.snapshot.competitionIds.includes(c.id)),
+    }))
 })
 const selectedClub = computed(() => clubs.value.find(({ club }) => club.id === clubId.value))
 /** Выбирает локализованное описание, сохраняя исходный текст для новых пакетов. */
@@ -91,9 +102,14 @@ const describe = (entry: DatabaseSnapshot) => {
 /** Считает доступный состав на саму дату, в том числе клубы без известных игроков. */
 const coverage = (entry: DatabaseSnapshot) => {
   if (!db.value || locale.value === 'ru') return entry.coverage
-  return clubsAtDate(db.value, entry.date).map(row =>
-    row.name + ' · ' + (row.squad.length ? t('football.playerCount', row.squad.length) : t('profile.clubOnly')),
-  ).join(' / ')
+  return clubsAtDate(db.value, entry.date)
+    .map(
+      row =>
+        row.name +
+        ' · ' +
+        (row.squad.length ? t('football.playerCount', row.squad.length) : t('profile.clubOnly')),
+    )
+    .join(' / ')
 }
 /** Числа в сводке остаются компактными, а скринридер получает согласованное существительное. */
 const totalLabel = (label: string, count: number) => {
@@ -143,7 +159,8 @@ const search = () => router.push({ name: 'football-players', query: { search: '1
 /** Передаёт нажатие клавиши активному контексту. */
 const onKey = (event: KeyboardEvent) => {
   if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return
-  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
+  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)
+    return
   if (
     event.ctrlKey &&
     !event.altKey &&
@@ -188,7 +205,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
       <template v-else>
         <section id="football-panel">
           <template v-if="tab === 'overview'">
-            <div class="line tw:my-2.5 tw:flex tw:flex-wrap tw:items-center tw:gap-x-5 tw:gap-y-2.5">
+            <div
+              class="line tw:my-2.5 tw:flex tw:flex-wrap tw:items-center tw:gap-x-5 tw:gap-y-2.5"
+            >
               <h2>{{ t('football.databaseContents') }}</h2>
               <span v-if="settings.developer.showTools" class="subtle"
                 >{{ t('football.version') }} {{ db.data.contentVersion }} {{ t('football.schema') }}
@@ -201,7 +220,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
                 <dd :aria-label="totalLabel(String(label), count)">{{ count }}</dd>
               </div>
             </dl>
-            <div class="line tw:my-2.5 tw:flex tw:flex-wrap tw:items-center tw:gap-x-5 tw:gap-y-2.5">
+            <div
+              class="line tw:my-2.5 tw:flex tw:flex-wrap tw:items-center tw:gap-x-5 tw:gap-y-2.5"
+            >
               <span>{{ t('football.playerSnapshots') }} {{ db.data.playerSnapshots.length }}</span>
               <span>{{ t('football.clubSnapshots') }} {{ db.data.clubSnapshots.length }}</span>
               <span>{{ t('football.registrations') }} {{ db.data.registrations.length }}</span>
@@ -278,13 +299,14 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
           </div>
 
           <template v-else-if="tab === 'validation' && settings.developer.showTools">
-            <RouterLink class="jump" :to="{ name: 'player-attributes' }">{{ t('attributeEditor.title') }}</RouterLink>
-            <RouterLink class="jump" :to="{ name: 'decision-lab' }">{{ t('decision.title') }}</RouterLink>
+            <DiagnosticNav active="validation" class="tw:mb-4" />
             <details>
               <summary>{{ t('football.source') }}</summary>
               <PlayerTable v-if="point" :db="db" :clubs="clubs" :point="point" />
             </details>
-            <div class="line tw:my-2.5 tw:flex tw:flex-wrap tw:items-center tw:gap-x-5 tw:gap-y-2.5">
+            <div
+              class="line tw:my-2.5 tw:flex tw:flex-wrap tw:items-center tw:gap-x-5 tw:gap-y-2.5"
+            >
               <label
                 >{{ t('football.severity') }}
                 <select v-model="severity" @change="issueLimit = 100">
@@ -299,7 +321,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
                 {{ errors }} {{ t('football.warnings') }} {{ warnings }} {{ t('football.rows') }}
                 {{ filtered.length }}</span
               >
-              <button class="primary" @click="validate">{{ t('football.validateDatabase') }}</button>
+              <button class="primary" @click="validate">
+                {{ t('football.validateDatabase') }}
+              </button>
             </div>
             <div v-if="filtered.length" class="grid-scroll tw:my-3 tw:overflow-auto">
               <table class="tw:w-full tw:text-left tw:text-control">
@@ -319,7 +343,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
                     <td>{{ item.id }}</td>
                     <td>{{ item.field }}</td>
                     <td>
-                      {{ item.code ? t('validation.' + item.code, item.params ?? {}) : item.message }}
+                      {{
+                        item.code ? t('validation.' + item.code, item.params ?? {}) : item.message
+                      }}
                     </td>
                   </tr>
                 </tbody>
@@ -340,7 +366,12 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
                   {{ c.localizedNames?.[locale] ?? c.name }} · {{ t('profile.types.' + c.type) }}
                   {{ c.country?.localizedNames?.[locale] ?? c.country?.name }}
                 </h3>
-                <button v-for="team in c.teams" :key="team.club.id" class="jump tw:mr-3" @click="showClub(team.club.id)">
+                <button
+                  v-for="team in c.teams"
+                  :key="team.club.id"
+                  class="jump tw:mr-3"
+                  @click="showClub(team.club.id)"
+                >
                   {{ team.name }}
                 </button>
                 <p v-if="!c.teams.length">{{ t('football.noClubDataForThisDate') }}</p>
@@ -348,10 +379,17 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
             </template>
             <template v-else-if="tab === 'clubs'">
               <div class="line tw:my-3 tw:flex tw:gap-2">
-                <input v-model="clubSearch" type="search" :placeholder="t('profile.clubSearch')" :aria-label="t('profile.clubSearch')" />
+                <input
+                  v-model="clubSearch"
+                  type="search"
+                  :placeholder="t('profile.clubSearch')"
+                  :aria-label="t('profile.clubSearch')"
+                />
                 <select v-model="country" :aria-label="t('football.country')">
                   <option value="">{{ t('football.allCountries') }}</option>
-                  <option v-for="c in db.data.countries" :key="c.id" :value="c.id">{{ c.localizedNames?.[locale] ?? c.name }}</option>
+                  <option v-for="c in db.data.countries" :key="c.id" :value="c.id">
+                    {{ c.localizedNames?.[locale] ?? c.name }}
+                  </option>
                 </select>
               </div>
               <ClubTable :db="db" :clubs="visibleClubs" :selected-id="clubId" @select="showClub" />
@@ -361,12 +399,19 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
                 >
                   <h2>{{ selectedClub.name }} · {{ displayDate(point.date) }}</h2>
                   <button @click="clubId = undefined">
-                    {{ t('football.closeSquad') }} <kbd v-if="settings.interface.showHints">Esc</kbd>
+                    {{ t('football.closeSquad') }}
+                    <kbd v-if="settings.interface.showHints">Esc</kbd>
                   </button>
                 </div>
                 <div v-for="row in selectedClub.squad" :key="row.id">
-                  <RouterLink class="jump" :to="{ name: 'football-players', params: { playerId: row.playerId },
-                    query: { club: selectedClub.club.id, point: point.id } }">
+                  <RouterLink
+                    class="jump"
+                    :to="{
+                      name: 'football-players',
+                      params: { playerId: row.playerId },
+                      query: { club: selectedClub.club.id, point: point.id },
+                    }"
+                  >
                     {{ row.shirtNumber }} {{ db.getPlayerById(row.playerId)?.displayName }}
                   </RouterLink>
                 </div>
